@@ -438,3 +438,11 @@ Journal de passation en ajout seul. Chaque session ajoute une entrée datée à 
   - e2e 148/148 (desktop + mobile), dont `e2e/watch.spec.ts` avec axe.
 - Pièges de worktree : LESSON-STUDIO-2026-017. Recopier `packages/contracts` dans `node_modules/@trigenys/studio-contracts` après chaque `openapi` régénéré. Les e2e sont lancés avec une config locale non versionnée qui pointe vers `chromium_headless_shell-1254`.
 - Reste à faire : merger, puis appliquer la migration 0012 au déploiement ; brancher la tâche planifiée externe sur `ingest_watch_report` (MCP) ou sur `POST /watch/reports` (session admin).
+
+## 2026-11-28 17:16 — Veille : ingestion depuis un client MCP hébergé
+
+- Le rapport vient d'une session de travail ChatGPT qui appelle les outils MCP. L'outil `ingest_watch_report` du serveur MCP Studio existant couvre ce besoin : il est idempotent par `(source, reportDate)`, un renvoi identique répond `unchanged` et un renvoi modifié répond `updated` sur la même ligne.
+- Nouveau test dans `services/api/test/oidc.test.ts` (commit `22181d7`) : un jeton OAuth admin venant de l'origine `https://chatgpt.com` ingère le rapport deux fois et n'obtient qu'une seule ligne ; un jeton opérateur est refusé.
+- Preuves : API 244/244 (`--no-file-parallelism`), `tsc` exit 0.
+- Prérequis à l'usage : le compte ChatGPT doit avoir le rôle `admin` dans Trigenys Auth, car `watch.write` est réservé aux admins.
+- Bloqué : le push échoue (identifiants GitHub absents, compte `EagleFox31` suspendu) et la PR n'est pas ouverte. Ni merge ni déploiement.
