@@ -364,3 +364,8 @@ meter { vertical-align: middle; min-width: 120px; }
   }
   .tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* Watch report counters: label over a large value, wrapping on phones. */
+.watch-counters { margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.watch-counters dt { color: var(--muted); font-size: 14px; }
+.watch-counters dd { margin: 4px 0 0; font-size: 28px; font-weight: 600; }

@@ -2435,6 +2435,323 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/watch/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Watch reports, most recent report date first */
+        get: {
+            parameters: {
+                query?: {
+                    source?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Reports */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchReportSummary"][];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Ingest a watch report; idempotent per (source, reportDate), an identical re-send writes nothing (audited) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WatchReportInput"];
+                };
+            };
+            responses: {
+                /** @description Report updated, or unchanged when identical */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchIngestResult"];
+                    };
+                };
+                /** @description Report created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchIngestResult"];
+                    };
+                };
+                /** @description Invalid body */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/watch/reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One watch report with its sections and priority actions */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchReport"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown watch report */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/watch/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Priority actions across reports, earliest due date first */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "open" | "done";
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Actions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchActionWithReport"][];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/watch/actions/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a priority action done or open again; a no-op when already in that status (audited) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetWatchActionStatus"];
+                };
+            };
+            responses: {
+                /** @description Action */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchAction"];
+                    };
+                };
+                /** @description Invalid body */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown watch action */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/visual-formats": {
         parameters: {
             query?: never;
@@ -5332,6 +5649,156 @@ export interface components {
             title?: string;
             /** @default null */
             assigneeId: string | null;
+        };
+        WatchIngestResult: {
+            /** @enum {string} */
+            outcome: "created" | "updated" | "unchanged";
+            report: components["schemas"]["WatchReport"];
+        };
+        WatchReport: {
+            /** Format: uuid */
+            id: string;
+            source: string;
+            /** Format: date */
+            reportDate: string;
+            title: string;
+            /** Format: date */
+            periodStart: string | null;
+            /** Format: date */
+            periodEnd: string | null;
+            summary: string;
+            counters: components["schemas"]["WatchCounter"][];
+            version: number;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            sections: components["schemas"]["WatchSection"][];
+            actions: components["schemas"]["WatchAction"][];
+        };
+        WatchCounter: {
+            label: string;
+            value: number;
+        };
+        WatchSection: {
+            title: string;
+            /** @default [] */
+            items: components["schemas"]["WatchItem"][];
+        };
+        WatchItem: {
+            /** @enum {string} */
+            kind: "job" | "prospect" | "funding" | "event" | "tender" | "partnership" | "email_followup" | "other";
+            title: string;
+            organization?: string;
+            status?: string;
+            amount?: {
+                value: number;
+                currency: string;
+                qualifier?: string;
+            };
+            /** Format: date */
+            dueOn?: string;
+            /** Format: date */
+            startsOn?: string;
+            /** Format: date */
+            endsOn?: string;
+            location?: string;
+            notes?: string;
+            /** @default [] */
+            links: components["schemas"]["WatchLink"][];
+        };
+        WatchLink: {
+            label: string;
+            /** Format: uri */
+            url: string;
+        };
+        WatchAction: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            reportId: string;
+            key: string;
+            position: number;
+            title: string;
+            detail: string;
+            /** Format: date */
+            dueOn: string | null;
+            links: components["schemas"]["WatchLink"][];
+            /** @enum {string} */
+            status: "open" | "done";
+            completedBy: string | null;
+            /** Format: date-time */
+            completedAt: string | null;
+        };
+        WatchReportInput: {
+            /**
+             * @description Producer of the report, e.g. radar-emploi-trigenys
+             * @example radar-emploi-trigenys
+             */
+            source: string;
+            /**
+             * Format: date
+             * @description Day the report covers; one report per (source, reportDate)
+             * @example 2026-11-28
+             */
+            reportDate: string;
+            title: string;
+            /** Format: date */
+            periodStart?: string;
+            /** Format: date */
+            periodEnd?: string;
+            summary?: string;
+            /** @default [] */
+            counters: components["schemas"]["WatchCounter"][];
+            /** @default [] */
+            sections: components["schemas"]["WatchSection"][];
+            /** @default [] */
+            actions: components["schemas"]["WatchActionInput"][];
+        };
+        WatchActionInput: {
+            /** @description Stable identifier across re-sends; derived from the title when absent */
+            key?: string;
+            title: string;
+            detail?: string;
+            /** Format: date */
+            dueOn?: string;
+            /** @default [] */
+            links: components["schemas"]["WatchLink"][];
+        };
+        WatchReportSummary: {
+            /** Format: uuid */
+            id: string;
+            source: string;
+            /** Format: date */
+            reportDate: string;
+            title: string;
+            /** Format: date */
+            periodStart: string | null;
+            /** Format: date */
+            periodEnd: string | null;
+            summary: string;
+            counters: components["schemas"]["WatchCounter"][];
+            version: number;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            actionsOpen: number;
+            actionsTotal: number;
+        };
+        WatchActionWithReport: components["schemas"]["WatchAction"] & {
+            report: {
+                /** Format: uuid */
+                id: string;
+                source: string;
+                /** Format: date */
+                reportDate: string;
+                title: string;
+            };
+        };
+        SetWatchActionStatus: {
+            /** @enum {string} */
+            status: "open" | "done";
         };
         VisualFormat: {
             id: string;

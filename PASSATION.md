@@ -423,3 +423,18 @@ Journal de passation en ajout seul. Chaque session ajoute une entrée datée à 
 - Icônes : 5 tracés Lucide (ISC) inlinés dans `apps/web/src/components/icons.tsx`, aucune dépendance ajoutée (le projet n'avait pas de bibliothèque d'icônes).
 - Non-régression : `e2e/responsive.spec.ts` (10 écrans sans défilement horizontal à 375 px, barre basse, menu Compte, bureau intact) ; les 2 tests mobiles qui cliquaient les réglages ouvrent le menu via `e2e/nav.ts`. Suite e2e : 140/140 sur desktop + mobile.
 - Pièges locaux : disque C: saturé (≈0 Mo libre, rempli par un autre processus) → `npm install` impossible, `npm run check` vérifié étape par étape ; worktree Windows fraîche (`core.autocrlf=true`) → `openapi:check` signale un faux écart CRLF, régénérer le fichier en LF avant le check.
+
+## 2026-11-28 17:10 — Rapports de veille structurés (branche `feat/veille-reports`)
+
+- Le module `watch` est séparé de l'éditorial (ADR 0018) :
+  - tables `watch_report` (unique sur `(source, report_date)`) et `watch_action`, migration 0012 ;
+  - routes `POST/GET /watch/reports`, `GET /watch/reports/{id}`, `GET /watch/actions`, `POST /watch/actions/{id}/status` ;
+  - 5 outils MCP, dont `ingest_watch_report` ; RBAC `watch.read` / `watch.write` réservé aux admins.
+- Idempotence : l'empreinte est le sha256 du corps canonique. Un envoi identique répond `unchanged`, sans écriture ni audit. Un envoi modifié répond `updated` et incrémente la version. Les actions sont réconciliées par clé (fournie, ou dérivée du titre normalisé) : le statut `done` est conservé et une action ouverte qui disparaît est supprimée.
+- Web : page `/watch`, « Veille », visible des admins dans la barre latérale et le menu Compte ; compteurs, sections, actions à cocher.
+- Preuves :
+  - API 243/243 (`--no-file-parallelism`), dont `test/watch.test.ts` (10 tests) ;
+  - typecheck API et web ; `openapi:check` ; build web ;
+  - e2e 148/148 (desktop + mobile), dont `e2e/watch.spec.ts` avec axe.
+- Pièges de worktree : LESSON-STUDIO-2026-017. Recopier `packages/contracts` dans `node_modules/@trigenys/studio-contracts` après chaque `openapi` régénéré. Les e2e sont lancés avec une config locale non versionnée qui pointe vers `chromium_headless_shell-1254`.
+- Reste à faire : merger, puis appliquer la migration 0012 au déploiement ; brancher la tâche planifiée externe sur `ingest_watch_report` (MCP) ou sur `POST /watch/reports` (session admin).

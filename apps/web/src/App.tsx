@@ -13,6 +13,7 @@ import { NewTaskPage } from "./pages/NewTask";
 import { ReportingPage } from "./pages/Reporting";
 import { SocialAccountsPage } from "./pages/SocialAccounts";
 import { TaskPage } from "./pages/TaskPage";
+import { WatchPage } from "./pages/Watch";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
@@ -40,6 +41,7 @@ function Authenticated() {
         <Route path="tasks/new" element={<NewTaskPage me={me.data} />} />
         <Route path="tasks/:id" element={<TaskPage me={me.data} />} />
         <Route path="alerts" element={<AlertsPage me={me.data} />} />
+        <Route path="watch" element={<WatchPage me={me.data} />} />
         <Route path=":view" element={<DashboardPage me={me.data} />} />
       </Routes>
     </Shell>

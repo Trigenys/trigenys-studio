@@ -45,6 +45,9 @@ import type {
   TaskDetail,
   TaskTransition,
   UpdateTask,
+  WatchAction,
+  WatchReport,
+  WatchReportSummary,
 } from "@trigenys/studio-contracts";
 import { useEffect } from "react";
 import { API_URL, ApiError, api, idempotencyKey, unwrap } from "./client";
@@ -650,3 +653,37 @@ export function useUpdateNotificationPreferences() {
     onSuccess: (data) => qc.setQueryData(alertKeys.preferences, data),
   });
 }
+
+// Watch (veille, ADR 0018): reports pushed by an external agent; the app
+// reads them and lets an admin tick priority actions off.
+
+export const watchKeys = {
+  all: ["watch"] as const,
+  reports: ["watch", "reports"] as const,
+  report: (id: string) => ["watch", "report", id] as const,
+};
+
+export function useWatchReports(enabled = true) {
+  return useQuery<WatchReportSummary[], ApiError>({
+    queryKey: watchKeys.reports,
+    queryFn: async () => unwrap(await api.GET("/watch/reports", { params: { query: {} } })),
+    enabled,
+  });
+}
+
+export function useWatchReport(id: string | undefined) {
+  return useQuery<WatchReport, ApiError>({
+    queryKey: watchKeys.report(id ?? "-"),
+    queryFn: async () => unwrap(await api.GET("/watch/reports/{id}", { params: { path: { id: id! } } })),
+    enabled: Boolean(id),
+  });
+}
+
+export function useSetWatchActionStatus() {
+  const qc = useQueryClient();
+  return useMutation<WatchAction, ApiError, { id: string; status: WatchAction["status"] }>({
+    mutationFn: async ({ id, status }) => unwrap(await api.POST("/watch/actions/{id}/status", { params: { path: { id } }, body: { status } })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: watchKeys.all }),
+  });
+}
+

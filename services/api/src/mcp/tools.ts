@@ -6,7 +6,9 @@ import {
   IMPORT_ORIGINS,
   IMPORT_STATUSES,
   TASK_STATES,
+  WATCH_ACTION_STATUSES,
 } from "../db/schema.ts";
+import { WatchReportInputSchema } from "../watch/contract.ts";
 
 // One MCP tool = one REST route replayed in-process. The table is declarative:
 // nothing here touches the database or the policies; RBAC, audit and
@@ -333,5 +335,43 @@ export const TOOLS: ReadonlyArray<ToolSpec> = [
     },
     annotations: READ,
     toRequest: (a) => ({ method: "GET", path: "/reports/editorial", query: a }),
+  }),
+  define({
+    name: "ingest_watch_report",
+    description:
+      "Dépose un rapport de veille structuré (compteurs, sections, actions prioritaires). " +
+      "Idempotent par (source, reportDate) : renvoyer le même rapport ne crée aucun doublon ; " +
+      "un contenu modifié remplace le rapport et conserve le statut des actions déjà traitées.",
+    input: WatchReportInputSchema.shape,
+    annotations: WRITE_IDEMPOTENT,
+    toRequest: (a) => ({ method: "POST", path: "/watch/reports", body: a }),
+  }),
+  define({
+    name: "list_watch_reports",
+    description: "Rapports de veille, du plus récent au plus ancien.",
+    input: { source: z.string().min(1).optional(), limit: z.number().int().min(1).max(200).optional() },
+    annotations: READ,
+    toRequest: (a) => ({ method: "GET", path: "/watch/reports", query: a }),
+  }),
+  define({
+    name: "get_watch_report",
+    description: "Un rapport de veille complet, avec ses sections et ses actions prioritaires.",
+    input: { reportId: z.string().min(1) },
+    annotations: READ,
+    toRequest: ({ reportId }) => ({ method: "GET", path: `/watch/reports/${encodeURIComponent(reportId)}` }),
+  }),
+  define({
+    name: "list_watch_actions",
+    description: "Actions prioritaires de veille, échéance la plus proche d'abord. status=\"open\" pour celles à faire.",
+    input: { status: z.enum(WATCH_ACTION_STATUSES).optional(), limit: z.number().int().min(1).max(200).optional() },
+    annotations: READ,
+    toRequest: (a) => ({ method: "GET", path: "/watch/actions", query: a }),
+  }),
+  define({
+    name: "set_watch_action_status",
+    description: "Marque une action prioritaire de veille comme faite (done) ou à refaire (open).",
+    input: { actionId: z.string().min(1), status: z.enum(WATCH_ACTION_STATUSES) },
+    annotations: WRITE_IDEMPOTENT,
+    toRequest: ({ actionId, status }) => ({ method: "POST", path: `/watch/actions/${encodeURIComponent(actionId)}/status`, body: { status } }),
   }),
 ];
