@@ -446,3 +446,13 @@ Journal de passation en ajout seul. Chaque session ajoute une entrée datée à 
 - Preuves : API 244/244 (`--no-file-parallelism`), `tsc` exit 0.
 - Prérequis à l'usage : le compte ChatGPT doit avoir le rôle `admin` dans Trigenys Auth, car `watch.write` est réservé aux admins.
 - Bloqué : le push échoue (identifiants GitHub absents, compte `EagleFox31` suspendu) et la PR n'est pas ouverte. Ni merge ni déploiement.
+
+## 2026-11-28 19:02 — Veille : push/PR en attente — GitHub suspendu
+
+- Branche `feat/veille-reports` : le commit `16223d0` est poussé ; `22181d7`, `641faeb` et le commit de cette note sont uniquement en local.
+- État : terminé et vérifié en local. API 244/244 (`--no-file-parallelism`), `tsc` OK. Web : `tsc` et build OK, e2e 148/148.
+- Verrou : le compte GitHub EagleFox31 est suspendu depuis le 2026-11-28. Ne pas relancer `gh auth` et ne rien contourner.
+- Prochaine étape, une fois le compte rétabli :
+  1. `git push` de la branche ;
+  2. ouvrir la PR avec la description de `veille-reports.md` (notes partagées de la session parente) ;
+  3. au déploiement, appliquer la migration 0012.
