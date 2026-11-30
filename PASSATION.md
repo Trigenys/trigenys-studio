@@ -465,3 +465,8 @@ Journal de passation en ajout seul. Chaque session ajoute une entrée datée à 
   1. `gh pr create --base main --head feat/veille-reports`, avec la description de `veille-reports.md` (notes partagées de la session parente) ;
   2. ni merge ni déploiement sans accord ;
   3. au déploiement, appliquer la migration 0012.
+
+## 2026-11-30 13:23 — Veille : PR ouverte
+
+- PR : https://github.com/Trigenys/trigenys-studio/pull/65 (branche `feat/veille-reports`).
+- Ni merge ni déploiement sans accord ; au déploiement, appliquer la migration 0012.
