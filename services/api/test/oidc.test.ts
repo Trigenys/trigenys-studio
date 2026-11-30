@@ -3,8 +3,9 @@ import { exportJWK, generateKeyPair, SignJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isJwtAccessToken, oidcConfigFromEnv, type OidcConfig } from "../src/auth/oidc.ts";
 import type { Bindings } from "../src/env.ts";
-import { account, auditEvent, roleAssignment } from "../src/db/schema.ts";
+import { account, auditEvent, roleAssignment, watchReport } from "../src/db/schema.ts";
 import { createHarness, type Harness } from "./support/harness.ts";
+import { radarReport } from "./support/watch-fixture.ts";
 
 // A fake Trigenys Auth: discovery, JWKS and userinfo answered by a stubbed
 // fetch, access tokens signed with an Ed25519 key like the real issuer.
@@ -236,6 +237,27 @@ describe("MCP as a protected resource of Trigenys Auth", () => {
     expect((await rpc(jwt, { origin: "https://chatgpt.com", cookie: "a=b" })).status).toBe(403);
     const session = await h.signIn("operator@trigenys.test");
     expect((await rpc(session, { origin: "https://chatgpt.com" })).status).toBe(403);
+  });
+
+  it("lets a hosted client ingest a watch report idempotently with an admin OAuth token", async () => {
+    const call = async (bearer: string) => {
+      const res = await h.request(
+        "/mcp",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json, text/event-stream", origin: "https://chatgpt.com" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: ++seq, method: "tools/call", params: { name: "ingest_watch_report", arguments: radarReport() } }),
+        },
+        bearer,
+      );
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { result: { isError?: boolean; content: { text: string }[] } }).result;
+    };
+    const admin = await token({ sub: "idp-tiffany", roles: ["admin"] });
+    expect(JSON.parse((await call(admin)).content[0]!.text).outcome).toBe("created");
+    expect(JSON.parse((await call(admin)).content[0]!.text).outcome).toBe("unchanged");
+    expect(await h.db.select().from(watchReport)).toHaveLength(1);
+    expect((await call(await token({ sub: "idp-new", roles: ["operator"] }))).isError).toBe(true);
   });
 
   it("keeps Better Auth bearer sessions working next to OAuth tokens", async () => {

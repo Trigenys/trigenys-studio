@@ -68,6 +68,14 @@ export type Alert = components["schemas"]["Alert"];
 export type AlertReconcileReport = components["schemas"]["AlertReconcileReport"];
 export type NotificationPreference = components["schemas"]["NotificationPreference"];
 export type UpdateNotificationPreferences = components["schemas"]["UpdateNotificationPreferences"];
+export type WatchReport = components["schemas"]["WatchReport"];
+export type WatchReportSummary = components["schemas"]["WatchReportSummary"];
+export type WatchReportInput = components["schemas"]["WatchReportInput"];
+export type WatchIngestResult = components["schemas"]["WatchIngestResult"];
+export type WatchAction = components["schemas"]["WatchAction"];
+export type WatchActionWithReport = components["schemas"]["WatchActionWithReport"];
+export type WatchItem = components["schemas"]["WatchItem"];
+export type WatchSection = components["schemas"]["WatchSection"];
 
 // Typed HTTP client shared by the web app (cookie session) and tooling.
 // Mobile clients are generated from openapi.json with openapi-generator (Kotlin).

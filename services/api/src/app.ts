@@ -26,6 +26,7 @@ import { reportRoutes } from "./routes/reports.ts";
 import { dossierRoutes } from "./routes/dossier.ts";
 import { taskRoutes } from "./routes/tasks.ts";
 import { directoryRoutes } from "./routes/directory.ts";
+import { watchRoutes } from "./routes/watch.ts";
 import { MCP_PATH, mcpHandler, mcpOriginGuard, mcpRequireSession } from "./mcp/route.ts";
 import { VERSION } from "./version.ts";
 
@@ -46,6 +47,7 @@ export const openApiInfo = {
     { name: "dossier", description: "Sources et assistant contextualisé d'une tâche" },
     { name: "imports", description: "Entrées reçues du CMS Insight et du radar Editorial OS" },
     { name: "visuals", description: "Formats, kits de marque et visuels rendus côté serveur" },
+    { name: "watch", description: "Rapports de veille structurés et leurs actions prioritaires" },
   ],
 };
 
@@ -165,6 +167,7 @@ export function createApp(deps: AppDeps = {}) {
   app.route("/", taskRoutes);
   app.route("/", dossierRoutes);
   app.route("/", importRoutes);
+  app.route("/", watchRoutes);
   app.route("/", brandKitRoutes);
   app.route("/", visualRoutes);
   app.route("/", socialAccountRoutes);

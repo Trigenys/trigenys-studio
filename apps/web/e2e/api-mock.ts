@@ -22,6 +22,8 @@ import type {
   TaskTransition,
   VisualAsset,
   VisualFormat,
+  WatchAction,
+  WatchReport,
 } from "@trigenys/studio-contracts";
 
 export const me: Me = {
@@ -994,4 +996,96 @@ export async function mockApi(
     p.seoMonitorUrl = body.seoMonitorUrl;
     return json(route, 200, p);
   });
+
+  // ---- Watch reports (ADR 0018) --------------------------------------
+  // One report per (source, day), already ingested: the API's idempotence
+  // is proven by its own tests; here the screen reads and toggles actions.
+  const watch = [seedWatchReport()];
+  const summaryOf = (r: WatchReport) => {
+    const { sections: _s, actions, ...rest } = r;
+    return { ...rest, actionsOpen: actions.filter((a) => a.status === "open").length, actionsTotal: actions.length };
+  };
+  await page.route(/\/watch\/reports(\?.*)?$/, (route) =>
+    isAdmin() ? json(route, 200, watch.map(summaryOf)) : json(route, 403, problem(403, "Forbidden")),
+  );
+  await page.route(/\/watch\/reports\/[0-9a-f-]{36}$/, (route) => {
+    if (!isAdmin()) return json(route, 403, problem(403, "Forbidden"));
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    const r = watch.find((x) => x.id === id);
+    return r ? json(route, 200, r) : json(route, 404, problem(404, "Unknown report"));
+  });
+  await page.route(/\/watch\/actions\/[0-9a-f-]{36}\/status$/, (route) => {
+    if (!isAdmin()) return json(route, 403, problem(403, "Forbidden"));
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
+    const a = watch.flatMap((r) => r.actions).find((x) => x.id === id);
+    if (!a) return json(route, 404, problem(404, "Unknown action"));
+    const { status } = route.request().postDataJSON() as { status: WatchAction["status"] };
+    if (a.status !== status) {
+      Object.assign(a, status === "done" ? { status, completedBy: whoami.userId, completedAt: stamp() } : { status, completedBy: null, completedAt: null });
+    }
+    return json(route, 200, a);
+  });
 }
+
+// The « Radar emploi & Trigenys » report of 2026-11-28 as stored, anonymised:
+// no e-mail address, mailbox links point to fake ids.
+export const seedWatchReport = (): WatchReport => {
+  const reportId = "77777777-7777-4777-8777-777777777777";
+  const action = (n: number, title: string, dueOn: string | null): WatchAction => ({
+    id: `7777777${n}-0000-4000-8000-00000000000${n}`,
+    reportId,
+    key: `t-${n}`,
+    position: n,
+    title,
+    detail: "",
+    dueOn,
+    links: [],
+    status: "open",
+    completedBy: null,
+    completedAt: null,
+  });
+  return {
+    id: reportId,
+    source: "radar-emploi-trigenys",
+    reportDate: "2026-11-28",
+    title: "Radar emploi & Trigenys",
+    periodStart: "2026-11-27",
+    periodEnd: "2026-11-28",
+    summary: "Veille quotidienne : emplois, missions, financements, marchés publics, partenariats et suivi Gmail.",
+    counters: [
+      { label: "Offres remote validées", value: 0 },
+      { label: "Contacts commerciaux", value: 1 },
+      { label: "Pistes business à qualifier", value: 3 },
+      { label: "E-mails de candidature", value: 0 },
+    ],
+    version: 1,
+    receivedAt: "2026-11-28T07:00:00.000Z",
+    updatedAt: "2026-11-28T07:00:00.000Z",
+    sections: [
+      {
+        title: "Emplois Jennifer",
+        items: [
+          { kind: "job", title: "Data analyst (remote)", status: "à vérifier", links: [{ label: "Alerte Gmail", url: "https://mail.google.com/mail/u/0/#inbox/anon-job-1" }] },
+          { kind: "job", title: "Chargée d'études marketing", status: "non retenu", links: [] },
+        ],
+      },
+      {
+        title: "Missions et prospects Trigenys",
+        items: [{ kind: "prospect", title: "Mission de formation data", organization: "EMUC", amount: { value: 4000000, currency: "XAF" }, dueOn: "2026-12-18", status: "contact envoyé", links: [] }],
+      },
+      {
+        title: "Financements",
+        items: [
+          { kind: "funding", title: "Madica pre-seed", amount: { value: 200000, currency: "USD", qualifier: "jusqu'à" }, links: [] },
+          { kind: "event", title: "Science HackDay", location: "Douala", startsOn: "2026-12-02", endsOn: "2026-12-04", links: [] },
+        ],
+      },
+      { title: "Marchés publics", items: [] },
+    ],
+    actions: [
+      action(1, "Relancer EMUC avant le 18/12", "2026-12-18"),
+      action(2, "Candidater au pre-seed Madica", null),
+      action(3, "S'inscrire au Science HackDay de Douala", "2026-12-01"),
+    ],
+  };
+};

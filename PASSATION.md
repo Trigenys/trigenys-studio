@@ -423,3 +423,50 @@ Journal de passation en ajout seul. Chaque session ajoute une entrée datée à 
 - Icônes : 5 tracés Lucide (ISC) inlinés dans `apps/web/src/components/icons.tsx`, aucune dépendance ajoutée (le projet n'avait pas de bibliothèque d'icônes).
 - Non-régression : `e2e/responsive.spec.ts` (10 écrans sans défilement horizontal à 375 px, barre basse, menu Compte, bureau intact) ; les 2 tests mobiles qui cliquaient les réglages ouvrent le menu via `e2e/nav.ts`. Suite e2e : 140/140 sur desktop + mobile.
 - Pièges locaux : disque C: saturé (≈0 Mo libre, rempli par un autre processus) → `npm install` impossible, `npm run check` vérifié étape par étape ; worktree Windows fraîche (`core.autocrlf=true`) → `openapi:check` signale un faux écart CRLF, régénérer le fichier en LF avant le check.
+
+## 2026-11-28 17:10 — Rapports de veille structurés (branche `feat/veille-reports`)
+
+- Le module `watch` est séparé de l'éditorial (ADR 0018) :
+  - tables `watch_report` (unique sur `(source, report_date)`) et `watch_action`, migration 0012 ;
+  - routes `POST/GET /watch/reports`, `GET /watch/reports/{id}`, `GET /watch/actions`, `POST /watch/actions/{id}/status` ;
+  - 5 outils MCP, dont `ingest_watch_report` ; RBAC `watch.read` / `watch.write` réservé aux admins.
+- Idempotence : l'empreinte est le sha256 du corps canonique. Un envoi identique répond `unchanged`, sans écriture ni audit. Un envoi modifié répond `updated` et incrémente la version. Les actions sont réconciliées par clé (fournie, ou dérivée du titre normalisé) : le statut `done` est conservé et une action ouverte qui disparaît est supprimée.
+- Web : page `/watch`, « Veille », visible des admins dans la barre latérale et le menu Compte ; compteurs, sections, actions à cocher.
+- Preuves :
+  - API 243/243 (`--no-file-parallelism`), dont `test/watch.test.ts` (10 tests) ;
+  - typecheck API et web ; `openapi:check` ; build web ;
+  - e2e 148/148 (desktop + mobile), dont `e2e/watch.spec.ts` avec axe.
+- Pièges de worktree : LESSON-STUDIO-2026-017. Recopier `packages/contracts` dans `node_modules/@trigenys/studio-contracts` après chaque `openapi` régénéré. Les e2e sont lancés avec une config locale non versionnée qui pointe vers `chromium_headless_shell-1254`.
+- Reste à faire : merger, puis appliquer la migration 0012 au déploiement ; brancher la tâche planifiée externe sur `ingest_watch_report` (MCP) ou sur `POST /watch/reports` (session admin).
+
+## 2026-11-28 17:16 — Veille : ingestion depuis un client MCP hébergé
+
+- Le rapport vient d'une session de travail ChatGPT qui appelle les outils MCP. L'outil `ingest_watch_report` du serveur MCP Studio existant couvre ce besoin : il est idempotent par `(source, reportDate)`, un renvoi identique répond `unchanged` et un renvoi modifié répond `updated` sur la même ligne.
+- Nouveau test dans `services/api/test/oidc.test.ts` (commit `22181d7`) : un jeton OAuth admin venant de l'origine `https://chatgpt.com` ingère le rapport deux fois et n'obtient qu'une seule ligne ; un jeton opérateur est refusé.
+- Preuves : API 244/244 (`--no-file-parallelism`), `tsc` exit 0.
+- Prérequis à l'usage : le compte ChatGPT doit avoir le rôle `admin` dans Trigenys Auth, car `watch.write` est réservé aux admins.
+- Bloqué : le push échoue (identifiants GitHub absents, compte `EagleFox31` suspendu) et la PR n'est pas ouverte. Ni merge ni déploiement.
+
+## 2026-11-28 19:02 — Veille : push/PR en attente — GitHub suspendu
+
+- Branche `feat/veille-reports` : le commit `16223d0` est poussé ; `22181d7`, `641faeb` et le commit de cette note sont uniquement en local.
+- État : terminé et vérifié en local. API 244/244 (`--no-file-parallelism`), `tsc` OK. Web : `tsc` et build OK, e2e 148/148.
+- Verrou : le compte GitHub EagleFox31 est suspendu depuis le 2026-11-28. Ne pas relancer `gh auth` et ne rien contourner.
+- Prochaine étape, une fois le compte rétabli :
+  1. `git push` de la branche ;
+  2. ouvrir la PR avec la description de `veille-reports.md` (notes partagées de la session parente) ;
+  3. au déploiement, appliquer la migration 0012.
+
+## 2026-11-30 13:18 — Veille : branche poussée, PR à ouvrir
+
+- Le compte GitHub est rétabli et `feat/veille-reports` est poussée, à jour avec `origin`.
+- La PR n'est pas ouverte : `gh pr create` renvoie `401 Bad credentials` tant que l'utilisateur ne s'est pas reconnecté avec `gh auth login`.
+- Prochaine étape :
+  1. `gh pr create --base main --head feat/veille-reports`, avec la description de `veille-reports.md` (notes partagées de la session parente) ;
+  2. ni merge ni déploiement sans accord ;
+  3. au déploiement, appliquer la migration 0012.
+
+## 2026-11-30 13:23 — Veille : PR ouverte
+
+- PR : https://github.com/Trigenys/trigenys-studio/pull/65 (branche `feat/veille-reports`).
+- Ni merge ni déploiement sans accord ; au déploiement, appliquer la migration 0012.

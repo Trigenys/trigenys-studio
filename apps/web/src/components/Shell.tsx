@@ -14,6 +14,9 @@ const SECTIONS = [
   { to: "/alerts", label: "Alertes", Icon: AlertsIcon, alerts: true },
 ] as const;
 
+// Watch reports carry personal data: admins only, like the settings.
+const WATCH = { to: "/watch", label: "Veille" } as const;
+
 const SETTINGS = [
   { to: "/brand-kits", label: "Kits de marque" },
   { to: "/social-accounts", label: "Comptes sociaux" },
@@ -59,6 +62,9 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
           ))}
           {admin ? (
             <>
+              <NavLink to={WATCH.to} className="nav-link">
+                {WATCH.label}
+              </NavLink>
               <p className="nav-section" aria-hidden="true">
                 Réglages
               </p>
@@ -80,6 +86,9 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
             </p>
             {admin ? (
               <nav aria-label="Réglages">
+                <NavLink to={WATCH.to} className="nav-link">
+                  {WATCH.label}
+                </NavLink>
                 {SETTINGS.map((s) => (
                   <NavLink key={s.to} to={s.to} className="nav-link">
                     {s.label}

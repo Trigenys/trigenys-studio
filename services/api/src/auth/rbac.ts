@@ -57,6 +57,9 @@ export const policies = {
   "alert.read": roleOf(["admin", "operator", "reviewer"], "Reading alerts"),
   "alert.acknowledge": roleOf(["admin", "operator", "reviewer"], "Acknowledging an alert"),
   "alert.reconcile": roleOf(["admin"], "Running the alert reconciliation"),
+  // Watch reports carry personal job-search data: admins only.
+  "watch.read": roleOf(["admin"], "Reading watch reports"),
+  "watch.write": roleOf(["admin"], "Ingesting watch reports and updating their actions"),
   "content.publish": (p, r) => {
     const base = roleOf(["admin", "operator"], "Publishing content")(p, r);
     if (!base.allowed) return base;

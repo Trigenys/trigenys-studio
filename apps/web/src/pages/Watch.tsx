@@ -1,0 +1,187 @@
+import type { Me, WatchAction, WatchItem, WatchReport } from "@trigenys/studio-contracts";
+import { useState } from "react";
+import { Link, Navigate } from "react-router";
+import { useSetWatchActionStatus, useWatchReport, useWatchReports } from "../api/queries";
+import { ErrorState, Loading } from "../components/States";
+import { isAdmin } from "./BrandKits";
+
+// Watch (veille) reports sent by an external agent, shown as structured data:
+// counters, sections of items and priority actions tracked as tasks. Admins
+// only: the reports carry personal data.
+
+const KIND_LABELS: Record<WatchItem["kind"], string> = {
+  job: "Emploi",
+  prospect: "Prospect",
+  funding: "Financement",
+  event: "Événement",
+  tender: "Marché public",
+  partnership: "Partenariat",
+  email_followup: "Suivi e-mail",
+  other: "Autre",
+};
+
+// Report days are calendar dates (YYYY-MM-DD): format them in UTC so that
+// no time zone shifts them by a day.
+const dayFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "UTC" });
+const day = (d: string) => dayFmt.format(new Date(`${d}T00:00:00Z`));
+const money = (a: NonNullable<WatchItem["amount"]>) =>
+  `${a.qualifier ? `${a.qualifier} ` : ""}${new Intl.NumberFormat("fr-FR", { style: "currency", currency: a.currency, maximumFractionDigits: 0 }).format(a.value)}`;
+
+export function WatchPage({ me }: { me: Me }) {
+  const reports = useWatchReports(isAdmin(me));
+  const [selected, setSelected] = useState<string | undefined>();
+  const current = selected ?? reports.data?.[0]?.id;
+  const report = useWatchReport(current);
+  if (!isAdmin(me)) return <Navigate to="/today" replace />;
+
+  return (
+    <article aria-labelledby="watch-title">
+      <p>
+        <Link to="/today" className="back">
+          ← Ma journée
+        </Link>
+      </p>
+      <div className="page-head">
+        <h1 id="watch-title" className="page-title">
+          Veille
+        </h1>
+      </div>
+
+      {reports.isPending ? <Loading label="Chargement des rapports…" /> : null}
+      {reports.isError ? <ErrorState error={reports.error} retry={() => void reports.refetch()} /> : null}
+      {reports.data && reports.data.length === 0 ? (
+        <p className="state state-empty" role="status">
+          Aucun rapport de veille reçu.
+        </p>
+      ) : null}
+      {reports.data && reports.data.length > 0 ? (
+        <nav className="product-filter" aria-label="Rapports">
+          {reports.data.map((r) => (
+            <button key={r.id} type="button" className="chip-btn" aria-pressed={r.id === current} onClick={() => setSelected(r.id)}>
+              {day(r.reportDate)} · {r.title}
+              {r.actionsOpen ? ` (${r.actionsOpen} à faire)` : ""}
+            </button>
+          ))}
+        </nav>
+      ) : null}
+
+      {current && report.isPending ? <Loading label="Chargement du rapport…" /> : null}
+      {report.isError ? <ErrorState error={report.error} retry={() => void report.refetch()} /> : null}
+      {report.data ? <ReportView report={report.data} /> : null}
+    </article>
+  );
+}
+
+function ReportView({ report }: { report: WatchReport }) {
+  return (
+    <section className="stack" aria-labelledby="report-title">
+      <h2 id="report-title">{report.title}</h2>
+      <p className="muted">
+        {report.periodStart && report.periodEnd ? `Période du ${day(report.periodStart)} au ${day(report.periodEnd)}` : `Rapport du ${day(report.reportDate)}`}
+        {report.version > 1 ? ` · version ${report.version}` : ""}
+      </p>
+      {report.summary ? <p className="prose">{report.summary}</p> : null}
+      {report.counters.length > 0 ? (
+        <dl className="watch-counters">
+          {report.counters.map((c) => (
+            <div key={c.label} className="card">
+              <dt>{c.label}</dt>
+              <dd>{c.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+
+      <h3>Actions prioritaires</h3>
+      {report.actions.length === 0 ? <p className="muted">Aucune action.</p> : null}
+      {report.actions.length > 0 ? (
+        <ul className="task-list" aria-label="Actions prioritaires">
+          {report.actions.map((a) => (
+            <ActionRow key={a.id} action={a} />
+          ))}
+        </ul>
+      ) : null}
+
+      {report.sections.map((s, i) => (
+        <section key={`${i}-${s.title}`} className="stack" aria-label={s.title}>
+          <h3>
+            {String(i + 1).padStart(2, "0")} · {s.title}
+          </h3>
+          {s.items.length === 0 ? <p className="muted">Rien à signaler.</p> : null}
+          {s.items.length > 0 ? (
+            <ul className="task-list">
+              {s.items.map((item, j) => (
+                <ItemCard key={j} item={item} />
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ))}
+    </section>
+  );
+}
+
+function ActionRow({ action }: { action: WatchAction }) {
+  const set = useSetWatchActionStatus();
+  const done = action.status === "done";
+  return (
+    <li className="card stack">
+      <p>
+        <strong>{done ? <s>{action.title}</s> : action.title}</strong>
+        {action.dueOn ? <span className="muted"> · avant le {day(action.dueOn)}</span> : null}
+        <span className="muted"> · {done ? "fait" : "à faire"}</span>
+      </p>
+      {action.detail ? <p className="prose">{action.detail}</p> : null}
+      <Links label={action.title} links={action.links} />
+      {set.isError ? <ErrorState error={set.error} /> : null}
+      <div className="actions">
+        <button
+          type="button"
+          className={done ? "btn btn-ghost" : "btn btn-primary"}
+          disabled={set.isPending}
+          onClick={() => set.mutate({ id: action.id, status: done ? "open" : "done" })}
+          aria-label={`${done ? "Rouvrir" : "Marquer comme fait"} : ${action.title}`}
+        >
+          {done ? "Rouvrir" : "Marquer comme fait"}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function ItemCard({ item }: { item: WatchItem }) {
+  const facts = [
+    KIND_LABELS[item.kind],
+    item.organization,
+    item.status,
+    item.amount ? money(item.amount) : undefined,
+    item.dueOn ? `échéance ${day(item.dueOn)}` : undefined,
+    item.startsOn ? (item.endsOn && item.endsOn !== item.startsOn ? `du ${day(item.startsOn)} au ${day(item.endsOn)}` : `le ${day(item.startsOn)}`) : undefined,
+    item.location,
+  ].filter(Boolean);
+  return (
+    <li className="card stack">
+      <p className="muted">{facts.join(" · ")}</p>
+      <p>
+        <strong>{item.title}</strong>
+      </p>
+      {item.notes ? <p className="prose">{item.notes}</p> : null}
+      <Links label={item.title} links={item.links} />
+    </li>
+  );
+}
+
+function Links({ label, links }: { label: string; links: { label: string; url: string }[] }) {
+  if (links.length === 0) return null;
+  return (
+    <ul className="sources" aria-label={`Liens de ${label}`}>
+      {links.map((l) => (
+        <li key={l.url}>
+          <a href={l.url} target="_blank" rel="noreferrer">
+            {l.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}

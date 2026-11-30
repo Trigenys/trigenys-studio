@@ -242,3 +242,20 @@ Mémoire des erreurs et near misses significatifs du projet, selon le standard R
 **Prévention** — `services/api/test/infrastructure-workflow.test.ts` exige la recette dans `worker.json`, interdit l'appel à `/infrastructure/r2` et exige la vérification du build R2.
 
 **Leçon généralisée** — Avant d'adopter une capacité d'une brique maison, copier l'intégration d'un consommateur qui fonctionne (ici Commerce Factory) et lire les PR récentes de la brique, pas seulement son API : une route encore exposée n'est pas forcément le chemin supporté.
+
+### LESSON-STUDIO-2026-017 — Une worktree sans `node_modules` résout les paquets du checkout principal
+
+**Contexte** — Ajout du module Veille (ADR 0018) dans une worktree `.claude/worktrees/veille` qui n'avait pas de `node_modules` à sa racine.
+
+**Near miss** — Le typecheck web restait vert avant même l'ajout des types Veille dans `packages/contracts`. Il lisait les contrats d'une autre branche. Playwright venait lui aussi du checkout principal (1.64.1) et réclamait un navigateur absent du poste.
+
+**Cause racine** — Node remonte l'arborescence jusqu'au `node_modules` du checkout principal. Le lien `@trigenys/studio-contracts` y pointe vers `packages/contracts` *du checkout principal*, pas vers celui de la worktree. Un `| tail` sur `tsc` masquait en plus son code de sortie.
+
+**Résolution** — Copier `packages/contracts` dans `node_modules/@trigenys/studio-contracts` de la worktree (ignoré par git) et le recopier après chaque régénération. Les e2e passent par une config locale non versionnée qui pointe vers un navigateur déjà installé, sans téléchargement.
+
+**Prévention** — Checklist en worktree, avant tout typecheck ou build :
+- `node -p "require.resolve('@trigenys/studio-contracts/package.json')"` doit renvoyer un chemin *dans* la worktree ;
+- lire le code de sortie de `tsc` sans le passer par un tube ;
+- compter les tests e2e (`--list`) avant et après (LESSON-009).
+
+**Leçon généralisée** — Un vert obtenu en dehors de l'arbre de travail ne prouve rien. Avant de se fier à une vérification, contrôler d'où viennent les modules qu'elle charge.

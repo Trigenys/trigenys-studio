@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -810,4 +811,76 @@ export const notificationDispatch = pgTable(
       sql`(kind = 'alert' AND alert_id IS NOT NULL) OR (kind = 'task_assigned' AND task_id IS NOT NULL)`,
     ),
   ],
+);
+
+// ---------------------------------------------------------------------------
+// Watch (veille): structured reports pushed by an external agent, one per
+// (source, report date). Not editorial: no product, task or alert link.
+// ---------------------------------------------------------------------------
+
+export const WATCH_ITEM_KINDS = ["job", "prospect", "funding", "event", "tender", "partnership", "email_followup", "other"] as const;
+export type WatchItemKind = (typeof WATCH_ITEM_KINDS)[number];
+export const WATCH_ACTION_STATUSES = ["open", "done"] as const;
+export type WatchActionStatus = (typeof WATCH_ACTION_STATUSES)[number];
+
+export type WatchLink = { label: string; url: string };
+export type WatchCounter = { label: string; value: number };
+export type WatchItem = {
+  kind: WatchItemKind;
+  title: string;
+  organization?: string;
+  status?: string;
+  amount?: { value: number; currency: string; qualifier?: string };
+  dueOn?: string;
+  startsOn?: string;
+  endsOn?: string;
+  location?: string;
+  notes?: string;
+  links: WatchLink[];
+};
+export type WatchSection = { title: string; items: WatchItem[] };
+
+// Re-sending the same (source, date) replaces the content when its
+// fingerprint differs and writes nothing when it does not.
+export const watchReport = pgTable(
+  "watch_report",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    source: text("source").notNull(),
+    reportDate: date("report_date", { mode: "string" }).notNull(),
+    title: text("title").notNull(),
+    periodStart: date("period_start", { mode: "string" }),
+    periodEnd: date("period_end", { mode: "string" }),
+    summary: text("summary").notNull().default(""),
+    counters: jsonb("counters").$type<WatchCounter[]>().notNull().default([]),
+    sections: jsonb("sections").$type<WatchSection[]>().notNull().default([]),
+    fingerprint: text("fingerprint").notNull(),
+    version: integer("version").notNull().default(1),
+    receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("watch_report_source_date_idx").on(t.source, t.reportDate), index("watch_report_date_idx").on(t.reportDate)],
+);
+
+// Priority actions of a report. The key is stable across re-sends so a
+// re-ingestion keeps what a person already marked done.
+export const watchAction = pgTable(
+  "watch_action",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    reportId: uuid("report_id")
+      .notNull()
+      .references(() => watchReport.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    detail: text("detail").notNull().default(""),
+    dueOn: date("due_on", { mode: "string" }),
+    links: jsonb("links").$type<WatchLink[]>().notNull().default([]),
+    status: text("status").$type<WatchActionStatus>().notNull().default("open"),
+    completedBy: text("completed_by").references(() => user.id, { onDelete: "set null" }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("watch_action_report_key_idx").on(t.reportId, t.key), index("watch_action_status_idx").on(t.status, t.dueOn)],
 );
