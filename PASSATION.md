@@ -456,3 +456,12 @@ Journal de passation en ajout seul. Chaque session ajoute une entrée datée à 
   1. `git push` de la branche ;
   2. ouvrir la PR avec la description de `veille-reports.md` (notes partagées de la session parente) ;
   3. au déploiement, appliquer la migration 0012.
+
+## 2026-11-30 13:18 — Veille : branche poussée, PR à ouvrir
+
+- Le compte GitHub est rétabli et `feat/veille-reports` est poussée, à jour avec `origin`.
+- La PR n'est pas ouverte : `gh pr create` renvoie `401 Bad credentials` tant que l'utilisateur ne s'est pas reconnecté avec `gh auth login`.
+- Prochaine étape :
+  1. `gh pr create --base main --head feat/veille-reports`, avec la description de `veille-reports.md` (notes partagées de la session parente) ;
+  2. ni merge ni déploiement sans accord ;
+  3. au déploiement, appliquer la migration 0012.
