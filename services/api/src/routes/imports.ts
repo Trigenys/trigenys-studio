@@ -49,6 +49,7 @@ const SyncImportsSchema = z
     origin: z.enum([...IMPORT_ORIGINS, "all"]).default("all"),
     limit: z.number().int().min(1).max(200).default(50),
     since: iso.optional().openapi({ description: "Only items updated upstream after this instant" }),
+    locale: z.enum(["fr", "en"]).optional(),
   })
   .openapi("SyncImports");
 
@@ -78,6 +79,7 @@ const ListImportsQuery = z.object({
   origin: z.enum(IMPORT_ORIGINS).optional(),
   status: z.enum(IMPORT_STATUSES).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
+  locale: z.enum(["fr", "en"]).optional(),
 });
 
 type ImportRow = typeof importItem.$inferSelect;
@@ -278,6 +280,7 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
     const where: SQL[] = [];
     if (q.origin) where.push(eq(importItem.origin, q.origin));
     if (q.status) where.push(eq(importItem.status, q.status));
+    if (q.locale) where.push(sql`${importItem.payload}->>'locale' = ${q.locale}`);
     const rows = await c.var.db
       .select()
       .from(importItem)
@@ -294,7 +297,7 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
     const query = { limit: body.limit, ...(body.since ? { since: body.since } : {}) };
     const report = await audited(
       c.var.db,
-      { actor: principal, action: "import.sync", resource: { type: "service" }, requestId: c.var.requestId, details: { origins, limit: body.limit } },
+      { actor: principal, action: "import.sync", resource: { type: "service" }, requestId: c.var.requestId, details: { origins, limit: body.limit, locale: body.locale ?? "fr" } },
       async (tx) => {
         const out = [];
         for (const origin of origins) {
@@ -302,7 +305,7 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
           try {
             rows =
               origin === "cms"
-                ? (await c.var.integrations.cms.listArticles(query)).map(fromArticle)
+                ? (await c.var.integrations.cms.listArticles({ ...query, ...(body.locale ? { locale: body.locale } : {}) })).map(fromArticle)
                 : (await c.var.integrations.radar.listProposals(query)).map(fromTopic);
           } catch (e) {
             if (e instanceof UpstreamError) throw new ProblemError(502, "Upstream unavailable", { detail: e.message });
