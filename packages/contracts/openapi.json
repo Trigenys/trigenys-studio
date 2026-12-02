@@ -3320,6 +3320,64 @@
               "products"
             ]
           },
+          "socialInventory": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "observedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "complete": {
+                "type": "boolean"
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "accounts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "accountRef": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "channel": {
+                      "type": "string"
+                    },
+                    "states": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  "required": [
+                    "accountRef",
+                    "name",
+                    "channel",
+                    "states"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "observedAt",
+              "complete",
+              "total",
+              "accounts"
+            ]
+          },
           "weeklyEvidence": {
             "type": "array",
             "items": {

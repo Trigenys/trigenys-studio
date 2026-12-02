@@ -6144,6 +6144,20 @@ export interface components {
                     } | null;
                 }[];
             } | null;
+            socialInventory?: {
+                /** Format: date-time */
+                observedAt: string;
+                complete: boolean;
+                total: number;
+                accounts: {
+                    accountRef: string | null;
+                    name: string;
+                    channel: string;
+                    states: {
+                        [key: string]: number;
+                    };
+                }[];
+            } | null;
             weeklyEvidence?: {
                 /** Format: date-time */
                 from: string;

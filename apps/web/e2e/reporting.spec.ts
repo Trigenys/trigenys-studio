@@ -17,6 +17,7 @@ test("report shows operational counts and says when no verified source is connec
   await expect(page.getByText(/Aucune source vérifiée n'est connectée/).first()).toBeVisible();
   await expect(page.getByText("Impressions")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Visibilité Google — SEO Monitor" }).getByText("Source SEO non connectée ou relevé indisponible.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Inventaire des diffusions Insight" }).getByText("Inventaire social indisponible.")).toBeVisible();
   // Not an admin: no objective form, no refresh, no address editing.
   await expect(page.getByRole("button", { name: "Rafraîchir les mesures" })).toHaveCount(0);
   await expect(page.getByRole("form", { name: "Nouvel objectif" })).toHaveCount(0);

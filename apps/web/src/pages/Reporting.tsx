@@ -177,6 +177,19 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
         )}
       </section>
 
+      {report.products.some(p => p.id === "insight") ? <section className="card stack" aria-labelledby="social-inventory-title">
+        <h2 id="social-inventory-title">Inventaire des diffusions Insight</h2>
+        <p className="muted">Derniers états conservés dans Insight, tous mois confondus. Ce relevé ne confirme pas la publication réelle et ne modifie aucun post.</p>
+        {!report.socialInventory ? <Empty>Inventaire social indisponible.</Empty> : <>
+          <p>{report.socialInventory.total} enregistrements annoncés par Insight · consulté le {dateFmt.format(new Date(report.socialInventory.observedAt))}</p>
+          {!report.socialInventory.complete ? <p className="muted">Inventaire partiel : ne pas utiliser ces compteurs comme bilan contractuel.</p> : null}
+          {report.socialInventory.accounts.map(a => <div className="kit-card" key={a.accountRef ?? "unmapped"}>
+            <h3>{a.name} — {CHANNEL_LABELS[a.channel] ?? a.channel}</h3>
+            <p>{Object.entries(a.states).map(([state,count]) => <span className="chip" key={state}>{({scheduled:"Programmés",draft:"Brouillons",failed:"Échecs",sent:"Envoyés",uncertain:"À réconcilier",blocked:"Bloqués"} as Record<string,string>)[state] ?? state} : {count}</span>)}</p>
+          </div>)}
+        </>}
+      </section> : null}
+
       <section className="card stack" aria-labelledby="seo-summary-title">
         <h2 id="seo-summary-title">Visibilité Google — SEO Monitor</h2>
         <p className="muted">Dernier relevé disponible, indépendant du mois sélectionné. Ces mesures concernent la recherche Web Google, pas les réseaux sociaux.</p>
