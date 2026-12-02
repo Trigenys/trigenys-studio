@@ -50,6 +50,6 @@ export function calendarTicks(origin:number,weeks:number,scale:CalendarScale){
  const nominal=scale==="day"?DAY_MS:scale==="week"?WEEK_MS:scale==="month"?30*DAY_MS:91*DAY_MS;
  // Bound DOM size for extreme hypothetical plans. Tick skipping is explicit in UI.
  const stride=Math.max(1,Math.ceil((end-origin)/nominal/400));
- while(t<end&&ticks.length<402){ticks.push({at:t,label:label(t)});for(let i=0;i<stride;i++)t=next(t);}
+ while(t<end&&ticks.length<402){ticks.push({at:t,label:label(t)});t=next(t);if(stride>1){if(scale==="day")t+=(stride-1)*DAY_MS;else if(scale==="week")t+=(stride-1)*WEEK_MS;else {const d=new Date(t);d.setUTCMonth(d.getUTCMonth()+(stride-1)*(scale==="month"?1:3));t=d.getTime();}}}
  return ticks;
 }
