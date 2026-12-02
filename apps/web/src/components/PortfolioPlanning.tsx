@@ -4,6 +4,8 @@ import { parsePlan } from "../planning/engine";
 import { optimizePortfolio, type Scenario } from "../planning/portfolio";
 import "./project-planning.css";
 import { RiskForecast } from "./RiskForecast";
+import { CalendarGantt } from "./PlanningVisuals";
+import { ScenarioEditor } from "./ScenarioEditor";
 
 type Source=RoadmapSnapshot & {planning:NonNullable<RoadmapSnapshot["planning"]>};
 type Result=ReturnType<typeof optimizePortfolio>;
@@ -41,10 +43,11 @@ export function PortfolioPlanning({roadmaps}:{roadmaps:RoadmapSnapshot[]}) {
   {!sources.length?<p role="status">Aucun plan versionné synchronisé. Le portefeuille sera calculable après publication des plans dans GitHub.</p>:<>
    <ul aria-label="Plans sources">{sources.map(r=><li key={r.id}><strong>{r.title}</strong> · {r.planning.status==="proposed"?"Proposition non ratifiée":"Approuvé selon le manifeste"} · {r.sourceCommit.slice(0,8)}{r.syncStatus==="stale"?" · Source non actualisée":""}</li>)}</ul>
    {sources.length<2&&<p role="status">Un seul plan disponible : calcul possible, mais pas encore d'arbitrage entre plusieurs produits.</p>}
-   <p className="muted">Configuration initiale : profils indépendants. Associez explicitement les profils de plusieurs projets au même pool pour partager une personne. Les heures sont des capacités nettes hebdomadaires constantes ; une activité occupe son pool jusqu'à sa fin. Les indisponibilités bloquent le pool en semaines relatives à S0 ; aucune tâche n'est interrompue.</p>
-   <details open={!result||undefined}>
+   <p className="muted">Par défaut, les profils sont indépendants : le partage réel des personnes doit être configuré explicitement. Les modifications sont des simulations locales.</p>
+   <ScenarioEditor sources={sources} draft={draft} onChange={setDraft}/>
+   <details>
     <summary>Configurer un scénario</summary>
-    <p>Chaque pool possède hours et, facultativement, unavailable : [{'{'}start, end{'}'}]. Chaque projet possède mapping (profil → pool) et, facultativement, wip (nombre maximal d'activités simultanées). Les dépendances interprojets utilisent les identifiants projet:activité et les champs from/to. Retirez un projet de projects pour l'exclure de la simulation.</p>
+    <p>Paramètres avancés — JSON d'import/export du scénario. Les modifications restent locales et ne changent pas GitHub.</p>
     <label>Scénario JSON<textarea rows={12} maxLength={150000} value={draft} onChange={e=>setDraft(e.target.value)}/></label>
    </details>
    <div className="planning-actions">
@@ -70,11 +73,7 @@ export function PortfolioPlanning({roadmaps}:{roadmaps:RoadmapSnapshot[]}) {
     <ul>{[...result.loads].sort((a,b)=>b.occupiedWeeks-a.occupiedWeeks).map(l=><li key={l.id}>{l.id} : {fmt(l.effort)} h · {fmt(l.hoursPerWeek)} h/sem. · {fmt(l.occupiedWeeks)} semaines occupées · occupation {fmt(result.scheduledWeeks?100*l.occupiedWeeks/result.scheduledWeeks:0)} %</li>)}</ul>
     {lastInput===draft&&<RiskForecast key={lastInput} inputs={sources.map(r=>({id:r.id,plan:parsePlan(r.planning)}))} scenario={lastInput}/>}
     <h3>Gantt du portefeuille</h3>
-    <div className="stack" aria-label="Gantt multiprojet">{result.placements.map(j=><div className="planning-gantt" key={j.id}>
-     <span>{j.projectId} · {j.activityId} — {j.title} · {j.pool}</span>
-     <div className="planning-track"><span className="planning-bar" style={{marginLeft:100*j.start/(result.scheduledWeeks||1)+"%",width:100*j.duration/(result.scheduledWeeks||1)+"%"}}/></div>
-     <small>S{fmt(j.start)} → S{fmt(j.finish)}</small>
-    </div>)}</div>
+    <CalendarGantt label="Gantt multiprojet" origin={sources.map(s=>s.planning.asOf).sort()[0]??""} weeks={result.scheduledWeeks} rows={result.placements.map(j=>({...j,title:(sources.find(s=>s.id===j.projectId)?.title??j.projectId)+" · "+j.activityId+" — "+j.title,resource:j.pool}))}/>
    </>}
   </>}
  </section>;
