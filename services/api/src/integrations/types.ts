@@ -16,7 +16,7 @@ export type PublishRequest = {
 
 export type PublishResult =
   | { status: "scheduled" | "published"; externalId: string; permalink?: string }
-  | { status: "failed"; error: string; retryable: boolean; retryAfterSeconds?: number; code?: string };
+  | { status: "failed"; error: string; retryable: boolean; uncertain?: boolean; retryAfterSeconds?: number; code?: string };
 
 // A channel as the provider knows it, offered to admins to map accounts.
 export type ProviderAccount = { externalRef: string; service: string; name: string };
