@@ -69,6 +69,7 @@ export function TaskPage({ me }: { me: Me }) {
           <span>Priorité {t.priority}</span>
           {t.assigneeId === me.userId ? <span>Assignée à vous</span> : null}
         </p>
+        <p className="actions"><a className="btn" href="#content-title">Rédiger ou corriger</a><a className="btn" href="#visuals-title">Visuels</a><a className="btn btn-primary" href="#actions-title">Prochaine action</a></p>
         {writer ? (
           <details className="card card-details">
             <summary>Modifier la tâche</summary>
@@ -105,7 +106,7 @@ export function TaskPage({ me }: { me: Me }) {
           </p>
         ) : null}
         {writer && frozen ? <p className="muted">Contenu gelé dans cet état : aucune nouvelle version possible.</p> : null}
-        {writer && !frozen ? <VersionForm taskId={t.id} lastChannel={t.latestVersion?.channel ?? null} /> : null}
+        {writer && !frozen ? <VersionForm key={t.id} taskId={t.id} lastChannel={t.latestVersion?.channel ?? null} lastBody={t.latestVersion?.body} /> : null}
         {t.latestVersion && t.latestVersion.n > 1 ? (
           <Collapsible summary="Versions précédentes">
             <VersionHistory taskId={t.id} />
@@ -193,7 +194,7 @@ export function TaskPage({ me }: { me: Me }) {
             ) : null}
           </div>
         ) : (
-          !reviewable && <p className="muted">Aucune action disponible pour votre rôle dans cet état.</p>
+          !reviewable && <p className="muted">{t.state === "awaiting_approval" ? "En attente d’une validation par une personne habilitée." : "Aucune action disponible pour votre rôle dans cet état."}</p>
         )}
       </section>
 
