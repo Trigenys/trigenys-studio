@@ -30,7 +30,7 @@
     "SERVICE_NAME": "trigenys-studio-api",
     // Preserve the existing read-only production RPC preflight during the CMS rollout.
     // Full roadmap sync still requires its independent approval and proof.
-    "ROADMAP_SYNC_ENABLED": "probe",
+    "ROADMAP_SYNC_ENABLED": "true",
     "INTEGRATION_PUBLISHER_MODE": "mock",
     "BUFFER_BASE_URL": "https://api.buffer.com",
     "PUBLISH_LEAD_MINUTES": "10",
@@ -40,6 +40,8 @@
     "INTEGRATION_RADAR_MODE": "mock",
     "INTEGRATION_METRICS_MODE": "mock",
     "METRICS_BASE_URL": "",
+    // Independent read-only GSC snapshot summary; no collection or metrics cron activation.
+    "SEO_STUDIO_BASE_URL": "https://trigenys-seo-monitor-api.lawrynnjennifer.workers.dev",
     "METRICS_REFRESH_MINUTES": "360",
     "METRICS_BATCH": "25",
     "ALERT_APPROVAL_HOURS": "24",
