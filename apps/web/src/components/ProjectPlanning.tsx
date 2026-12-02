@@ -46,7 +46,7 @@ export function ProjectPlanning({ roadmap }: { roadmap:RoadmapSnapshot }) {
       <p><a href={"https://github.com/"+repository+"/blob/"+sourceCommit+"/.appfactory/project-planning.json"} target="_blank" rel="noreferrer">Plan de référence GitHub</a>{planning.targetDate?" · Cible indicative : "+planning.targetDate:""}</p>
       <details><summary>Hypothèses du plan</summary><ul>{planning.assumptions.map((a,i)=><li key={i}>{a}</li>)}</ul><p>Roadmap de cadrage : {planning.sourceRoadmapCommit.slice(0,8)}. Les rattachements ne prouvent pas la validation des tâches.</p></details>
       <button type="button" onClick={()=>setDraft(canonical)} disabled={isCanonical}>Revenir au plan GitHub</button>
-    </div>:<p role="status">{planningState==="invalid"?"Plan GitHub invalide : aucune estimation synchronisée.":planningState==="missing"?"Aucun plan versionné dans ce dépôt.":"Synchronisation du plan indisponible ou ancienne version du broker."}</p>
+    </div>:<p role="status">{planningState==="invalid"?"Plan GitHub invalide : aucune estimation synchronisée.":planningState==="missing"?"Aucun plan versionné dans ce dépôt.":"Synchronisation du plan indisponible ou ancienne version du broker."}</p>}
     <details open={!draft || undefined}>
       <summary>Plan de travail JSON</summary>
       <p>Collez un plan version 1 : ressources en heures nettes/semaine, activités, prédécesseurs, estimations optimiste / probable / pessimiste en heures. Un minimum de durée calendaire peut être défini par minimumWeeks.</p>
