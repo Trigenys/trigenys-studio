@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { product, task } from "../src/db/schema.ts";
+import { dispatch } from "../src/publishing/dispatch.ts";
 import { MockPublisher } from "../src/integrations/mock/index.ts";
 import type { ProviderAccount, PublishRequest, PublishResult, Publisher, RemotePost } from "../src/integrations/types.ts";
 import { createHarness, type Harness } from "./support/harness.ts";
@@ -263,6 +264,36 @@ describe("outbox", () => {
     expect(await deliveryOf(id, d.id)).toMatchObject({ status: "failed" });
     // The task is back in preparing: content.publish no longer applies.
     expect((await post(`/deliveries/${d.id}/retry`, { version: 2 }, operator)).status).toBe(403);
+  });
+
+  it("holds uncertain sends for reconciliation without resending or allowing blind retry", async () => {
+    at("2026-12-13T10:00:00Z");
+    const id = await approvedTask("Unique uncertain social post");
+    const d = await plan(id, "2026-12-13T10:05:00Z");
+    const before = publisher.inner.published.size;
+    publisher.queue.push({ status: "failed", error: "timeout", retryable: false, uncertain: true });
+    expect(await dispatchNow()).toMatchObject({ unknown: 1 });
+    expect(await deliveryOf(id, d.id)).toMatchObject({ status: "sending" });
+    at("2026-12-13T10:06:00Z");
+    expect(await dispatchNow()).toMatchObject({ failed: 1 });
+    const row = await deliveryOf(id, d.id);
+    expect(row.status).toBe("failed");
+    expect(row.lastError).toContain("Manual reconciliation required:");
+    expect(publisher.inner.published.size).toBe(before);
+    expect((await post(`/deliveries/${d.id}/retry`, { version: row.version }, operator)).status).toBe(409);
+    expect((await post(`/deliveries/${d.id}/cancel`, { version: row.version }, operator)).status).toBe(409);
+  });
+
+  it("blocks new Insight delivery before provider mutation when cutover is disabled", async () => {
+    at("2026-12-14T10:00:00Z");
+    const id = await approvedTask("Cutover-protected post");
+    const d = await plan(id, "2026-12-14T10:05:00Z");
+    const before = publisher.inner.published.size;
+    await dispatch({ db: h.db, publisher, trigger: "manual", now: () => clock.now, insightPublishingEnabled: false });
+    const row = await deliveryOf(id, d.id);
+    expect(row.status).toBe("failed");
+    expect(row.lastError).toContain("coordinated producer cutover");
+    expect(publisher.inner.published.size).toBe(before);
   });
 
   it("only admins run the outbox, and the simulated clock is a mock-only tool", async () => {
