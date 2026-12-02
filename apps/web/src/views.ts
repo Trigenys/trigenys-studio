@@ -111,5 +111,5 @@ export const canReview = (me: Me, productId: string) =>
 // version form is hidden rather than offered and refused.
 export const FROZEN_STATES: ReadonlySet<Task["state"]> = new Set(["scheduled", "published", "measured"]);
 
-export const CHANNELS = ["linkedin", "x", "instagram", "newsletter", "blog", "youtube"] as const;
+export const CHANNELS = ["linkedin", "facebook", "threads", "x", "instagram", "newsletter", "blog", "youtube"] as const;
 export const TASK_TYPES = ["post", "article", "newsletter", "thread", "video", "story"] as const;
