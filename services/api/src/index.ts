@@ -1,4 +1,4 @@
-import { refreshRoadmaps } from "./roadmaps/sync.ts";
+import { probeRoadmaps, refreshRoadmaps } from "./roadmaps/sync.ts";
 import { createApp } from "./app.ts";
 import type { Bindings } from "./env.ts";
 import { withWebApp } from "./web/spa.ts";
@@ -19,7 +19,10 @@ export default {
   scheduled: (event, env, ctx) => {
     const jobs: Promise<unknown>[] = [dispatchThenAlerts(env), runScheduledMetrics(env), runScheduledDirectory(env)];
     // Reuse the existing five-minute cron; one roadmap refresh per UTC hour.
-    if (new Date(event.scheduledTime).getUTCMinutes() === 0) {
+    if (env.ROADMAP_SYNC_ENABLED === "probe") {
+      jobs.push(probeRoadmaps(env).then(report => console.log("roadmap_rpc_preflight", JSON.stringify(report)))
+        .catch(() => console.error("roadmap_rpc_preflight failed")));
+    } else if (new Date(event.scheduledTime).getUTCMinutes() === 0) {
       jobs.push(refreshRoadmaps(env, event.scheduledTime).then(report => console.log("roadmaps", JSON.stringify(report)))
         .catch(() => console.error("roadmap refresh failed")));
     }
