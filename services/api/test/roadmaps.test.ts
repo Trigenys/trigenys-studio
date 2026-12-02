@@ -67,3 +67,41 @@ it("serves private cache only to global admin",async()=>{
  const rows=await res.json() as Array<{id:string;backlog:unknown[]}>;
  expect(rows[0]?.id).toBe("schoolos");expect(rows[0]?.backlog).toHaveLength(1);
 });
+
+const proposedPlan={version:1,projectId:"schoolos",scope:"P0",status:"proposed",asOf:"2026-12-02",
+ sourceRoadmapCommit:"b".repeat(40),targetDate:"2027-09-01",assumptions:["Capacité hypothétique"],
+ resources:{tech:12},activities:[{id:"A",title:"POC",resource:"tech",optimistic:1,mostLikely:2,pessimistic:3,predecessors:[],roadmapTaskIds:["1-a"],issueNumbers:[3]}]};
+it("normalizes a versioned proposal without conflating closed issue or approval",()=>{
+ const result=normalizeRoadmap("schoolos",{...success,planningState:"available",planning:proposedPlan},now);
+ expect(result.planningState).toBe("available");expect(result.planning).toEqual(proposedPlan);
+ expect(result.phases[0]?.tasks[0]?.status).toBe("planned");
+ expect(displayRoadmaps([result],now+3*3600_000)[0]?.syncStatus).toBe("stale");
+});
+it("rejects invalid optional graph, bounds, scope and missing task/issue links without dropping roadmap",()=>{
+ const a=proposedPlan.activities[0]!;
+ for(const plan of [
+  {...proposedPlan,projectId:"other"},
+  {...proposedPlan,status:"done"},
+  {...proposedPlan,asOf:"2026-02-31"},
+  {...proposedPlan,resources:{tech:0}},
+  {...proposedPlan,activities:[{...a,optimistic:4}]},
+  {...proposedPlan,activities:[{...a,predecessors:["missing"]}]},
+  {...proposedPlan,activities:[{...a,roadmapTaskIds:["missing"]}]},
+  {...proposedPlan,activities:[{...a,issueNumbers:[999]}]},
+  {...proposedPlan,activities:[a,{...a}]},
+  {...proposedPlan,activities:[{...a,predecessors:["B"]},{...a,id:"B",predecessors:["A"]}]}
+ ]){
+  const r=normalizeRoadmap("schoolos",{...success,planningState:"available",planning:plan},now);
+  expect(r.planningState).toBe("invalid");expect(r.planning).toBeUndefined();expect(r.phases).toHaveLength(2);
+ }
+ expect(normalizeRoadmap("schoolos",success,now).planningState).toBe("unavailable");
+ expect(normalizeRoadmap("schoolos",{...success,planningState:"missing",planning:proposedPlan},now).planning).toBeUndefined();
+});
+it("does not retain an old plan after a successful source refresh reports missing or invalid",async()=>{
+ const s=fakeStorage();let result:unknown={...success,planningState:"available",planning:proposedPlan};
+ const env:Bindings={VISUALS:s.bucket,ROADMAP_SYNC_ENABLED:"true",ROADMAP_BROKER:{listRoadmapProjects:async()=>["schoolos"],readRoadmap:async()=>result}};
+ const slot=now-1000;
+ await refreshRoadmaps(env,slot);expect(s.value()?.items[0].planning.status).toBe("proposed");
+ result={...success,planningState:"missing"};await refreshRoadmaps(env,slot+1);
+ expect(s.value()?.items[0].planningState).toBe("missing");expect(s.value()?.items[0].planning).toBeUndefined();
+});
