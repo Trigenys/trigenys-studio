@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { calculatePlan } from "../src/planning/engine";
+import { layoutNetwork,NODE_WIDTH,NODE_HEIGHT,calendarTicks,parseOrigin,WEEK_MS } from "../src/planning/visualization";
 import { mockApi } from "./api-mock";
 import type { RoadmapSnapshot } from "@trigenys/studio-contracts";
 
@@ -113,4 +114,42 @@ test("source plan loads automatically; local changes never masquerade as approve
  await panel.getByRole("button",{name:"Revenir au plan GitHub"}).click();
  await expect(panel.getByText("45 h",{exact:true})).toBeVisible();
  await expect(panel.getByRole("button",{name:"Revenir au plan GitHub"})).toBeDisabled();
+});
+
+test("orthogonal PERT edges never cross node interiors, including rank-skipping edges",()=>{
+ const rows=[{id:"A",rank:0,predecessors:[]},{id:"B",rank:1,predecessors:["A"]},{id:"C",rank:2,predecessors:["A","B"]},{id:"D",rank:1,predecessors:["A"]},{id:"E",rank:3,predecessors:["A","D","C"]}];
+ const graph=layoutNetwork(rows);
+ expect(graph.edges).toHaveLength(7);
+ for(const e of graph.edges)for(let i=1;i<e.points.length;i++){
+  const a=e.points[i-1],b=e.points[i];expect(a.x===b.x||a.y===b.y).toBe(true);
+  for(const p of graph.positions.values()){
+   const overlap=(a.x===b.x)?a.x>p.x&&a.x<p.x+NODE_WIDTH&&Math.max(a.y,b.y)>p.y&&Math.min(a.y,b.y)<p.y+NODE_HEIGHT:
+    a.y>p.y&&a.y<p.y+NODE_HEIGHT&&Math.max(a.x,b.x)>p.x&&Math.min(a.x,b.x)<p.x+NODE_WIDTH;
+   expect(overlap).toBe(false);
+  }
+ }
+});
+test("calendar ticks follow real month boundaries and UTC weeks, with bounded count",()=>{
+ const start=parseOrigin("2026-12-02")!;
+ const ticks=calendarTicks(start,12,"month");
+ expect(ticks[1].at).toBe(parseOrigin("2027-01-01"));
+ expect(ticks[2].at).toBe(parseOrigin("2027-02-01"));
+ expect(calendarTicks(start,4,"week")[1].at).toBe(parseOrigin("2026-12-07"));
+ expect(parseOrigin("2027-02-30")).toBeNull();
+ expect(calendarTicks(start,520,"day").length).toBeLessThanOrEqual(402);
+ expect(start+WEEK_MS).toBe(parseOrigin("2026-12-09"));
+});
+test("Gantt has editable calendar and PERT supports zoom",async({page})=>{
+ await mockApi(page,{admin:true});
+ await page.route("**/roadmaps",route=>route.request().resourceType()==="document"?route.continue():route.fulfill({json:[fixture]}));
+ await page.goto("/roadmaps");
+ const panel=page.getByRole("region",{name:"Project Planning — SchoolOS"});
+ await panel.getByRole("button",{name:"Charger un exemple fictif"}).click();
+ await panel.getByLabel("Zoom PERT").selectOption("150");
+ await expect(panel.getByRole("img",{name:/Réseau PERT/})).toBeVisible();
+ await panel.getByRole("button",{name:"Gantt",exact:true}).click();
+ await panel.getByLabel("Origine du calendrier (S0)").fill("2027-01-01");
+ await panel.getByLabel("Échelle temporelle").selectOption("week");
+ await expect(panel.getByText("Fin estimée :", {exact:false})).toBeVisible();
+ await expect(panel.getByRole("region",{name:"Calendrier Gantt défilant"})).toBeVisible();
 });

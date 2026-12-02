@@ -228,6 +228,7 @@ type Options = {
   publishable?: boolean;
   /** A verified metrics provider is connected (SEO Monitor contract). */
   metricsConnected?: boolean;
+  socialInventory?: EditorialReport["socialInventory"];
 };
 
 // Visual formats as seeded by the Worker, and a tiny SVG standing for any
@@ -292,7 +293,7 @@ const problem = (status: number, title: string) => ({ type: "about:blank", title
 // content, optimistic version on updates, transitions recorded in history.
 export async function mockApi(
   page: Page,
-  { signedIn = true, tasksStatus = 200, updateStatus = 200, reviewerOnly = false, admin = false, approvedKit = true, publishable = false, metricsConnected = false }: Options = {},
+  { signedIn = true, tasksStatus = 200, updateStatus = 200, reviewerOnly = false, admin = false, approvedKit = true, publishable = false, metricsConnected = false, socialInventory }: Options = {},
 ) {
   const whoami: Me = reviewerOnly
     ? { ...me, grants: [{ role: "reviewer", productId: null }] }
@@ -932,6 +933,7 @@ export async function mockApi(
       objectives,
       verified,
       products: scoped.map((p) => ({ id: p.id, name: p.name, seoMonitorUrl: p.seoMonitorUrl })),
+      socialInventory: scoped.some(p => p.id === "insight") ? socialInventory : null,
     };
     return json(route, 200, body);
   });
