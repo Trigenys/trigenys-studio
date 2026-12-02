@@ -1359,6 +1359,13 @@
             "type": "string",
             "format": "date-time",
             "description": "Only items updated upstream after this instant"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "fr",
+              "en"
+            ]
           }
         }
       },
@@ -6409,6 +6416,18 @@
             },
             "required": false,
             "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fr",
+                "en"
+              ]
+            },
+            "required": false,
+            "name": "locale",
             "in": "query"
           }
         ],
