@@ -502,10 +502,9 @@ export const visualAsset = pgTable(
     formatId: text("format_id")
       .notNull()
       .references(() => visualFormat.id, { onDelete: "restrict" }),
-    brandKitId: uuid("brand_kit_id")
-      .notNull()
-      .references(() => brandKit.id, { onDelete: "restrict" }),
-    brandKitHash: text("brand_kit_hash").notNull(),
+    // External artwork does not assert that it was rendered from a brand kit.
+    brandKitId: uuid("brand_kit_id").references(() => brandKit.id, { onDelete: "restrict" }),
+    brandKitHash: text("brand_kit_hash"),
     contentVersionId: uuid("content_version_id").references(() => contentVersion.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     subtitle: text("subtitle").notNull().default(""),

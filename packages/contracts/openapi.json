@@ -2283,11 +2283,17 @@
             "type": "string"
           },
           "brandKitId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "brandKitHash": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "contentVersionId": {
             "type": [
@@ -2400,6 +2406,11 @@
             "type": "string",
             "maxLength": 2000,
             "default": ""
+          },
+          "uploadPng": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2796207
           }
         },
         "required": [
@@ -8350,7 +8361,7 @@
         "tags": [
           "visuals"
         ],
-        "summary": "Render a visual from the approved brand kit; invalidates a pending or granted approval (audited, Idempotency-Key)",
+        "summary": "Render a visual or upload a validated PNG; invalidates a pending or granted approval (audited, Idempotency-Key)",
         "security": [
           {
             "cookieAuth": []
@@ -8404,7 +8415,7 @@
             }
           },
           "201": {
-            "description": "Rendered",
+            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -8463,8 +8474,18 @@
               }
             }
           },
+          "413": {
+            "description": "Visual request too large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Unknown or inactive format, or Idempotency-Key reused",
+            "description": "Unknown or inactive format, invalid PNG or missing provenance, or Idempotency-Key reused",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8604,6 +8625,11 @@
             "description": "Image",
             "content": {
               "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "image/png": {
                 "schema": {
                   "type": "string"
                 }
