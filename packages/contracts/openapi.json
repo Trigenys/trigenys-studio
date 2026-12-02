@@ -3187,6 +3187,45 @@
             "items": {
               "$ref": "#/components/schemas/ReportProduct"
             }
+          },
+          "weeklyEvidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "to": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "sent": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "count"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "sent"
+              ]
+            }
           }
         },
         "required": [
