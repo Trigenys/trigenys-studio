@@ -5,6 +5,7 @@ import { Navigate } from "react-router";
 import { api, unwrap } from "../api/client";
 import { ErrorState, Loading } from "../components/States";
 import { ProjectPlanning } from "../components/ProjectPlanning";
+import { PortfolioPlanning } from "../components/PortfolioPlanning";
 
 const labels = { planned: "À traiter", prepared: "Préparé", partial: "Partiel" } as const;
 function Roadmap({ roadmap }: { roadmap: RoadmapSnapshot }) {
@@ -47,6 +48,7 @@ export function RoadmapsPage({ me }: { me: Me }) {
     {roadmaps.data?.length === 0 ? <p role="status">Aucune roadmap disponible. Vérifiez la synchronisation et les autorisations GitHub.</p> : null}
     {current && roadmaps.data ? <>
       <nav className="product-filter" aria-label="Projets">{roadmaps.data.map(r => <button key={r.id} className="chip-btn" type="button" aria-pressed={current.id === r.id} onClick={() => setSelected(r.id)}>{r.title}</button>)}</nav>
+      <PortfolioPlanning key={roadmaps.data.map(r=>r.id+":"+r.sourceCommit+":"+r.planningState).join("|")} roadmaps={roadmaps.data} />
       <Roadmap key={current.id} roadmap={current} />
     </> : null}
   </article>;
