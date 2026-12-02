@@ -71,12 +71,16 @@ export class BufferPublisher implements Publisher {
   }
 }`;
     const res = await this.call<CreatePostData>(query, { input });
-    if (res.kind === "transport") return { status: "failed", error: res.error, retryable: res.retryable, retryAfterSeconds: res.retryAfterSeconds, code: res.code };
+    if (res.kind === "transport") {
+      // A response lost after mutation execution is not evidence of rejection.
+      const uncertain = ["timeout", "network", "upstream", "graphql"].includes(res.code ?? "");
+      return { status: "failed", error: res.error, retryable: res.retryable && !uncertain, uncertain, retryAfterSeconds: res.retryAfterSeconds, code: res.code };
+    }
     const result = res.data.createPost;
     if (!result || result.__typename !== "PostActionSuccess" || !result.post) {
       return { status: "failed", error: `Buffer refused the post: ${result?.message ?? "unknown error"}`, retryable: false, code: "rejected" };
     }
-    return { status: imminent ? "published" : "scheduled", externalId: result.post.id };
+    return { status: remoteStatus(result.post.status) === "sent" ? "published" : "scheduled", externalId: result.post.id };
   }
 
   async cancel(externalId: string): Promise<void> {
