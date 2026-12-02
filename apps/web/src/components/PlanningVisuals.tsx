@@ -33,12 +33,12 @@ export function CalendarGantt({rows,weeks,origin:initialOrigin,label,targetDate}
  const ref=useRef<HTMLDivElement>(null),uid=useId().replace(/:/g,"");
  const start=parseOrigin(origin),target=targetDate?parseOrigin(targetDate):null;
  const total=Math.max(weeks,1,target!==null&&start!==null?(target-start)/WEEK_MS:0);
- const width=Math.min(24000,Math.max(720,total*({day:168,week:70,month:26,quarter:12}[scale])));
+ const width=Math.min(24000,Math.max(720,total*({day:420,week:90,month:32,quarter:12}[scale])));
  const ticks=start===null?[]:calendarTicks(start,total,scale);
  const x=(week:number)=>week/total*width;
  const rowHeight=54,positions=new Map(rows.map((r,i)=>[r.id,{r,i}]));
  const today=start===null?null:(Date.now()-start)/WEEK_MS;
- const valid=start!==null&&ticks.length>0;
+ const valid=start!==null&&ticks.length>0&&Number.isFinite(weeks)&&rows.length>0;
  return <div className="planning-visual stack" ref={ref} aria-label={label}>
   <div className="planning-actions"><label>Origine du calendrier (S0)<input type="date" value={origin} onChange={e=>setOrigin(e.target.value)}/></label>
    <label>Échelle temporelle <select value={scale} onChange={e=>setScale(e.target.value as CalendarScale)}><option value="day">Jours</option><option value="week">Semaines</option><option value="month">Mois</option><option value="quarter">Trimestres</option></select></label>
@@ -47,7 +47,7 @@ export function CalendarGantt({rows,weeks,origin:initialOrigin,label,targetDate}
   <p className="muted">Dates prévisionnelles à partir de S0 (hypothèse modifiable), en semaines calendaires continues. La date choisie ne modifie pas le solveur, les jours ouvrés ni les congés. Les graduations sont espacées automatiquement sur les plans très longs.</p>
   {valid&&start!==null?<><p>Fin estimée : <strong>{dateFmt(start+weeks*WEEK_MS)}</strong>{targetDate?" · Cible indicative : "+targetDate:""}</p>
    <div className="planning-scroll calendar-scroll" tabIndex={0} role="region" aria-label="Calendrier Gantt défilant">
-    <div className="calendar-grid" style={{gridTemplateColumns:"minmax(220px, 280px) "+width+"px",width:280+width}}>
+    <div className="calendar-grid" style={{gridTemplateColumns:"280px "+width+"px",width:280+width}}>
      <div className="calendar-label calendar-header">Activité / ressource</div>
      <div className="calendar-header calendar-axis" style={{width}}>{ticks.map(t=><span key={t.at} style={{left:x((t.at-start)/WEEK_MS)}}>{t.label}</span>)}</div>
      {rows.map((r,i)=><div key={r.id} className="calendar-label calendar-task" style={{height:rowHeight,gridColumn:1,gridRow:i+2}} title={r.title}><strong>{r.title}</strong><small>{r.resource} · {dateFmt(start+r.start*WEEK_MS)} → {dateFmt(start+r.finish*WEEK_MS)}</small></div>)}
