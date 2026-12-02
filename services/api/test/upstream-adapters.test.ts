@@ -36,6 +36,17 @@ describe("InsightCms", () => {
   });
 
 
+  it("selects English explicitly and keeps per-language article identities", async () => {
+    const f = fetchStub(200, { ok: true, docs });
+    const cms = new InsightCms({ baseUrl: "https://insight.example", token: "secret", fetch: f });
+    const fr = await cms.listArticles({ limit: 20, locale: "fr" });
+    const en = await cms.listArticles({ limit: 20, locale: "en" });
+    expect(fr[0]!.externalRef).toBe("12:fr");
+    expect(en[0]!.externalRef).toBe("12:en");
+    expect(en[0]!.url).toBe("https://insight.example/en/posts/neon-vs-supabase");
+    expect(JSON.parse(f.calls[1]!.init.body as string)).toMatchObject({ locale: "en" });
+  });
+
   it("fills the requested inventory from following pages without duplicate or untranslated rows", async () => {
     const pages: number[] = [];
     const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
