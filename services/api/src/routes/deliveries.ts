@@ -12,7 +12,7 @@ import { integrationModes } from "../integrations/registry.ts";
 import { SOCIAL_CHANNELS } from "../integrations/types.ts";
 import { TransitionError, applyTransition, loadSnapshot, requestTransition, resourceOf, sha256, type TaskSnapshot } from "../pipeline/engine.ts";
 import { ProblemError } from "../problem.ts";
-import { dispatch, liveDeliveriesOf, type DeliveryRow } from "../publishing/dispatch.ts";
+import { dispatch, liveDeliveriesOf, requiresManualReconciliation, type DeliveryRow } from "../publishing/dispatch.ts";
 import { PUBLISH_WINDOW_DAYS, checkReadiness, firstFailure, type SocialAccountRow } from "../publishing/readiness.ts";
 import { dispatchTuning } from "../publishing/scheduled.ts";
 import { settleTask } from "../publishing/settle.ts";
@@ -517,6 +517,7 @@ export const deliveryRoutes = new OpenAPIHono<AppEnv>()
     const db = c.var.db;
     const current = await deliveryOr404(db, id);
     versionMatches(current, body.version);
+    if (requiresManualReconciliation(current.lastError)) throw new ProblemError(409, "Manual reconciliation required before cancellation");
     if (current.status === "sending" || current.status === "sent" || current.status === "cancelled") {
       throw new ProblemError(409, "Cannot cancel", { detail: `Delivery is ${current.status}` });
     }
@@ -566,6 +567,7 @@ export const deliveryRoutes = new OpenAPIHono<AppEnv>()
       async (tx) => {
         const d = await deliveryOr404(tx, id, true);
         versionMatches(d, body.version);
+        if (requiresManualReconciliation(d.lastError)) throw new ProblemError(409, "Manual reconciliation required before retry");
         if (d.status !== "failed") throw new ProblemError(409, "Cannot retry", { detail: `Delivery is ${d.status}; only a failed delivery is retried` });
         const s = await snapshotOr404(tx as unknown as Db, d.taskId, true);
         const account = await accountOr404(tx, d.socialAccountId);
