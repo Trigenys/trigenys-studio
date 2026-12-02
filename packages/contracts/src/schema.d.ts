@@ -2068,6 +2068,7 @@ export interface paths {
                     origin?: "cms" | "radar";
                     status?: "new" | "linked" | "ignored";
                     limit?: number;
+                    locale?: "fr" | "en";
                 };
                 header?: never;
                 path?: never;
@@ -5641,6 +5642,8 @@ export interface components {
              * @description Only items updated upstream after this instant
              */
             since?: string;
+            /** @enum {string} */
+            locale?: "fr" | "en";
         };
         LinkImport: {
             productId: string;
