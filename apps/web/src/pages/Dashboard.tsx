@@ -4,7 +4,7 @@ import { Link, NavLink, Navigate, useParams, useSearchParams } from "react-route
 import { useProducts, useTasks } from "../api/queries";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { TaskList } from "../components/TaskList";
-import { VIEWS, searchTasks, sortTasks, viewById } from "../views";
+import { NEXT_ACTION, VIEWS, searchTasks, sortTasks, viewById } from "../views";
 
 export function DashboardPage({ me }: { me: Me }) {
   const { view: viewId } = useParams();
@@ -40,7 +40,9 @@ export function DashboardPage({ me }: { me: Me }) {
   const keepParams = params.toString() ? `?${params.toString()}` : "";
   const writer = me.grants.some((g) => g.role === "admin" || g.role === "operator");
   const mine = (tasks.data ?? []).filter((t) => t.assigneeId === me.userId);
-  const toDo = mine.filter((t) => ["qualifying", "preparing", "reviewing", "visuals", "needs_fix", "rejected", "failed", "approved"].includes(t.state)).length;
+  const actionable = mine.filter((t) => ["qualifying", "preparing", "reviewing", "visuals", "needs_fix", "rejected", "failed", "approved"].includes(t.state));
+  const toDo = actionable.length;
+  const nextTask = sortTasks(actionable, now)[0];
   const awaiting = mine.filter((t) => t.state === "awaiting_approval").length;
   const myScheduled = mine.filter((t) => t.state === "scheduled").length;
 
@@ -83,9 +85,11 @@ export function DashboardPage({ me }: { me: Me }) {
             <p>En attente de validation : <strong>{awaiting}</strong></p>
             <p>Mes publications programmées : <strong>{myScheduled}</strong></p>
           </div>
+          {nextTask ? <div className="stack"><p><strong>À traiter en premier :</strong> {nextTask.title}</p><p className="muted">{NEXT_ACTION[nextTask.state]}</p><Link className="btn btn-primary" to={`/tasks/${nextTask.id}`}>Reprendre cette tâche</Link></div> : <p className="muted">Aucune action personnelle immédiate. Consultez les entrées ou les validations en attente.</p>}
           <Link className="btn" to={`/mine${productId ? `?product=${encodeURIComponent(productId)}` : ""}`}>Ouvrir mes tâches</Link>
         </section>
       ) : null}
+      <details className="card card-details"><summary>Premiers pas dans Studio</summary><p>1. Ouvrez une tâche assignée ou une entrée issue du CMS. 2. Vérifiez le brief, rédigez puis enregistrez la version et préparez les visuels. 3. Soumettez le contenu à validation. Après approbation, planifiez uniquement sur un compte autorisé.</p><p className="muted">Ne recréez pas une publication déjà programmée ailleurs. Si une source est indisponible, contactez un administrateur.</p><Link to="/imports">Consulter les entrées</Link></details>
       <div className="toolbar">
       <nav className="views" aria-label="Vues">
         {VIEWS.map((v) => (
