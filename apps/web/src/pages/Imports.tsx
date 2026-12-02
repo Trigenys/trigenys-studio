@@ -37,7 +37,7 @@ export function ImportsPage({ me }: { me: Me }) {
           Entrées
         </h1>
         {writer ? (
-          <button type="button" className="btn btn-primary" disabled={sync.isPending} onClick={() => sync.mutate({ origin: "all", limit: 50 })}>
+          <button type="button" className="btn btn-primary" disabled={sync.isPending} onClick={() => sync.mutate({ origin: filters.origin ?? "all", limit: 50 })}>
             {sync.isPending ? "Synchronisation…" : "Synchroniser"}
           </button>
         ) : null}
@@ -97,7 +97,9 @@ function ImportCard({ item, me, writer }: { item: ImportItem; me: Me; writer: bo
   return (
     <li className="card stack">
       <p className="muted">
-        {ORIGIN_LABELS[item.origin]} · {item.origin === "cms" && payload.status === "published" ? "publié" : item.origin === "cms" ? "mis à jour" : "observé"} le {dateFmt.format(new Date(item.observedAt))} · {STATUS_LABELS[item.status]}
+        {ORIGIN_LABELS[item.origin]} · {item.origin === "cms" && payload.status === "published" && item.url ? "publié" : item.origin === "cms" ? "mis à jour" : "observé"} le {dateFmt.format(new Date(item.observedAt))} · {STATUS_LABELS[item.status]}
+        {item.origin === "cms" && payload.locale ? ` · ${payload.locale.toUpperCase()}` : ""}
+        {item.origin === "cms" && payload.status === "draft" ? " · Brouillon CMS" : ""}
         {payload.vertical ? ` · ${payload.vertical}` : ""}
         {typeof payload.score === "number" ? ` · score ${Math.round(payload.score)}` : ""}
       </p>
