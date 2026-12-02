@@ -129,7 +129,7 @@ export async function dispatch(options: DispatchOptions): Promise<DispatchReport
         if (remote.status === "sent") {
           await tx
             .update(delivery)
-            .set({ status: "sent", permalink: locked.permalink ?? remote.permalink ?? null, sentAt: now(), version: locked.version + 1, updatedAt: now() })
+            .set({ status: "sent", permalink: locked.permalink ?? remote.permalink ?? null, sentAt: remote.sentAt ? new Date(remote.sentAt) : now(), version: locked.version + 1, updatedAt: now() })
             .where(eq(delivery.id, row.id));
           report.sent += 1;
           await settleTask(tx, locked.taskId, "delivery sent");
@@ -220,7 +220,7 @@ async function claim(
 
 type Outcome =
   | { kind: "handed_off"; externalId: string }
-  | { kind: "sent"; externalId: string; permalink?: string }
+  | { kind: "sent"; externalId: string; permalink?: string; sentAt?: string }
   | { kind: "reconciled"; remote: RemotePost }
   | { kind: "retryable_error"; error: string; retryAfterSeconds?: number }
   | { kind: "fatal_error"; error: string }
@@ -253,7 +253,7 @@ async function callProvider(publisher: Publisher, c: Claimed, now: Date): Promis
     scheduledAt: (c.row.scheduledAt ?? now).toISOString(),
   });
   if (result.status === "scheduled") return { kind: "handed_off", externalId: result.externalId };
-  if (result.status === "published") return { kind: "sent", externalId: result.externalId, permalink: result.permalink };
+  if (result.status === "published") return { kind: "sent", externalId: result.externalId, permalink: result.permalink, sentAt: result.sentAt };
   if (result.status !== "failed") return { kind: "fatal_error", error: "Unexpected provider result" };
   if (result.uncertain) return { kind: "unknown", error: result.error };
   return result.retryable ? { kind: "retryable_error", error: result.error, retryAfterSeconds: result.retryAfterSeconds } : { kind: "fatal_error", error: result.error };
@@ -275,7 +275,7 @@ async function record(tx: Tx, c: Claimed, outcome: Outcome, now: Date, report: D
       report.handedOff += 1;
       return;
     case "sent":
-      await update({ status: "sent", externalId: outcome.externalId, permalink: outcome.permalink ?? null, sentAt: now, lastError: null });
+      await update({ status: "sent", externalId: outcome.externalId, permalink: outcome.permalink ?? null, sentAt: outcome.sentAt ? new Date(outcome.sentAt) : now, lastError: null });
       await finish({ outcome: "sent", externalId: outcome.externalId });
       report.sent += 1;
       await settleTask(tx, row.taskId, "delivery sent");
@@ -285,7 +285,7 @@ async function record(tx: Tx, c: Claimed, outcome: Outcome, now: Date, report: D
       report.reconciled += 1;
       await finish({ outcome: "reconciled", externalId: r.externalId, error: r.error ?? null });
       if (r.status === "sent") {
-        await update({ status: "sent", externalId: r.externalId, permalink: row.permalink ?? r.permalink ?? null, sentAt: now, lastError: null });
+        await update({ status: "sent", externalId: r.externalId, permalink: row.permalink ?? r.permalink ?? null, sentAt: r.sentAt ? new Date(r.sentAt) : now, lastError: null });
         await settleTask(tx, row.taskId, "delivery sent");
       } else if (r.status === "error") {
         await update({ status: "failed", externalId: r.externalId, lastError: r.error ?? "The provider reported an error" });

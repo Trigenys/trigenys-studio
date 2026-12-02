@@ -15,7 +15,7 @@ export type PublishRequest = {
 };
 
 export type PublishResult =
-  | { status: "scheduled" | "published"; externalId: string; permalink?: string }
+  | { status: "scheduled" | "published"; externalId: string; permalink?: string; sentAt?: string }
   | { status: "failed"; error: string; retryable: boolean; uncertain?: boolean; retryAfterSeconds?: number; code?: string };
 
 // A channel as the provider knows it, offered to admins to map accounts.
@@ -26,6 +26,7 @@ export type RemotePost = {
   externalId: string;
   status: "scheduled" | "sent" | "error";
   permalink?: string;
+  sentAt?: string;
   error?: string;
 };
 

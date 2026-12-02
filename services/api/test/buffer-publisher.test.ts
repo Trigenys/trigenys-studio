@@ -84,6 +84,7 @@ describe("BufferPublisher", () => {
     const f = fetchStub(200, {
       data: {
         posts: {
+          pageInfo: { hasNextPage: false },
           edges: [
             { node: { id: "old", status: "sent", text: "Hello", createdAt: "2026-11-01T00:00:00Z" } },
             { node: { id: "p9", status: "scheduled", text: "Hello", createdAt: "2026-11-05T09:59:00Z" } },
@@ -92,7 +93,7 @@ describe("BufferPublisher", () => {
         },
       },
     });
-    const p = new BufferPublisher({ apiKey: KEY, fetch: f, now });
+    const p = new BufferPublisher({ apiKey: KEY, fetch: f, now, organizationId: "org1" });
     expect(await p.lookup({ accountRef: "ch_1", body: "Hello", since: "2026-11-05T09:58:00Z" })).toEqual({ externalId: "p9", status: "scheduled" });
     expect(await p.lookup({ accountRef: "ch_1", body: "Nope", since: "2026-11-05T09:58:00Z" })).toBeNull();
   });
@@ -108,4 +109,15 @@ describe("BufferPublisher", () => {
     const f = fetchStub(200, { data: { post: { id: "p1", status: "sent" } } });
     expect(await new BufferPublisher({ apiKey: KEY, fetch: f, now }).status("p1")).toEqual({ externalId: "p1", status: "sent" });
   });
+});
+
+it("reads actual send date, safe permalink and structured provider error", async () => {
+  const f = fetchStub(200, {data:{post:{id:"p1",status:"sent",sentAt:"2026-11-05T09:30:00Z",externalLink:"https://example.com/post/1"}}});
+  const p = new BufferPublisher({apiKey:KEY,fetch:f,now});
+  expect(await p.status("p1")).toEqual({externalId:"p1",status:"sent",sentAt:"2026-11-05T09:30:00.000Z",permalink:"https://example.com/post/1"});
+  expect(JSON.parse(f.calls[0]!.init.body as string).query).toContain("error { message }");
+});
+it("refuses to infer unique remote match from an incomplete lookup", async () => {
+  const f = fetchStub(200,{data:{posts:{edges:[],pageInfo:{hasNextPage:true}}}});
+  await expect(new BufferPublisher({apiKey:KEY,fetch:f,now,organizationId:"org1"}).lookup({accountRef:"ch_1",body:"Hello",since:now().toISOString()})).rejects.toThrow("incomplete lookup");
 });
