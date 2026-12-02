@@ -57,6 +57,28 @@ describe("sync", () => {
   });
 });
 
+describe("operational import safety", () => {
+  it("does not expose or synchronize mock data without explicit opt-in", async () => {
+    const prod = await createHarness({ env: { ALLOW_DEMO_IMPORTS: "false" } });
+    try {
+      const token = await prod.signIn("production-operator@example.com");
+      await prod.grant(await prod.userIdOf(token), "operator", "insight");
+      await prod.db.insert(product).values({ id: "insight", name: "Trigenys Insight" });
+      const [demo] = await prod.db.insert(importItem).values({
+        origin: "radar", externalRef: "mock-topic-1", title: "Demo",
+        observedAt: new Date("2026-02-01T00:00:00Z"),
+      }).returning();
+      expect(await parse(await prod.request("/imports", {}, token))).toEqual([]);
+      expect((await prod.request(`/imports/${demo!.id}`, {}, token)).status).toBe(404);
+      expect((await prod.request("/imports/sync", { method: "POST", headers: json, body: JSON.stringify({ origin: "radar" }) }, token)).status).toBe(503);
+      expect((await prod.request(`/imports/${demo!.id}/task`, { method: "POST", headers: json, body: JSON.stringify({ productId: "insight" }) }, token)).status).toBe(404);
+      expect((await prod.db.select().from(importItem))).toHaveLength(1);
+    } finally {
+      await prod.close();
+    }
+  });
+});
+
 describe("decisions", () => {
   it("creates a task with provenance sources and marks the item linked; a second link is a conflict", async () => {
     const [topic] = await list("?origin=radar");
