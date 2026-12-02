@@ -46,3 +46,11 @@ test("rejects duplicate, unsupported, unproven or inconsistent observations",()=
  ])expect(()=>reforecastPortfolio(inputs,scenario,{...review,observations})).toThrow();
  expect(()=>reforecastPortfolio(inputs,scenario,{...review,asOfWeeks:NaN})).toThrow();
 });
+
+test("zero remaining effort preserves a nonzero initial calendar minimum unless explicitly overridden",()=>{
+ const minimumInputs:PortfolioInput[]=[{id:"school",plan:{version:1,resources:{dev:10},activities:[{...activity("A",10),minimumWeeks:2}]}}];
+ const s:Scenario={pools:{person:{hours:10}},projects:[{projectId:"school",mapping:{dev:"person"}}]};
+ const observed:ExecutionReview={asOfWeeks:1,deadlineWeeks:4,observations:[{id:"school:A",state:"remaining",actualHours:10,remainingHours:0}]};
+ expect(reforecastPortfolio(minimumInputs,s,observed).remainingWeeks).toBe(2);
+ expect(()=>reforecastPortfolio(minimumInputs,s,{...observed,observations:[{id:"school:A",state:"remaining",actualHours:10,remainingHours:0,minimumWeeksRemaining:0}]})).toThrow(/reste positif/);
+});
