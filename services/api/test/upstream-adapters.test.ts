@@ -35,6 +35,31 @@ describe("InsightCms", () => {
     ]);
   });
 
+
+  it("fills the requested inventory from following pages without duplicate or untranslated rows", async () => {
+    const pages: number[] = [];
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const { page } = JSON.parse(init!.body as string);
+      pages.push(page);
+      const rows = page === 1
+        ? [{ ...docs[0]!, translationPresent: false }, { ...docs[1]!, title: null }]
+        : [{ ...docs[0]!, isPublic: false }, docs[1]!];
+      return Response.json({ ok: true, docs: rows, hasNextPage: page === 1 });
+    }) as typeof fetch;
+    const cms = new InsightCms({ baseUrl: "https://insight.example", token: "secret", fetch: fetchImpl });
+    const articles = await cms.listArticles({ limit: 2 });
+    expect(pages).toEqual([1, 2]);
+    expect(articles.map((a) => a.externalRef)).toEqual(["12:fr", "13:fr"]);
+    expect(articles[0]!.url).toBeNull();
+  });
+
+  it("does not treat a saved draft with an older public version as a new publication", async () => {
+    const cms = new InsightCms({ baseUrl: "https://insight.example", token: "secret", fetch: fetchStub(200, {
+      ok: true, docs: [{ ...docs[0]!, status: "DRAFT", isPublic: true }],
+    }) });
+    expect(await cms.listArticles({ limit: 1 })).toMatchObject([{ status: "draft", url: null }]);
+  });
+
   it("drops articles older than `since` and turns HTTP errors into UpstreamError without the token", async () => {
     const cms = new InsightCms({ baseUrl: "https://insight.example", token: "secret", fetch: fetchStub(200, { ok: true, docs }) });
     expect((await cms.listArticles({ limit: 20, since: "2026-03-01T00:00:00Z" })).map((a) => a.externalRef)).toEqual(["12:fr"]);
