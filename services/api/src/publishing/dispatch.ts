@@ -27,6 +27,8 @@ export type DispatchOptions = {
   limit?: number;
   leadMinutes?: number;
   leaseMinutes?: number;
+  // Explicit cutover gate for Insight; the existing producer remains authoritative.
+  insightPublishingEnabled?: boolean;
 };
 
 export type DispatchReport = {
@@ -87,7 +89,7 @@ export async function dispatch(options: DispatchOptions): Promise<DispatchReport
     .limit(limit);
 
   for (const { id } of candidates) {
-    const claimed = await db.transaction((tx) => claim(tx, id, now(), leadMs, leaseMs, options.trigger, report));
+    const claimed = await db.transaction((tx) => claim(tx, id, now(), leadMs, leaseMs, options.trigger, report, options.insightPublishingEnabled ?? true));
     if (!claimed) continue;
     report.claimed += 1;
 
@@ -155,6 +157,7 @@ async function claim(
   leaseMs: number,
   trigger: AttemptTrigger,
   report: DispatchReport,
+  insightPublishingEnabled: boolean,
 ): Promise<Claimed | null> {
   const [row] = await tx.select().from(delivery).where(eq(delivery.id, id)).for("update", { skipLocked: true });
   if (!row) return null;
@@ -181,6 +184,7 @@ async function claim(
   // Only when sending for the first time: a stuck delivery is reconciled on
   // what the provider already holds, whatever the task looks like now.
   if (!stuck) {
+    if (account.productId === "insight" && !insightPublishingEnabled) return fail("Insight publishing is disabled until the coordinated producer cutover");
     const readiness = await checkReadiness(s, account, row.scheduledAt, null, now, { forDispatch: true });
     if (!readiness.ready) return fail(firstFailure(readiness) ?? "Not ready");
     if (s.latestVersion?.id !== row.contentVersionId || s.latestApproval?.id !== row.approvalId) {
