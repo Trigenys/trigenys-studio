@@ -28,8 +28,9 @@
   // Integrations start in mock mode and are switched to live one by one.
   "vars": {
     "SERVICE_NAME": "trigenys-studio-api",
-    // Enable only after the AppFactory named RPC canary has passed.
-    "ROADMAP_SYNC_ENABLED": "false",
+    // Preserve the existing read-only production RPC preflight during the CMS rollout.
+    // Full roadmap sync still requires its independent approval and proof.
+    "ROADMAP_SYNC_ENABLED": "probe",
     "INTEGRATION_PUBLISHER_MODE": "mock",
     "BUFFER_BASE_URL": "https://api.buffer.com",
     "PUBLISH_LEAD_MINUTES": "10",
