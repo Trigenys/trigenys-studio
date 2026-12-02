@@ -136,18 +136,33 @@ async function upsertAll(db: Db, rows: Incoming[]) {
   let created = 0;
   let updated = 0;
   const now = new Date();
-  for (const r of rows) {
-    const [res] = await db
+  // PostgreSQL cannot update the same conflict key twice in one INSERT.
+  // Deduplicate at the persistence boundary and batch the inventory to avoid
+  // hundreds of Worker-to-database round trips on the historical import.
+  const unique = [...new Map(rows.map((row) => [JSON.stringify([row.origin, row.externalRef]), row])).values()];
+  for (let offset = 0; offset < unique.length; offset += 50) {
+    const batch = unique.slice(offset, offset + 50);
+    const results = await db
       .insert(importItem)
-      .values({ ...r, syncedAt: now })
+      .values(batch.map((row) => ({ ...row, syncedAt: now })))
       .onConflictDoUpdate({
         target: [importItem.origin, importItem.externalRef],
         // Description only: status, task and decision stay as the operator left them.
-        set: { title: r.title, url: r.url, summary: r.summary, sources: r.sources, payload: r.payload, observedAt: r.observedAt, syncedAt: now },
+        set: {
+          title: sql`excluded.title`,
+          url: sql`excluded.url`,
+          summary: sql`excluded.summary`,
+          sources: sql`excluded.sources`,
+          payload: sql`excluded.payload`,
+          observedAt: sql`excluded.observed_at`,
+          syncedAt: sql`excluded.synced_at`,
+        },
       })
       .returning({ inserted: sql<boolean>`(xmax = 0)` });
-    if (res?.inserted) created += 1;
-    else updated += 1;
+    for (const res of results) {
+      if (res.inserted) created += 1;
+      else updated += 1;
+    }
   }
   return { created, updated };
 }
