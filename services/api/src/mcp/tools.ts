@@ -59,6 +59,7 @@ export const TOOLS: ReadonlyArray<ToolSpec> = [
     input: {
       origin: z.enum(IMPORT_ORIGINS).optional(),
       status: z.enum(IMPORT_STATUSES).optional(),
+      locale: z.enum(["fr", "en"]).optional(),
       limit: z.number().int().min(1).max(200).optional(),
     },
     annotations: READ,
@@ -69,8 +70,9 @@ export const TOOLS: ReadonlyArray<ToolSpec> = [
     description: "Synchronise les entrées depuis les sources amont (CMS, radar). Requiert content.write.",
     input: {
       origin: z.enum([...IMPORT_ORIGINS, "all"]).optional(),
-      limit: z.number().int().min(1).max(100).optional(),
+      limit: z.number().int().min(1).max(200).optional(),
       since: iso.optional().describe("Only items updated upstream after this instant"),
+      locale: z.enum(["fr", "en"]).optional(),
     },
     annotations: WRITE_IDEMPOTENT,
     toRequest: (a) => ({ method: "POST", path: "/imports/sync", body: a }),
