@@ -125,3 +125,15 @@ test("reviewer rejects from the task page", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Rejeter" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Approuver" })).toHaveCount(0);
 });
+
+ test("library groups content by product and filters its state", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/library?product=insight");
+  await expect(page.getByRole("heading", { name: "Bibliothèque de contenus" })).toBeVisible();
+  await page.getByLabel("État du contenu").selectOption("awaiting_approval");
+  const items = page.locator(".task-list > li");
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText("Édito de novembre");
+  await page.getByRole("link", { name: "Kits de marque" }).click();
+  await expect(page).toHaveURL(/\/brand-kits\?product=insight$/);
+});
