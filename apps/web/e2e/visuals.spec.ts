@@ -53,9 +53,12 @@ test("operator can deposit an external visual with alt text and rights even with
   await mockApi(page, { approvedKit: false });
   await page.goto(`/tasks/${tasks[0]!.id}`);
   const form = page.getByRole("form", { name: "Déposer un visuel externe" });
+  const renderer = page.getByRole("form", { name: "Rendre un visuel" });
+  await renderer.getByLabel("Format", { exact: true }).selectOption("linkedin");
+  await expect(form.getByLabel("Dimensions du fichier")).toHaveValue("article");
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pVUAAAAASUVORK5CYII=", "base64");
   await form.getByLabel("Image PNG").setInputFiles({name:"cover.png",mimeType:"image/png",buffer:png});
-  await form.getByLabel("Texte alternatif").fill("Couverture éditoriale");
+  await form.getByLabel("Description accessible de l’image (alt)").fill("Couverture éditoriale");
   await form.getByLabel("Source et droits d’utilisation").fill("Création originale de l'équipe.");
   const sent = page.waitForRequest(r => r.method()==="POST" && r.url().endsWith("/visuals"));
   await form.getByRole("button", { name:"Déposer le visuel" }).click();
