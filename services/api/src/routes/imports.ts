@@ -118,7 +118,7 @@ const fromArticle = (a: CmsArticle): Incoming => ({
   summary: a.excerpt,
   sources: a.url ? [a.url] : [],
   payload: { locale: a.locale, status: a.status, publishedAt: a.publishedAt, updatedAt: a.updatedAt },
-  observedAt: new Date(a.publishedAt ?? a.updatedAt),
+  observedAt: new Date(a.status === "published" && a.url ? (a.publishedAt ?? a.updatedAt) : a.updatedAt),
 });
 
 const fromTopic = (t: RadarTopic): Incoming => ({
@@ -155,7 +155,7 @@ async function upsertAll(db: Db, rows: Incoming[]) {
 const provenance = (item: ImportRow) => {
   const date = item.observedAt.toISOString().slice(0, 10);
   const origin = item.origin === "cms" ? "CMS Trigenys Insight" : "radar Editorial OS";
-  return `Origine : ${origin} (réf. ${item.externalRef}), ${item.origin === "cms" ? "publié" : "observé"} le ${date}.`;
+  return `Origine : ${origin} (réf. ${item.externalRef}), ${item.origin === "cms" ? (item.payload.status === "published" && item.url ? "publié" : "mis à jour") : "observé"} le ${date}.`;
 };
 
 // ---------------------------------------------------------------------------
@@ -314,6 +314,7 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
       if (item.status !== "new") throw new ProblemError(409, `Item already ${item.status}`);
       const [p] = await c.var.db.select({ id: product.id }).from(product).where(eq(product.id, body.productId));
       if (!p) throw new ProblemError(404, "Unknown product");
+      if (item.origin === "cms" && body.productId !== "insight") throw new ProblemError(409, "Insight CMS items belong to Trigenys Insight");
       const title = body.title ?? item.title.slice(0, 200);
       const row = await audited(
         c.var.db,
@@ -369,8 +370,11 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
       c.var.db,
       { actor: principal, action: "import.ignore", resource: { type: "import", id }, requestId: c.var.requestId, details: { origin: item.origin, externalRef: item.externalRef } },
       async (tx) => {
-        const [r] = await tx.update(importItem).set({ status: "ignored", decidedBy: principal.userId, decidedAt: new Date() }).where(eq(importItem.id, id)).returning();
-        return r!;
+        const [r] = await tx.update(importItem).set({ status: "ignored", decidedBy: principal.userId, decidedAt: new Date() }).where(and(eq(importItem.id, id), eq(importItem.status, "new"))).returning();
+        if (r) return r;
+        const [current] = await tx.select().from(importItem).where(eq(importItem.id, id));
+        if (current?.status === "ignored") return current;
+        throw new ProblemError(409, "Item already decided");
       },
     );
     return c.json(serialise(row), 200);
