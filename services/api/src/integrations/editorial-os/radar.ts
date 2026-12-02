@@ -43,7 +43,7 @@ export class EditorialOsRadar implements Radar {
     if (query.since) params.set("updated_after", query.since);
     const runs = await upstreamJson<OperatorRunSummary[]>(this.name, this.fetchImpl, `${this.base}/api/operator/runs?${params}`, {
       headers: { accept: "application/json", authorization: `Bearer ${this.token}` },
-      redirect: "error",
+      redirect: "manual",
     });
     if (!Array.isArray(runs)) throw new UpstreamError(this.name, "Unexpected runs response");
     const since = query.since ? Date.parse(query.since) : Number.NEGATIVE_INFINITY;
