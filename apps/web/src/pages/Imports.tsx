@@ -46,6 +46,7 @@ export function ImportsPage({ me }: { me: Me }) {
       {sync.data ? (
         <p className="muted" role="status">
           {sync.data.origins.map((o) => `${ORIGIN_LABELS[o.origin]} : ${o.fetched} reçu(s), ${o.created} nouveau(x)`).join(" · ")}
+          {sync.data.origins.length === 1 ? " — seule la source indiquée a été synchronisée." : ""}
         </p>
       ) : null}
 
