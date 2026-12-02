@@ -63,3 +63,14 @@ test("admin compares independent and shared portfolio scenarios from synchronize
  await expect(panel.getByText(/3 → 4 semaines/)).toBeVisible();
  await expect(panel.getByLabel("Gantt multiprojet")).toBeVisible();
 });
+
+test("visual resource assignment shares capacity without editing JSON",async({page})=>{
+ await mockApi(page,{admin:true});
+ await page.route("**/roadmaps",route=>route.request().resourceType()==="document"?route.continue():route.fulfill({json:[fixture(one),fixture(two)]}));
+ await page.goto("/roadmaps");
+ const panel=page.getByRole("region",{name:"Planification multiprojet — Recherche opérationnelle"});
+ await panel.getByLabel("Affectation virtual / dev",{exact:true}).selectOption("pool-1");
+ await panel.getByRole("button",{name:"Optimiser le scénario"}).click();
+ await expect(panel.getByText("4 sem.",{exact:true}).first()).toBeVisible();
+ await expect(panel.getByLabel("Gantt multiprojet")).toBeVisible();
+});
