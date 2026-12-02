@@ -275,10 +275,10 @@ export function useDismissInteraction(id: string) {
 // Imports (CMS + radar)
 // ---------------------------------------------------------------------------
 
-export type ImportFilters = { origin?: ImportItem["origin"]; status?: ImportItem["status"] };
+export type ImportFilters = { origin?: ImportItem["origin"]; status?: ImportItem["status"]; locale?: "fr" | "en" };
 export const importKeys = {
   all: ["imports"] as const,
-  list: (f: ImportFilters) => ["imports", f.origin ?? "all", f.status ?? "all"] as const,
+  list: (f: ImportFilters) => ["imports", f.origin ?? "all", f.status ?? "all", f.locale ?? "all"] as const,
 };
 
 export function useImports(filters: ImportFilters) {
