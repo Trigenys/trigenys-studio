@@ -47,7 +47,7 @@ export const ImportItemSchema = z
 const SyncImportsSchema = z
   .object({
     origin: z.enum([...IMPORT_ORIGINS, "all"]).default("all"),
-    limit: z.number().int().min(1).max(100).default(50),
+    limit: z.number().int().min(1).max(200).default(50),
     since: iso.optional().openapi({ description: "Only items updated upstream after this instant" }),
   })
   .openapi("SyncImports");
