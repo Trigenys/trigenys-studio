@@ -3,6 +3,7 @@ import type { RoadmapSnapshot } from "@trigenys/studio-contracts";
 import { parsePlan } from "../planning/engine";
 import { optimizePortfolio, type Scenario } from "../planning/portfolio";
 import "./project-planning.css";
+import { RiskForecast } from "./RiskForecast";
 
 type Source=RoadmapSnapshot & {planning:NonNullable<RoadmapSnapshot["planning"]>};
 type Result=ReturnType<typeof optimizePortfolio>;
@@ -67,6 +68,7 @@ export function PortfolioPlanning({roadmaps}:{roadmaps:RoadmapSnapshot[]}) {
     <ul>{result.projects.map(p=><li key={p.id}>{p.id} : S{fmt(p.finish)} · WIP {p.wip===100?"sans limite spécifique":p.wip}</li>)}</ul>
     <h3>Capacités et goulots potentiels</h3>
     <ul>{[...result.loads].sort((a,b)=>b.occupiedWeeks-a.occupiedWeeks).map(l=><li key={l.id}>{l.id} : {fmt(l.effort)} h · {fmt(l.hoursPerWeek)} h/sem. · {fmt(l.occupiedWeeks)} semaines occupées · occupation {fmt(result.scheduledWeeks?100*l.occupiedWeeks/result.scheduledWeeks:0)} %</li>)}</ul>
+    {lastInput===draft&&<RiskForecast key={lastInput} inputs={sources.map(r=>({id:r.id,plan:parsePlan(r.planning)}))} scenario={lastInput}/>}
     <h3>Gantt du portefeuille</h3>
     <div className="stack" aria-label="Gantt multiprojet">{result.placements.map(j=><div className="planning-gantt" key={j.id}>
      <span>{j.projectId} · {j.activityId} — {j.title} · {j.pool}</span>
