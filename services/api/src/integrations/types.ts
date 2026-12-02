@@ -60,9 +60,11 @@ export type ListQuery = {
   limit: number;
 };
 
+export type CmsListQuery = ListQuery & { locale?: "fr" | "en" };
+
 export interface Cms {
   readonly name: string;
-  listArticles(query: ListQuery): Promise<CmsArticle[]>;
+  listArticles(query: CmsListQuery): Promise<CmsArticle[]>;
 }
 
 // A topic the radar proposes, with where it came from and when it was seen.
