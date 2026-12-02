@@ -122,6 +122,20 @@ describe("EditorialOsRadar", () => {
     ]);
   });
 
+  it("rejects stale or non-proposed records and unsafe links", async () => {
+    const f = fetchStub(200, [
+      { ...runs[0], topic_sources: ["https://valid.example", "javascript:alert(1)", "not a URL"] },
+      { ...runs[0], id: "rejected", topic_decision: "REJECT" },
+      { ...runs[0], id: "stale", updated_at: "2026-01-01T00:00:00Z" },
+      { ...runs[0], id: "bad-date", created_at: "not a date" },
+    ]);
+    const radar = new EditorialOsRadar({ baseUrl: "https://os.example", token: "tok", fetch: f });
+    const result = await radar.listProposals({ limit: 10, since: "2026-01-31T00:00:00Z" });
+    expect(result.map(r => r.externalRef)).toEqual(["run-1"]);
+    expect(result[0]!.sources).toEqual(["https://valid.example"]);
+    expect(f.calls[0]!.init.redirect).toBe("error");
+  });
+
   it("rejects an unexpected payload", async () => {
     const radar = new EditorialOsRadar({ baseUrl: "https://os.example", token: "tok", fetch: fetchStub(200, { items: [] }) });
     await expect(radar.listProposals({ limit: 10 })).rejects.toBeInstanceOf(UpstreamError);
