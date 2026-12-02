@@ -75,6 +75,9 @@ export type Bindings = {
   // minutes before a target is measured again, targets per cron run.
   METRICS_BASE_URL?: string;
   METRICS_TOKEN?: string;
+  // Independent read-only SEO summary; does not enable per-target metrics cron.
+  SEO_STUDIO_BASE_URL?: string;
+  SEO_STUDIO_READ_TOKEN?: string;
   METRICS_REFRESH_MINUTES?: string;
   METRICS_BATCH?: string;
   // Alerts (ADR 0011): hours before a pending approval, a stalled task or a
