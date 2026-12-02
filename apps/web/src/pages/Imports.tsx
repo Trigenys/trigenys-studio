@@ -37,7 +37,7 @@ export function ImportsPage({ me }: { me: Me }) {
           Entrées
         </h1>
         {writer ? (
-          <button type="button" className="btn btn-primary" disabled={sync.isPending} onClick={() => sync.mutate({ origin: filters.origin ?? "all", limit: filters.origin === "cms" ? 200 : 50 })}>
+          <button type="button" className="btn btn-primary" disabled={sync.isPending} onClick={() => sync.mutate({ origin: filters.origin ?? "all", limit: filters.origin === "cms" ? 200 : 50, ...(filters.locale ? { locale: filters.locale } : {}) })}>
             {sync.isPending ? "Synchronisation…" : "Synchroniser"}
           </button>
         ) : null}
@@ -50,10 +50,16 @@ export function ImportsPage({ me }: { me: Me }) {
       ) : null}
 
       <nav className="product-filter" aria-label="Origine">
-        {chip("Toutes les origines", { ...filters, origin: undefined }, !filters.origin)}
-        {chip("CMS Insight", { ...filters, origin: "cms" }, filters.origin === "cms")}
-        {chip("Radar", { ...filters, origin: "radar" }, filters.origin === "radar")}
+        {chip("Toutes les origines", { ...filters, origin: undefined, locale: undefined }, !filters.origin)}
+        {chip("CMS Insight", { ...filters, origin: "cms", locale: filters.locale ?? "fr" }, filters.origin === "cms")}
+        {chip("Radar", { ...filters, origin: "radar", locale: undefined }, filters.origin === "radar")}
       </nav>
+      {filters.origin === "cms" ? (
+        <nav className="product-filter" aria-label="Langue du CMS">
+          {chip("Français", { ...filters, locale: "fr" }, filters.locale === "fr")}
+          {chip("English", { ...filters, locale: "en" }, filters.locale === "en")}
+        </nav>
+      ) : null}
       <nav className="product-filter" aria-label="Statut">
         {chip("À traiter", { ...filters, status: "new" }, filters.status === "new")}
         {chip("Liées", { ...filters, status: "linked" }, filters.status === "linked")}
