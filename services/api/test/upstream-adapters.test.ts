@@ -27,6 +27,8 @@ describe("InsightCms", () => {
     const cms = new InsightCms({ baseUrl: "https://insight.example/", token: "secret", fetch: f });
     const out = await cms.listArticles({ limit: 20 });
     expect(f.calls[0]!.url).toBe("https://insight.example/api/editorial-os");
+    expect(f.calls[0]!.init.redirect).toBe("error");
+    expect(f.calls[0]!.init.signal).toBeInstanceOf(AbortSignal);
     expect((f.calls[0]!.init.headers as Record<string, string>).authorization).toBe("Bearer secret");
     expect(JSON.parse(f.calls[0]!.init.body as string)).toMatchObject({ operation: "list-posts", locale: "fr", status: "ANY", sort: "-updatedAt", limit: 20 });
     expect(out).toEqual([
@@ -35,6 +37,12 @@ describe("InsightCms", () => {
     ]);
   });
 
+
+  it("rejects non-HTTPS, embedded credentials, path, query and fragment before fetching", () => {
+    for (const baseUrl of ["http://insight.example", "https://user:pass@insight.example", "https://insight.example/path", "https://insight.example/?x=1", "https://insight.example/#fragment"]) {
+      expect(() => new InsightCms({ baseUrl, token: "test-only" })).toThrow(/credential-free HTTPS origin/);
+    }
+  });
 
   it("selects English explicitly and keeps per-language article identities", async () => {
     const f = fetchStub(200, { ok: true, docs });

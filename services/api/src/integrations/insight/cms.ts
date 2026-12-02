@@ -37,7 +37,11 @@ export class InsightCms implements Cms {
 
   constructor(options: InsightCmsOptions) {
     this.token = options.token;
-    this.base = options.baseUrl.replace(/\/+$/, "");
+    const base = new URL(options.baseUrl);
+    if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash || base.pathname !== "/") {
+      throw new Error("Insight CMS requires a credential-free HTTPS origin");
+    }
+    this.base = base.origin;
     this.locale = options.locale ?? "fr";
     this.fetchImpl = options.fetch ?? defaultFetch;
   }
@@ -49,11 +53,14 @@ export class InsightCms implements Cms {
     const since = query.since ? Date.parse(query.since) : Number.NEGATIVE_INFINITY;
     const result: CmsArticle[] = [];
     const seen = new Set<string>();
+    const signal = AbortSignal.timeout(15_000);
     // Fixed page size: changing it mid-scan would skip or repeat upstream rows.
     // Bound the scan to protect the Worker and fail explicitly if it cannot finish.
     for (let page = 1; page <= 10; page += 1) {
       const body = await upstreamJson<ListPostsResponse>(this.name, this.fetchImpl, `${this.base}/api/editorial-os`, {
         method: "POST",
+        redirect: "error",
+        signal,
         headers: { "content-type": "application/json", authorization: `Bearer ${this.token}` },
         body: JSON.stringify({ operation: "list-posts", locale, status: "ANY", sort: "-updatedAt", page, limit: pageSize }),
       });

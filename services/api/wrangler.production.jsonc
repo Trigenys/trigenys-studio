@@ -28,12 +28,15 @@
   // Integrations start in mock mode and are switched to live one by one.
   "vars": {
     "SERVICE_NAME": "trigenys-studio-api",
-    // Enable only after the AppFactory named RPC canary has passed.
-    "ROADMAP_SYNC_ENABLED": "false",
+    // Preserve the existing read-only production RPC preflight during the CMS rollout.
+    // Full roadmap sync still requires its independent approval and proof.
+    "ROADMAP_SYNC_ENABLED": "probe",
     "INTEGRATION_PUBLISHER_MODE": "mock",
     "BUFFER_BASE_URL": "https://api.buffer.com",
     "PUBLISH_LEAD_MINUTES": "10",
-    "INTEGRATION_CMS_MODE": "mock",
+    // Read-only inventory; the dedicated Worker secret cannot publish or edit Insight.
+    "INTEGRATION_CMS_MODE": "live",
+    "INSIGHT_BASE_URL": "https://insight.trigenys.com",
     "INTEGRATION_RADAR_MODE": "mock",
     "INTEGRATION_METRICS_MODE": "mock",
     "METRICS_BASE_URL": "",
