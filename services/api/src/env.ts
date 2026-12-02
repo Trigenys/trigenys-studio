@@ -40,6 +40,8 @@ export type Bindings = {
   INTEGRATION_PUBLISHER_MODE?: IntegrationMode;
   INTEGRATION_CMS_MODE?: IntegrationMode;
   INTEGRATION_RADAR_MODE?: IntegrationMode;
+  // Demo imports are opt-in for local/test environments only.
+  ALLOW_DEMO_IMPORTS?: string;
   INTEGRATION_METRICS_MODE?: IntegrationMode;
   INTEGRATION_LLM_MODE?: IntegrationMode;
   INTEGRATION_EMAIL_MODE?: IntegrationMode;
