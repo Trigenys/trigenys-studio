@@ -43,7 +43,8 @@ export class InsightCms implements Cms {
   }
 
   async listArticles(query: ListQuery): Promise<CmsArticle[]> {
-    const limit = Math.min(Math.max(query.limit, 1), 100);
+    const limit = Math.min(Math.max(query.limit, 1), 200);
+    const pageSize = Math.min(limit, 100);
     const since = query.since ? Date.parse(query.since) : Number.NEGATIVE_INFINITY;
     const result: CmsArticle[] = [];
     const seen = new Set<string>();
@@ -53,7 +54,7 @@ export class InsightCms implements Cms {
       const body = await upstreamJson<ListPostsResponse>(this.name, this.fetchImpl, `${this.base}/api/editorial-os`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${this.token}` },
-        body: JSON.stringify({ operation: "list-posts", locale: this.locale, status: "ANY", sort: "-updatedAt", page, limit }),
+        body: JSON.stringify({ operation: "list-posts", locale: this.locale, status: "ANY", sort: "-updatedAt", page, limit: pageSize }),
       });
       if (!body.ok || !Array.isArray(body.docs)) throw new UpstreamError(this.name, "Unexpected list-posts response");
       for (const d of body.docs) {
