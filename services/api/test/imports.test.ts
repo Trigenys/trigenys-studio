@@ -90,6 +90,17 @@ describe("decisions", () => {
     expect(linked[0].taskId).toBeTruthy();
   });
 
+  it("rejects a CMS link to another product even when the operator can write there", async () => {
+    await h.db.insert(product).values({ id: "other", name: "Other product" });
+    await h.grant(await h.userIdOf(operator), "operator", "other");
+    const [article] = await list("?origin=cms&status=new");
+    const res = await post(`/imports/${article.id}/task`, { productId: "other" }, operator);
+    expect(res.status).toBe(409);
+    const unchanged = await parse(await h.request(`/imports/${article.id}`, {}, operator));
+    expect(unchanged.status).toBe("new");
+    expect(unchanged.taskId).toBeNull();
+  });
+
   it("links a CMS article with its public URL as source", async () => {
     const [article] = await list("?origin=cms");
     const res = await post(`/imports/${article.id}/task`, { productId: "insight", type: "newsletter", title: "Relayer l'article" }, operator);
