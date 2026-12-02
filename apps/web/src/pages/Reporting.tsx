@@ -1,7 +1,7 @@
 import type { ChannelCampaign, ContractObjective, EditorialReport, Me, MetricSnapshot, ObjectiveProgress, VerifiedMetrics } from "@trigenys/studio-contracts";
 import { useState } from "react";
 import { Link } from "react-router";
-import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useUpdateObjective, useUpdateProduct } from "../api/queries";
+import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useSocialAccounts, useUpdateObjective, useUpdateProduct } from "../api/queries";
 import { dateFmt } from "../components/dates";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { isAdmin } from "./BrandKits";
@@ -177,18 +177,7 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
         )}
       </section>
 
-      {report.products.some(p => p.id === "insight") ? <section className="card stack" aria-labelledby="social-inventory-title">
-        <h2 id="social-inventory-title">Inventaire des diffusions Insight</h2>
-        <p className="muted">Derniers états conservés dans Insight, tous mois confondus. Ce relevé ne confirme pas la publication réelle et ne modifie aucun post.</p>
-        {!report.socialInventory ? <Empty>Inventaire social indisponible.</Empty> : <>
-          <p>{report.socialInventory.total} enregistrements annoncés par Insight · consulté le {dateFmt.format(new Date(report.socialInventory.observedAt))}</p>
-          {!report.socialInventory.complete ? <p className="muted">Inventaire partiel : ne pas utiliser ces compteurs comme bilan contractuel.</p> : null}
-          {report.socialInventory.accounts.map(a => <div className="kit-card" key={a.accountRef ?? "unmapped"}>
-            <h3>{a.name} — {CHANNEL_LABELS[a.channel] ?? a.channel}</h3>
-            <p>{Object.entries(a.states).map(([state,count]) => <span className="chip" key={state}>{({scheduled:"Programmés",draft:"Brouillons",failed:"Échecs",sent:"Envoyés",uncertain:"À réconcilier",blocked:"Bloqués"} as Record<string,string>)[state] ?? state} : {count}</span>)}</p>
-          </div>)}
-        </>}
-      </section> : null}
+      {report.products.some(p => p.id === "insight") ? <SocialInventory inventory={report.socialInventory} admin={admin} /> : null}
 
       <section className="card stack" aria-labelledby="seo-summary-title">
         <h2 id="seo-summary-title">Visibilité Google — SEO Monitor</h2>
@@ -215,6 +204,34 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
       </section>
     </div>
   );
+}
+
+function SocialInventory({ inventory, admin }: { inventory: EditorialReport["socialInventory"]; admin: boolean }) {
+  // Only a Studio mapping is established here, not current Buffer connectivity,
+  // ownership of a shared account, or permission to send a publication.
+  const mappings = useSocialAccounts("insight");
+  const states: Record<string, string> = { scheduled: "Programmés", draft: "Brouillons", failed: "Échecs", sent: "Envoyés", uncertain: "À réconcilier", blocked: "Bloqués" };
+  return <section className="card stack" aria-labelledby="social-inventory-title">
+    <h2 id="social-inventory-title">Inventaire des diffusions Insight</h2>
+    <p className="muted">Historique conservé dans Insight, tous mois confondus. Ni preuve de publication effective, ni bilan contractuel, ni confirmation de connexion actuelle à Buffer.</p>
+    {admin ? <p><Link to="/social-accounts">Gérer les comptes sociaux</Link></p> : null}
+    {!inventory ? <Empty>Inventaire social indisponible.</Empty> : <>
+      <p>{inventory.total} enregistrements annoncés par Insight · consulté le {dateFmt.format(new Date(inventory.observedAt))}</p>
+      {!inventory.complete ? <p className="muted">Inventaire partiel : ne pas utiliser ces compteurs comme bilan contractuel.</p> : null}
+      {mappings.isError ? <p role="status">Rapprochement Studio indisponible.</p> : null}
+      {inventory.accounts.map(a => {
+        const match = a.accountRef ? mappings.data?.find(m => m.provider === "buffer" && m.externalRef === a.accountRef && m.channel === a.channel) : undefined;
+        const label = !a.accountRef ? "Référence absente" : mappings.isPending ? "Rapprochement en cours" : mappings.isError ? "Rapprochement indisponible" : match ? (match.active ? "Relié dans Studio" : "Inactif dans Studio") : "Non relié dans Studio";
+        return <div className="kit-card" key={a.accountRef ?? "unmapped"}>
+          <h3>{a.name} — {CHANNEL_LABELS[a.channel] ?? a.channel}</h3>
+          <p><span className="chip">{label}</span></p>
+          {admin && a.accountRef ? <p className="muted">Référence Buffer historique : {a.accountRef}</p> : null}
+          <p>{Object.entries(a.states).map(([state,count]) => <span className="chip" key={state}>{states[state] ?? state} : {count}</span>)}</p>
+        </div>;
+      })}
+      {mappings.data?.length === 0 ? <p className="muted">Aucun compte Insight configuré dans Studio. Les exports existants restent gérés par Insight.</p> : null}
+    </>}
+  </section>;
 }
 
 function Objectives({ rows, nameOf, admin }: { rows: ObjectiveProgress[]; nameOf: (id: string) => string; admin: boolean }) {

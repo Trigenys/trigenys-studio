@@ -94,3 +94,21 @@ test("dashboard links to the report", async ({ page }) => {
   await expect(page).toHaveURL(/\/reports$/);
   await expect(page.getByRole("heading", { name: "Rapport éditorial" })).toBeVisible();
 });
+
+test("historical exports do not imply a live or mapped social account", async ({ page }) => {
+  await mockApi(page, { admin: true, socialInventory: {
+    observedAt: "2026-12-02T14:00:00Z", complete: true, total: 3,
+    accounts: [
+      { accountRef: "ch-insight-linkedin", name: "Historical LinkedIn", channel: "linkedin", states: { scheduled: 2 } },
+      { accountRef: null, name: "Unknown account", channel: "unknown", states: { failed: 1 } },
+    ],
+  } });
+  await page.goto("/reports");
+  const inventory = page.getByRole("region", { name: "Inventaire des diffusions Insight" });
+  await expect(inventory.getByText("Non relié dans Studio", { exact: true })).toBeVisible();
+  await expect(inventory.getByText("Référence absente", { exact: true })).toBeVisible();
+  // A mock mapping with the same provider reference cannot be mistaken for Buffer.
+  await expect(inventory.getByText("Relié dans Studio", { exact: true })).toHaveCount(0);
+  await expect(inventory.getByText(/Référence Buffer historique : ch-insight-linkedin/)).toBeVisible();
+  await expect(inventory.getByRole("link", { name: "Gérer les comptes sociaux" })).toBeVisible();
+});
