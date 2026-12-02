@@ -6446,6 +6446,34 @@ export interface components {
                 title: string;
                 url: string;
             }[];
+            /** @enum {string} */
+            planningState?: "missing" | "available" | "invalid" | "unavailable";
+            planning?: {
+                version: number;
+                projectId: string;
+                scope: string;
+                /** @enum {string} */
+                status: "proposed" | "approved";
+                asOf: string;
+                sourceRoadmapCommit: string;
+                targetDate?: string;
+                assumptions: string[];
+                resources: {
+                    [key: string]: number;
+                };
+                activities: {
+                    id: string;
+                    title: string;
+                    resource: string;
+                    optimistic: number;
+                    mostLikely: number;
+                    pessimistic: number;
+                    predecessors: string[];
+                    roadmapTaskIds: string[];
+                    issueNumbers?: number[];
+                    minimumWeeks?: number;
+                }[];
+            };
         };
     };
     responses: never;
