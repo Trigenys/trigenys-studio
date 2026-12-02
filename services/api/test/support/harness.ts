@@ -53,7 +53,7 @@ export async function createHarness(
   const request = (path: string, init: RequestInit = {}, token?: string) => {
     const headers = new Headers(init.headers);
     if (token) headers.set("authorization", `Bearer ${token}`);
-    return app.request(path, { ...init, headers }, { ...options.env });
+    return app.request(path, { ...init, headers }, { ALLOW_DEMO_IMPORTS: "true", ...options.env });
   };
 
   // Full magic-link round trip: request a link, read it from the mock mailer,
