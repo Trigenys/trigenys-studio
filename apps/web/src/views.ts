@@ -84,6 +84,18 @@ export function sortTasks(tasks: Task[], now: Date): Task[] {
   });
 }
 
+export const NEXT_ACTION: Record<Task["state"], string> = {
+  qualifying: "Préciser le brief", preparing: "Rédiger le contenu", reviewing: "Relire et vérifier",
+  visuals: "Préparer les visuels", awaiting_approval: "Attendre la validation", approved: "Planifier la diffusion",
+  scheduled: "Suivre la programmation", published: "Consulter les résultats", measured: "Consulter le bilan",
+  needs_fix: "Appliquer les corrections", rejected: "Revoir le contenu", failed: "Vérifier l’échec de diffusion",
+};
+export const WORKFLOW_STEPS = ["Cadrage", "Production", "Validation", "Diffusion", "Résultats"] as const;
+export const WORKFLOW_INDEX: Record<Task["state"], number> = {
+  qualifying: 0, preparing: 1, reviewing: 1, visuals: 1, awaiting_approval: 2, approved: 3,
+  scheduled: 3, published: 4, measured: 4, needs_fix: 1, rejected: 1, failed: 3,
+};
+
 export const STATE_LABELS: Record<Task["state"], string> = {
   qualifying: "À qualifier",
   preparing: "En préparation",
