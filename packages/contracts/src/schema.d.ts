@@ -6116,6 +6116,16 @@ export interface components {
             objectives: components["schemas"]["ObjectiveProgress"][];
             verified: components["schemas"]["VerifiedMetrics"][];
             products: components["schemas"]["ReportProduct"][];
+            weeklyEvidence?: {
+                /** Format: date-time */
+                from: string;
+                /** Format: date-time */
+                to: string;
+                sent: {
+                    channel: string;
+                    count: number;
+                }[];
+            }[];
         };
         TaskCounts: {
             productId: string;
