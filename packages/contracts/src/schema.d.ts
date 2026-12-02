@@ -6116,6 +6116,34 @@ export interface components {
             objectives: components["schemas"]["ObjectiveProgress"][];
             verified: components["schemas"]["VerifiedMetrics"][];
             products: components["schemas"]["ReportProduct"][];
+            seoSummary?: {
+                /** Format: date-time */
+                checkedAt: string;
+                window: {
+                    currentStart: string;
+                    currentEnd: string;
+                    previousStart: string;
+                    previousEnd: string;
+                };
+                products: {
+                    productId: string;
+                    focus: string;
+                    /** @enum {string} */
+                    status: "available" | "unavailable";
+                    current: {
+                        clicks: number;
+                        impressions: number;
+                        ctr: number;
+                        position: number;
+                    } | null;
+                    previous: {
+                        clicks: number;
+                        impressions: number;
+                        ctr: number;
+                        position: number;
+                    } | null;
+                }[];
+            } | null;
             weeklyEvidence?: {
                 /** Format: date-time */
                 from: string;
