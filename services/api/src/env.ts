@@ -62,6 +62,8 @@ export type Bindings = {
   BUFFER_ORGANIZATION_ID?: string;
   // Outbox tuning (minutes before due time a delivery is handed off, max attempts).
   PUBLISH_LEAD_MINUTES?: string;
+  // Explicit opt-in only after existing Insight distribution is reconciled and stopped.
+  INSIGHT_STUDIO_PUBLISHING_ENABLED?: string;
   PUBLISH_MAX_ATTEMPTS?: string;
   // Live radar adapter (Editorial OS operator API): same split.
   EDITORIAL_OS_BASE_URL?: string;
