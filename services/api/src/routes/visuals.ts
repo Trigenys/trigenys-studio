@@ -1,7 +1,8 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { and, eq } from "drizzle-orm";
+import { bodyLimit } from "hono/body-limit";
 import type { Context } from "hono";
-import { audited } from "../auth/audit.ts";
+import { audited, recordAudit } from "../auth/audit.ts";
 import { authorize } from "../auth/middleware.ts";
 import type { Db } from "../db/client.ts";
 import { VISUAL_STATUSES, task, visualAsset } from "../db/schema.ts";
@@ -9,7 +10,8 @@ import type { AppEnv } from "../env.ts";
 import { idempotent } from "../idempotency.ts";
 import { pipelineDefinition } from "../pipeline/definition.ts";
 import type { VisualAssetRow } from "../pipeline/engine.ts";
-import { ProblemError } from "../problem.ts";
+import { ProblemError, problem } from "../problem.ts";
+import { checkedPng, PNG_MAX_BASE64 } from "../visuals/upload-png.ts";
 import { approvedKitOf, loadLogoVerified } from "../visuals/brand-kit.ts";
 import { sha256Bytes } from "../visuals/canonical.ts";
 import { activeFormat } from "../visuals/formats.ts";
@@ -29,8 +31,8 @@ export const VisualAssetSchema = z
     id: z.uuid(),
     taskId: z.uuid(),
     formatId: z.string(),
-    brandKitId: z.uuid(),
-    brandKitHash: z.string(),
+    brandKitId: z.uuid().nullable(),
+    brandKitHash: z.string().nullable(),
     contentVersionId: z.uuid().nullable(),
     title: z.string(),
     subtitle: z.string(),
@@ -57,6 +59,8 @@ const RenderVisualSchema = z
     title: z.string().max(200).optional(),
     subtitle: z.string().max(300).default(""),
     brief: z.string().max(2_000).default(""),
+    // Optional external artwork instead of a kit render.
+    uploadPng: z.string().min(1).max(PNG_MAX_BASE64).optional(),
   })
   .openapi("RenderVisual");
 
@@ -118,19 +122,20 @@ const renderVisual = createRoute({
   method: "post",
   path: "/tasks/{id}/visuals",
   tags: ["visuals"],
-  summary: "Render a visual from the approved brand kit; invalidates a pending or granted approval (audited, Idempotency-Key)",
+  summary: "Render a visual or upload a validated PNG; invalidates a pending or granted approval (audited, Idempotency-Key)",
   security,
-  middleware: [authorize("content.write", taskResource)] as const,
+  middleware: [authorize("content.write", taskResource), bodyLimit({maxSize:3 * 1024 * 1024, onError: (c) => problem(413, "Visual request too large", {instance:c.req.path})})] as const,
   request: { params: idParam, body: jsonBody(RenderVisualSchema), headers: idempotencyHeader },
   responses: {
-    201: { description: "Rendered", content: { "application/json": { schema: VisualAssetSchema } } },
+    201: { description: "Created", content: { "application/json": { schema: VisualAssetSchema } } },
     200: { description: "Identical visual already active (same bytes)", content: { "application/json": { schema: VisualAssetSchema } } },
     400: problemResponse("Invalid body"),
     401: problemResponse("No valid session"),
     403: problemResponse("Not allowed"),
     404: problemResponse("Unknown task"),
     409: problemResponse("No approved brand kit, task frozen, or logo integrity failure"),
-    422: problemResponse("Unknown or inactive format, or Idempotency-Key reused"),
+    413: problemResponse("Visual request too large"),
+    422: problemResponse("Unknown or inactive format, invalid PNG or missing provenance, or Idempotency-Key reused"),
     503: problemResponse("Media store not configured"),
   },
 });
@@ -161,7 +166,7 @@ const getFile = createRoute({
   middleware: [authorize("content.read", visualResource)] as const,
   request: { params: idParam },
   responses: {
-    200: { description: "Image", content: { "image/svg+xml": { schema: z.string() } } },
+    200: { description: "Image", content: { "image/svg+xml": { schema: z.string() }, "image/png": { schema: z.string() } } },
     401: problemResponse("No valid session"),
     403: problemResponse("Not allowed"),
     404: problemResponse("Unknown visual or bytes missing"),
@@ -194,6 +199,38 @@ export const visualRoutes = new OpenAPIHono<AppEnv>()
       frozenOr409(s.task.state);
       const format = await activeFormat(db, body.formatId);
       if (!format) throw new ProblemError(422, "Unknown or inactive format", { detail: body.formatId });
+      if (body.uploadPng !== undefined) {
+        const title = body.title?.trim();
+        if (!title || !body.brief.trim()) throw new ProblemError(422, "Upload requires alternative text and provenance");
+        const bytes = await checkedPng(body.uploadPng, format.width, format.height);
+        const contentHash = await sha256Bytes(bytes);
+        const storageKey = `visuals/sha256/${contentHash}.png`;
+        const row = await db.transaction(async (tx) => {
+          const locked = await snapshotOr404(tx as unknown as Db, id, true);
+          frozenOr409(locked.task.state);
+          const same = locked.assets.find(a => a.contentHash === contentHash);
+          if (same) return { status: 200 as const, body: serialiseVisual(same) };
+          const active = await activeFormat(tx, body.formatId);
+          if (!active || active.width !== format.width || active.height !== format.height) throw new ProblemError(422, "Visual format changed");
+          const variants = await tx.select({ variant: visualAsset.variant }).from(visualAsset).where(and(eq(visualAsset.taskId, id), eq(visualAsset.formatId, format.id)));
+          const variant = variants.reduce((max, item) => Math.max(max,item.variant),0)+1;
+          await c.var.integrations.media.put(storageKey, bytes, "image/png");
+          const [created] = await tx.insert(visualAsset).values({
+            taskId:id, formatId:format.id, brandKitId:null, brandKitHash:null,
+            contentVersionId:locked.latestVersion?.id ?? null,
+            title, subtitle:body.subtitle, brief:body.brief.trim(), variant,
+            renderer:"upload-png@1", mime:"image/png", width:format.width, height:format.height,
+            contentHash, storageKey, byteSize:bytes.length, createdBy:principal.userId,
+          }).returning();
+          await recordAudit(tx, {
+            actor:principal, action:"visual.upload", outcome:"allowed", resource:{type:"task", id, productId:locked.task.productId},
+            requestId:c.var.requestId, details:{formatId:format.id, variant, contentHash, renderer:"upload-png@1"},
+          });
+          await invalidateIfDecided(tx, locked, principal, "visuals changed after submission");
+          return {status:201 as const,body:serialiseVisual(created!)};
+        });
+        return row;
+      }
       const kit = await approvedKitOf(db, s.task.productId);
       if (!kit) throw new ProblemError(409, "No approved brand kit", { detail: `Product "${s.task.productId}" has no approved brand kit` });
       const logo = await loadLogoVerified(c.var.integrations.media, kit);

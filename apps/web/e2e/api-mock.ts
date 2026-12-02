@@ -612,24 +612,26 @@ export async function mockApi(
     if (route.request().method() === "GET") return json(route, 200, all.filter((v) => v.status === "active"));
     if (!isWriter()) return json(route, 403, problem(403, "Forbidden"));
     if (FROZEN.includes(t.state)) return json(route, 409, problem(409, "Task content is frozen"));
+    const body = route.request().postDataJSON() as { formatId: string; subtitle: string; title?: string; brief?: string; uploadPng?: string };
+    const external = body.uploadPng !== undefined;
     const kit = approvedKitOf(t.productId);
-    if (!kit) return json(route, 409, problem(409, "No approved brand kit for this product"));
-    const body = route.request().postDataJSON() as { formatId: string; subtitle: string };
+    if (!external && !kit) return json(route, 409, problem(409, "No approved brand kit for this product"));
+    if (external && (!body.title?.trim() || !body.brief?.trim())) return json(route, 422, problem(422, "Upload requires alternative text and provenance"));
     const format = visualFormats.find((f) => f.id === body.formatId);
     if (!format) return json(route, 422, problem(422, "Unknown visual format"));
     const visual: VisualAsset = {
       id: uuid(),
       taskId: id,
       formatId: format.id,
-      brandKitId: kit.id,
-      brandKitHash: kit.kitHash,
+      brandKitId: external ? null : kit!.id,
+      brandKitHash: external ? null : kit!.kitHash,
       contentVersionId: null,
-      title: t.title,
+      title: external ? body.title! : t.title,
       subtitle: body.subtitle,
-      brief: "",
+      brief: external ? body.brief! : "",
       variant: all.filter((v) => v.formatId === format.id).length + 1,
-      renderer: "svg@1",
-      mime: "image/svg+xml",
+      renderer: external ? "upload-png@1" : "svg@1",
+      mime: external ? "image/png" : "image/svg+xml",
       width: format.width,
       height: format.height,
       contentHash: HASH,
