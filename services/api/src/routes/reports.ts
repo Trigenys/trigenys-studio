@@ -12,6 +12,7 @@ import { metricsTuning } from "../publishing/scheduled.ts";
 import { MONTH_RE, monthOf } from "../reporting/period.ts";
 import { refreshMetrics } from "../reporting/refresh.ts";
 import { buildOperationalReport, serialiseObjective as serialise } from "../reporting/report.ts";
+import { weeklyDeliveryEvidence } from "../reporting/weekly.ts";
 import { notConnectedReason, verifiedSection } from "../reporting/verified.ts";
 import { ContractObjectiveSchema } from "./objectives.ts";
 import { idempotencyHeader, jsonBody, problemResponse, security } from "./tasks.ts";
@@ -87,6 +88,7 @@ export const EditorialReportSchema = z
     objectives: z.array(ObjectiveProgressSchema),
     verified: z.array(VerifiedMetricsSchema),
     products: z.array(ReportProductSchema),
+    weeklyEvidence: z.array(z.object({ from: iso, to: iso, sent: z.array(z.object({ channel: z.string(), count: z.number().int() })) })).optional(),
   })
   .openapi("EditorialReport");
 
@@ -163,6 +165,7 @@ export const reportRoutes = new OpenAPIHono<AppEnv>()
     if (q.productId && !products.length) throw new ProblemError(404, "Unknown product");
     const month = q.month ?? monthOf(now);
     const report = await buildOperationalReport(db, { month, productIds, now });
+    const weeklyEvidence = await weeklyDeliveryEvidence(db, month, productIds);
     const verified = await verifiedSection(db, c.var.integrations.metrics, {
       productIds: products.map((p) => p.id),
       sentDeliveryIds: report.sentDeliveryIds,
@@ -178,6 +181,7 @@ export const reportRoutes = new OpenAPIHono<AppEnv>()
         objectives: report.objectives.map((o) => ({ ...o, objective: serialise(o.objective) })),
         verified,
         products,
+        weeklyEvidence,
       },
       200,
     );
