@@ -7,7 +7,7 @@ import { dateFmt } from "./dates";
 
 // A new version never edits the previous one: content is append-only and
 // each version is what an approval binds to.
-export function VersionForm({ taskId, lastChannel }: { taskId: string; lastChannel: string | null }) {
+export function VersionForm({ taskId, lastChannel, lastBody }: { taskId: string; lastChannel: string | null; lastBody?: string }) {
   const add = useAddVersion(taskId);
   const [body, setBody] = useState("");
   const [saved, setSaved] = useState<ContentVersion | null>(null);
@@ -45,8 +45,11 @@ export function VersionForm({ taskId, lastChannel }: { taskId: string; lastChann
           <input type="checkbox" name="aiAssisted" /> Rédigée avec assistance
         </label>
       </div>
+      <div className="actions">
+        {lastBody ? <button type="button" className="btn" disabled={add.isPending || body.trim() !== ""} onClick={() => setBody(lastBody)}>Reprendre la version actuelle</button> : null}
+      </div>
       <label htmlFor="body">Texte</label>
-      <textarea id="body" name="body" rows={8} value={body} onChange={(e) => setBody(e.target.value)} maxLength={100000} required />
+      <textarea id="body" name="body" rows={8} value={body} onChange={(e) => setBody(e.target.value)} disabled={add.isPending} maxLength={100000} required />
       <div className="actions">
         <button type="submit" className="btn btn-primary" disabled={add.isPending || body.trim() === ""}>
           Enregistrer la version
