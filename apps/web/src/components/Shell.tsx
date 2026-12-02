@@ -41,6 +41,14 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
   const admin = me.grants.some((g) => g.role === "admin");
   const signOut = async () => {
     await authClient.signOut();
+    // Do not leave unpublished drafts accessible after explicit sign-out.
+    try {
+      const prefix = `studio:working-draft:${me.userId}:`;
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i);
+        if (key?.startsWith(prefix)) sessionStorage.removeItem(key);
+      }
+    } catch { /* storage may be unavailable */ }
     qc.clear();
     navigate("/login", { replace: true });
   };
