@@ -16,7 +16,7 @@ export async function readSeoSummary(env: Bindings, productIds: string[], fetche
     if (url.protocol !== "https:" || url.username || url.password) return null;
     const response = await fetcher(url.toString(), {
       headers: { authorization: "Bearer " + env.SEO_STUDIO_READ_TOKEN, accept: "application/json" },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) return null;

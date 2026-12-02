@@ -27,7 +27,7 @@ describe("InsightCms", () => {
     const cms = new InsightCms({ baseUrl: "https://insight.example/", token: "secret", fetch: f });
     const out = await cms.listArticles({ limit: 20 });
     expect(f.calls[0]!.url).toBe("https://insight.example/api/editorial-os");
-    expect(f.calls[0]!.init.redirect).toBe("error");
+    expect(f.calls[0]!.init.redirect).toBe("manual");
     expect(f.calls[0]!.init.signal).toBeInstanceOf(AbortSignal);
     expect((f.calls[0]!.init.headers as Record<string, string>).authorization).toBe("Bearer secret");
     expect(JSON.parse(f.calls[0]!.init.body as string)).toMatchObject({ operation: "list-posts", locale: "fr", status: "ANY", sort: "-updatedAt", limit: 20 });
@@ -37,6 +37,14 @@ describe("InsightCms", () => {
     ]);
   });
 
+
+  it("rejects a redirect response without issuing another request or leaking the token", async () => {
+    const f = fetchStub(307, { ok: false });
+    const cms = new InsightCms({ baseUrl: "https://insight.example", token: "test-only", fetch: f });
+    await expect(cms.listArticles({ limit: 1 })).rejects.toThrow("HTTP 307");
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.init.redirect).toBe("manual");
+  });
 
   it("rejects non-HTTPS, embedded credentials, path, query and fragment before fetching", () => {
     for (const baseUrl of ["http://insight.example", "https://user:pass@insight.example", "https://insight.example/path", "https://insight.example/?x=1", "https://insight.example/#fragment"]) {
@@ -141,7 +149,7 @@ describe("EditorialOsRadar", () => {
     const result = await radar.listProposals({ limit: 10, since: "2026-01-31T00:00:00Z" });
     expect(result.map(r => r.externalRef)).toEqual(["run-1"]);
     expect(result[0]!.sources).toEqual(["https://valid.example"]);
-    expect(f.calls[0]!.init.redirect).toBe("error");
+    expect(f.calls[0]!.init.redirect).toBe("manual");
   });
 
   it("rejects an unexpected payload", async () => {

@@ -59,7 +59,9 @@ export class InsightCms implements Cms {
     for (let page = 1; page <= 10; page += 1) {
       const body = await upstreamJson<ListPostsResponse>(this.name, this.fetchImpl, `${this.base}/api/editorial-os`, {
         method: "POST",
-        redirect: "error",
+        // Workers supports manual redirects across compatibility dates. The shared
+        // upstreamJson rejects every non-2xx response, including redirects.
+        redirect: "manual",
         signal,
         headers: { "content-type": "application/json", authorization: `Bearer ${this.token}` },
         body: JSON.stringify({ operation: "list-posts", locale, status: "ANY", sort: "-updatedAt", page, limit: pageSize }),

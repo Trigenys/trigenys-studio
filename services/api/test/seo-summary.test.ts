@@ -8,7 +8,7 @@ describe("SEO summary reader", () => {
     const result = await readSeoSummary(env, ["insight"], async (input, init) => {
       expect(String(input)).toBe("https://seo.example/v1/studio/summary");
       expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-token");
-      expect(init?.redirect).toBe("error");
+      expect(init?.redirect).toBe("manual");
       return Response.json({checkedAt:"2026-12-02T07:00:00Z",window,products:[
         {productId:"insight",focus:"Insight",status:"available",current:metrics,previous:metrics},
         {productId:"precis",focus:"Précis",status:"available",current:metrics,previous:metrics},

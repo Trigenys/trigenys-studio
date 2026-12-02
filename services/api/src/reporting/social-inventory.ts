@@ -25,7 +25,7 @@ export async function readSocialInventory(env:Bindings, productIds:string[], fet
     const signal=AbortSignal.timeout(5000);
     let total=-1, complete=false, consistent=true;
     for(let page=1;page<=3;page++){
-      const res=await fetcher(url.toString(),{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.INSIGHT_STUDIO_INVENTORY_TOKEN},body:JSON.stringify({operation:"buffer-list-posts",refresh:false,limit:100,page}),redirect:"error",signal});
+      const res=await fetcher(url.toString(),{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.INSIGHT_STUDIO_INVENTORY_TOKEN},body:JSON.stringify({operation:"buffer-list-posts",refresh:false,limit:100,page}),redirect: "manual",signal});
       if(!res.ok)return null;
       const p=Page.safeParse(await res.json());
       if(!p.success || p.data.page!==page)return null;

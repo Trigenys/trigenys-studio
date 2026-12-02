@@ -10,6 +10,7 @@ describe("stored social inventory",()=>{
   });
   it("counts stored exports, requests no live refresh or mutation",async()=>{
     const result=await readSocialInventory(env,["insight"],async(_input,init)=>{
+      expect(init?.redirect).toBe("manual");
       expect(JSON.parse(String(init?.body))).toEqual({operation:"buffer-list-posts",refresh:false,limit:100,page:1});
       return Response.json({ok:true,docs:[row],totalDocs:1,page:1,hasNextPage:false});
     });
@@ -22,5 +23,12 @@ describe("stored social inventory",()=>{
     });
     expect(result?.complete).toBe(false);
     expect(await readSocialInventory(env,["insight"],async()=>new Response("",{status:403}))).toBeNull();
+    let requests=0;
+    expect(await readSocialInventory(env,["insight"],async(_input,init)=>{
+      requests++;
+      expect(init?.redirect).toBe("manual");
+      return new Response(null,{status:307,headers:{location:"https://elsewhere.example/"}});
+    })).toBeNull();
+    expect(requests).toBe(1);
   });
 });
