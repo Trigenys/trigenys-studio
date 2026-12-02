@@ -61,3 +61,15 @@ test("browser worker computes P90 and exposes assumptions, project forecast and 
  await expect(panel.getByLabel("Histogramme Monte-Carlo")).toBeVisible();
  await expect(panel.getByRole("heading",{name:"Sensibilité des délais"})).toBeVisible();
 });
+
+test("joint deadline frequency is computed from joint outcomes, not marginal probabilities",()=>{
+ const a:PortfolioInput={id:"school",plan:{version:1,resources:{dev:10},activities:[job("A",5,10,25)]}};
+ const b:PortfolioInput={id:"virtual",plan:{version:1,resources:{dev:10},activities:[job("B",5,10,25)]}};
+ const s:Scenario={pools:{one:{hours:10},two:{hours:10}},projects:[{projectId:"school",mapping:{dev:"one"}},{projectId:"virtual",mapping:{dev:"two"}}]};
+ const r=simulateRisk([a,b],s,{...options,samples:1000,deadlineWeeks:1.5});
+ expect(r.portfolio.onTime).toBeLessThan(r.projects.school.onTime);
+ expect(r.portfolio.onTime).toBeLessThan(r.projects.virtual.onTime);
+ expect(r.portfolio.p90).toBeGreaterThanOrEqual(Math.max(r.projects.school.p90,r.projects.virtual.p90));
+ expect(r.portfolio.maximum).toBe(Math.max(r.projects.school.maximum,r.projects.virtual.maximum));
+ expect(r.histogram.reduce((sum,b)=>sum+b.count,0)).toBe(1000);
+});
