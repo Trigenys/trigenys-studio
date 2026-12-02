@@ -4,7 +4,7 @@ import { Link, NavLink, Navigate, useParams, useSearchParams } from "react-route
 import { useProducts, useTasks } from "../api/queries";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { TaskList } from "../components/TaskList";
-import { NEXT_ACTION, VIEWS, searchTasks, sortTasks, viewById } from "../views";
+import { NEXT_ACTION, STATE_LABELS, VIEWS, searchTasks, sortTasks, viewById } from "../views";
 
 export function DashboardPage({ me }: { me: Me }) {
   const { view: viewId } = useParams();
@@ -12,6 +12,8 @@ export function DashboardPage({ me }: { me: Me }) {
   const [params, setParams] = useSearchParams();
   const productId = params.get("product");
   const query = params.get("q") ?? "";
+  const libraryState = params.get("state");
+  const libraryType = params.get("type");
   const deferredQuery = useDeferredValue(query);
 
   const products = useProducts();
@@ -26,8 +28,10 @@ export function DashboardPage({ me }: { me: Me }) {
   );
   const visible = useMemo(() => {
     if (!view || !tasks.data) return [];
-    return sortTasks(searchTasks(tasks.data.filter((t) => view.matches(t, ctx)), deferredQuery), now);
-  }, [view, tasks.data, ctx, deferredQuery, now]);
+    const scoped = tasks.data.filter((t) => view.matches(t, ctx) && (view.id !== "library" || ((!libraryState || t.state === libraryState) && (!libraryType || t.type === libraryType))));
+    const matches = searchTasks(scoped, deferredQuery);
+    return view.id === "library" ? [...matches].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)) : sortTasks(matches, now);
+  }, [view, tasks.data, ctx, deferredQuery, now, libraryState, libraryType]);
 
   if (!view) return <Navigate to="/today" replace />;
 
@@ -49,7 +53,7 @@ export function DashboardPage({ me }: { me: Me }) {
   return (
     <>
       <div className="page-head">
-        <h1 className="page-title">Ma journée</h1>
+        <h1 className="page-title">{view.id === "library" ? "Bibliothèque de contenus" : "Ma journée"}</h1>
         <div className="actions">
           {writer ? (
             <Link to={`/tasks/new${productId ? `?product=${productId}` : ""}`} className="btn btn-primary">
@@ -89,6 +93,7 @@ export function DashboardPage({ me }: { me: Me }) {
           <Link className="btn" to={`/mine${productId ? `?product=${encodeURIComponent(productId)}` : ""}`}>Ouvrir mes tâches</Link>
         </section>
       ) : null}
+      {view.id === "library" ? <section className="card stack" aria-label="Ressources du produit"><p>Retrouvez les contenus préparés dans Studio, y compris ceux déjà publiés. Les articles du CMS restent dans les entrées.</p><div className="actions"><Link className="btn" to={"/brand-kits" + (productId ? "?product=" + encodeURIComponent(productId) : "")}>Kits de marque</Link><Link className="btn" to="/imports">Inventaire du CMS</Link></div><div className="form-row"><label>État du contenu<select value={libraryState ?? ""} onChange={(e) => setParam("state", e.target.value || null)}><option value="">Tous les états</option>{Object.entries(STATE_LABELS).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</select></label><label>Type de contenu<select value={libraryType ?? ""} onChange={(e) => setParam("type", e.target.value || null)}><option value="">Tous les types</option>{[...new Set((tasks.data ?? []).map(t => t.type))].sort().map(type => <option key={type} value={type}>{type}</option>)}</select></label></div></section> : null}
       <details className="card card-details"><summary>Premiers pas dans Studio</summary><p>1. Ouvrez une tâche assignée ou une entrée issue du CMS. 2. Vérifiez le brief, rédigez puis enregistrez la version et préparez les visuels. 3. Soumettez le contenu à validation. Après approbation, planifiez uniquement sur un compte autorisé.</p><p className="muted">Ne recréez pas une publication déjà programmée ailleurs. Si une source est indisponible, contactez un administrateur.</p><Link to="/imports">Consulter les entrées</Link></details>
       <div className="toolbar">
       <nav className="views" aria-label="Vues">
