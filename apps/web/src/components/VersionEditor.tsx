@@ -7,20 +7,43 @@ import { dateFmt } from "./dates";
 
 // A new version never edits the previous one: content is append-only and
 // each version is what an approval binds to.
-export function VersionForm({ taskId, lastChannel, lastBody }: { taskId: string; lastChannel: string | null; lastBody?: string }) {
+type WorkingDraft = { body: string; channel: string; aiAssisted: boolean; baseVersionId: string | null };
+const draftPrefix = "studio:working-draft:";
+function readDraft(key: string): WorkingDraft | null {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    return d && typeof d.body === "string" && typeof d.channel === "string" && typeof d.aiAssisted === "boolean" &&
+      (d.baseVersionId === null || typeof d.baseVersionId === "string") ? d : null;
+  } catch { return null; }
+}
+
+export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBody }: { taskId: string; userId: string; lastVersionId: string | null; lastChannel: string | null; lastBody?: string }) {
   const add = useAddVersion(taskId);
-  const [body, setBody] = useState("");
+  const key = draftPrefix + userId + ":" + taskId;
+  const fresh = (): WorkingDraft => ({ body: "", channel: lastChannel ?? CHANNELS[0], aiAssisted: false, baseVersionId: lastVersionId });
+  const [draft, setDraft] = useState<WorkingDraft>(() => readDraft(key) ?? fresh());
+  const [storageError, setStorageError] = useState(false);
   const [saved, setSaved] = useState<ContentVersion | null>(null);
+  const stale = Boolean(draft.body.trim()) && draft.baseVersionId !== lastVersionId;
+  const change = (next: WorkingDraft) => {
+    setDraft(next);
+    setSaved(null);
+    try {
+      if (next.body) sessionStorage.setItem(key, JSON.stringify(next));
+      else sessionStorage.removeItem(key);
+      setStorageError(false);
+    } catch { setStorageError(true); }
+  };
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    if (stale) return;
     add.mutate(
-      { channel: String(f.get("channel")), body, aiAssisted: f.get("aiAssisted") === "on" },
+      { channel: draft.channel, body: draft.body, aiAssisted: draft.aiAssisted },
       {
         onSuccess: (v) => {
+          change({ body: "", channel: v.channel, aiAssisted: false, baseVersionId: v.id });
           setSaved(v);
-          setBody("");
         },
       },
     );
@@ -29,33 +52,37 @@ export function VersionForm({ taskId, lastChannel, lastBody }: { taskId: string;
   return (
     <form className="stack" onSubmit={submit} aria-busy={add.isPending} aria-labelledby="version-form-title">
       <h3 id="version-form-title">Nouvelle version</h3>
+      <p className="muted">Le brouillon de travail reste dans cet onglet, même après actualisation. Seul l’enregistrement crée une version officielle.</p>
       {add.isError ? <ErrorState error={add.error} /> : null}
+      {storageError ? <p role="alert">La sauvegarde locale est indisponible. Enregistrez votre version avant de quitter.</p> : null}
+      {stale ? <div className="stack"><p role="alert">Une autre version a été enregistrée depuis le début de votre brouillon. Comparez les textes avant de poursuivre.</p><button type="button" className="btn" disabled={add.isPending} onClick={() => change({ ...draft, baseVersionId: lastVersionId })}>J’ai vérifié la version actuelle</button></div> : null}
       <div className="form-row">
         <div className="stack">
           <label htmlFor="channel">Canal</label>
-          <select id="channel" name="channel" defaultValue={lastChannel ?? CHANNELS[0]}>
-            {CHANNELS.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
+          <select id="channel" name="channel" value={draft.channel} disabled={add.isPending} onChange={(e) => change({ ...draft, channel: e.target.value })}>
+            {CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
         <label className="check">
-          <input type="checkbox" name="aiAssisted" /> Rédigée avec assistance
+          <input type="checkbox" name="aiAssisted" checked={draft.aiAssisted} disabled={add.isPending} onChange={(e) => change({ ...draft, aiAssisted: e.target.checked })} /> Rédigée avec assistance
         </label>
       </div>
       <div className="actions">
-        {lastBody ? <button type="button" className="btn" disabled={add.isPending || body.trim() !== ""} onClick={() => setBody(lastBody)}>Reprendre la version actuelle</button> : null}
+        {lastBody ? <button type="button" className="btn" disabled={add.isPending || draft.body.trim() !== ""} onClick={() => change({ ...draft, body: lastBody, baseVersionId: lastVersionId })}>Reprendre la version actuelle</button> : null}
+        {draft.body ? <button type="button" className="btn btn-ghost" disabled={add.isPending} onClick={() => { if (window.confirm("Abandonner ce brouillon local ?")) change(fresh()); }}>Abandonner le brouillon</button> : null}
       </div>
       <label htmlFor="body">Texte</label>
-      <textarea id="body" name="body" rows={8} value={body} onChange={(e) => setBody(e.target.value)} disabled={add.isPending} maxLength={100000} required />
+      <textarea id="body" name="body" rows={8} value={draft.body} onChange={(e) => change({ ...draft, body: e.target.value, baseVersionId: draft.body ? draft.baseVersionId : lastVersionId })} disabled={add.isPending} maxLength={100000} required />
+      <p className="muted">{draft.body.length.toLocaleString("fr-FR")} caractères</p>
+      {draft.body && ["linkedin", "facebook", "threads", "x", "instagram"].includes(draft.channel) ? (
+        <details className="card card-details"><summary>Aperçu du texte social — {draft.channel}</summary><pre className="prose">{draft.body}</pre><p className="muted">Aperçu textuel uniquement : le rendu réel dépend du réseau et des médias.</p></details>
+      ) : null}
       <div className="actions">
-        <button type="submit" className="btn btn-primary" disabled={add.isPending || body.trim() === ""}>
+        <button type="submit" className="btn btn-primary" disabled={add.isPending || stale || draft.body.trim() === ""}>
           Enregistrer la version
         </button>
         <span role="status" aria-live="polite" className="muted">
-          {saved ? `Version ${saved.n} enregistrée.` : ""}
+          {saved ? `Version ${saved.n} enregistrée.` : draft.body && !storageError ? "Brouillon conservé dans cet onglet." : ""}
         </span>
       </div>
     </form>
