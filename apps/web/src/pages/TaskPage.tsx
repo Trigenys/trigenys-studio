@@ -35,6 +35,7 @@ export function TaskPage({ me }: { me: Me }) {
   const reviewable = t.state === "awaiting_approval" && canReview(me, t.productId);
   const isAuthor = t.latestVersion?.authorId === me.userId;
   const frozen = FROZEN_STATES.has(t.state);
+  const visualMission = t.type.trim().toLowerCase() === "visuel";
 
   const move = (to: Task["state"]) => {
     if (REASONED.has(to) && pendingTo !== to) {
@@ -72,9 +73,9 @@ export function TaskPage({ me }: { me: Me }) {
         </p>
         <div className="card stack" aria-label="Progression éditoriale">
           <div className="form-row">{WORKFLOW_STEPS.map((step, i) => <span key={step} className={i === WORKFLOW_INDEX[t.state] ? "chip chip-product" : "muted"} aria-current={i === WORKFLOW_INDEX[t.state] ? "step" : undefined}>{i + 1}. {step}</span>)}</div>
-          <p><strong>Prochaine étape :</strong> {NEXT_ACTION[t.state]}</p>
+          <p><strong>Prochaine étape :</strong> {visualMission && t.state === "preparing" ? "Préparer le compte rendu des propositions de visuels" : visualMission && t.state === "approved" ? "Consulter la validation et suivre le brief ; aucune diffusion implicite" : NEXT_ACTION[t.state]}</p>
         </div>
-        <p className="actions"><a className="btn" href="#content-title">Rédiger ou corriger</a><a className="btn" href="#visuals-title">Visuels</a><a className="btn btn-primary" href="#actions-title">Prochaine action</a></p>
+        <p className="actions"><a className="btn" href="#content-title">{visualMission ? "Compte rendu" : "Rédiger ou corriger"}</a><a className="btn" href="#dossier-title">Sources</a><a className="btn" href="#visuals-title">Visuels</a><a className="btn btn-primary" href="#actions-title">Prochaine action</a></p>
         {writer ? (
           <details className="card card-details">
             <summary>Modifier la tâche</summary>
@@ -90,8 +91,16 @@ export function TaskPage({ me }: { me: Me }) {
         </section>
       ) : null}
 
+      {visualMission ? <section className="card stack" aria-labelledby="visual-mission-title">
+        <h2 id="visual-mission-title">Préparer les propositions de visuels</h2>
+        <p>Suivez le brief de cette mission. Pour chaque visuel proposé, consignez la référence du contenu, le sujet, la provenance et les droits d’utilisation, le texte alternatif proposé, ainsi que les éventuels blocages.</p>
+        <p>Ajoutez les liens et justificatifs dans le dossier. Enregistrez ensuite le compte rendu comme version officielle, puis soumettez-le à validation selon les actions disponibles.</p>
+        <p className="muted">Un rendu du kit de marque n’est pas une image de couverture CMS. Aucun article ni post social n’est modifié automatiquement par cette mission.</p>
+        {t.productId === "insight" ? <p><Link className="btn" to="/imports">Consulter les entrées du CMS</Link></p> : null}
+      </section> : null}
+
       <section aria-labelledby="content-title" className="card">
-        <h2 id="content-title">Contenu</h2>
+        <h2 id="content-title">{visualMission ? "Compte rendu de la mission" : "Contenu"}</h2>
         {t.latestVersion ? (
           <>
             <p className="muted">
@@ -111,7 +120,7 @@ export function TaskPage({ me }: { me: Me }) {
           </p>
         ) : null}
         {writer && frozen ? <p className="muted">Contenu gelé dans cet état : aucune nouvelle version possible.</p> : null}
-        {writer && !frozen ? <VersionForm key={`${me.userId}:${t.id}`} taskId={t.id} userId={me.userId} lastVersionId={t.latestVersion?.id ?? null} lastChannel={t.latestVersion?.channel ?? null} lastBody={t.latestVersion?.body} /> : null}
+        {writer && !frozen ? <VersionForm key={`${me.userId}:${t.id}`} taskId={t.id} userId={me.userId} lastVersionId={t.latestVersion?.id ?? null} lastChannel={t.latestVersion?.channel ?? null} lastBody={t.latestVersion?.body} visualMission={visualMission} /> : null}
         {t.latestVersion && t.latestVersion.n > 1 ? (
           <Collapsible summary="Versions précédentes">
             <VersionHistory taskId={t.id} />
@@ -131,6 +140,7 @@ export function TaskPage({ me }: { me: Me }) {
 
       <section aria-labelledby="publication-title" className="card">
         <h2 id="publication-title">Publication</h2>
+        {visualMission ? <p className="muted">Ne planifiez pas de diffusion pour une mission de préparation ou de contrôle visuel sauf instruction explicite du brief.</p> : null}
         <PublicationSection task={t} writer={writer} />
       </section>
 

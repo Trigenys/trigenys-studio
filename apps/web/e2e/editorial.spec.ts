@@ -115,3 +115,19 @@ test("shows editorial progression and next action", async ({ page }) => {
   await expect(page.getByText("Prochaine étape :", { exact: true })).toBeVisible();
   await expect(page.locator('[aria-current="step"]')).toHaveCount(1);
 });
+
+test("visual review mission guides evidence and defaults to a non-social reference channel", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/tasks/new?product=insight");
+  await page.getByLabel("Type", { exact: true }).fill("visuel");
+  await page.getByLabel("Titre").fill("Revue des couvertures CMS");
+  await page.getByRole("button", { name: "Créer la tâche" }).click();
+  await expect(page.getByRole("heading", { name: "Préparer les propositions de visuels" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Compte rendu de la mission" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Consulter les entrées du CMS" })).toBeVisible();
+  await expect(page.getByLabel("Canal")).toHaveValue("blog");
+  await page.getByLabel("Texte").fill("Référence CMS 127 ; proposition et droits à valider.");
+  await page.getByRole("button", { name: "Enregistrer la version" }).click();
+  await expect(page.getByText(/Version 1 · blog/)).toBeVisible();
+  await expect(page.getByText(/Aucun article ni post social n’est modifié/)).toBeVisible();
+});

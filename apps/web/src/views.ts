@@ -130,4 +130,4 @@ export const canReview = (me: Me, productId: string) =>
 export const FROZEN_STATES: ReadonlySet<Task["state"]> = new Set(["scheduled", "published", "measured"]);
 
 export const CHANNELS = ["linkedin", "facebook", "threads", "x", "instagram", "newsletter", "blog", "youtube"] as const;
-export const TASK_TYPES = ["post", "article", "newsletter", "thread", "video", "story"] as const;
+export const TASK_TYPES = ["post", "article", "visuel", "newsletter", "thread", "video", "story"] as const;
