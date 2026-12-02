@@ -299,24 +299,26 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
     const requested: ImportOrigin[] = body.origin === "all" ? [...IMPORT_ORIGINS] : [body.origin];
     const origins = requested.filter((origin) => demoAllowed(c.env) || (origin === "cms" ? c.var.integrations.cms.name !== "mock-cms" : c.var.integrations.radar.name !== "mock-radar"));
     if (!origins.length) throw new ProblemError(503, "No live source configured", { detail: "Connect the requested source before synchronizing operational data." });
-    const query = { limit: body.limit, ...(body.since ? { since: body.since } : {}) };
+    // Resolve upstream calls before opening the audit/write transaction.
+    const incoming = await Promise.all(origins.map(async (origin) => {
+      const query = { limit: body.limit, ...(body.since ? { since: body.since } : {}) };
+      try {
+        const rows = origin === "cms"
+          ? (await c.var.integrations.cms.listArticles({ ...query, ...(body.locale ? { locale: body.locale } : {}) })).map(fromArticle)
+          : (await c.var.integrations.radar.listProposals(query)).map(fromTopic);
+        return { origin, rows: demoAllowed(c.env) ? rows : rows.filter((r) => !demoRef(r.externalRef)) };
+      } catch (e) {
+        if (e instanceof UpstreamError) throw new ProblemError(502, "Upstream unavailable", { detail: e.message });
+        if (e instanceof IntegrationNotAvailableError) throw new ProblemError(503, "Integration not configured", { detail: e.message });
+        throw e;
+      }
+    }));
     const report = await audited(
       c.var.db,
       { actor: principal, action: "import.sync", resource: { type: "service" }, requestId: c.var.requestId, details: { origins, limit: body.limit, locale: body.locale ?? "fr" } },
       async (tx) => {
         const out = [];
-        for (const origin of origins) {
-          let rows: Incoming[];
-          try {
-            rows =
-              origin === "cms"
-                ? (await c.var.integrations.cms.listArticles({ ...query, ...(body.locale ? { locale: body.locale } : {}) })).map(fromArticle)
-                : (await c.var.integrations.radar.listProposals(query)).map(fromTopic);
-          } catch (e) {
-            if (e instanceof UpstreamError) throw new ProblemError(502, "Upstream unavailable", { detail: e.message });
-            if (e instanceof IntegrationNotAvailableError) throw new ProblemError(503, "Integration not configured", { detail: e.message });
-            throw e;
-          }
+        for (const { origin, rows } of incoming) {
           const counts = await upsertAll(tx as unknown as Db, rows);
           out.push({ origin, fetched: rows.length, ...counts });
         }
