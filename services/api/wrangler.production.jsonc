@@ -39,6 +39,8 @@
     "INTEGRATION_RADAR_MODE": "mock",
     "INTEGRATION_METRICS_MODE": "mock",
     "METRICS_BASE_URL": "",
+    // Independent read-only GSC snapshot summary; no collection or metrics cron activation.
+    "SEO_STUDIO_BASE_URL": "https://trigenys-seo-monitor-api.lawrynnjennifer.workers.dev",
     "METRICS_REFRESH_MINUTES": "360",
     "METRICS_BATCH": "25",
     "ALERT_APPROVAL_HOURS": "24",
