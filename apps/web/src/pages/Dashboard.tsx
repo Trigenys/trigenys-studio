@@ -79,10 +79,11 @@ export function DashboardPage({ me }: { me: Me }) {
           <h2>Mes priorités</h2>
           <p className="muted">Retrouvez votre travail, les validations en attente et les publications programmées.</p>
           <div className="form-row">
-            <Link className="btn" to={`/mine${keepParams}`}>À traiter : {toDo}</Link>
-            <Link className="btn" to={`/mine${keepParams}`}>En attente de validation : {awaiting}</Link>
-            <Link className="btn" to={`/mine${keepParams}`}>Mes publications programmées : {myScheduled}</Link>
+            <p>À traiter : <strong>{toDo}</strong></p>
+            <p>En attente de validation : <strong>{awaiting}</strong></p>
+            <p>Mes publications programmées : <strong>{myScheduled}</strong></p>
           </div>
+          <Link className="btn" to={`/mine${productId ? `?product=${encodeURIComponent(productId)}` : ""}`}>Ouvrir mes tâches</Link>
         </section>
       ) : null}
       <div className="toolbar">
