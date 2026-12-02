@@ -169,3 +169,33 @@ export function optimizePortfolio(inputs:PortfolioInput[],raw:unknown,requestedN
   gapWeeks:Math.max(0,bestWeeks-provenLowerBound),gapPercent:provenLowerBound>0?100*(bestWeeks-provenLowerBound)/provenLowerBound:0,
   optimal:certified,proof:boundClosed?"bound":exhaustive?"enumeration":"bounded-heuristic",nodes,truncated,exactEligible};
 }
+
+// Reusable replay kernel for risk simulation. Freeze the precedence-feasible
+// priority list from the nominal schedule; sample durations, not clairvoyant
+// reoptimization. Every replay rechecks shared pools, WIP and blackout windows.
+export function preparePortfolioReplay(inputs:PortfolioInput[],raw:unknown) {
+ const scenario=parseScenario(raw);
+ const {jobs,limits}=build(inputs,scenario);
+ const nominal=optimizePortfolio(inputs,scenario);
+ const rank=new Map(nominal.placements.map((p,i)=>[p.id,i]));
+ const priority:Job[]=[];const seen=new Set<string>();
+ while(priority.length<jobs.length){
+  const next=jobs.filter(j=>!seen.has(j.id)&&j.predecessors.every(p=>seen.has(p)))
+   .sort((a,b)=>rank.get(a.id)!-rank.get(b.id)!)[0]!;
+  priority.push(next);seen.add(next.id);
+ }
+ return {nominal,priority,scenario,replay(efforts:ReadonlyMap<string,number>,minimums:ReadonlyMap<string,number>){
+  const placed=new Map<string,Placement>();
+  for(const j of priority){
+   const effort=efforts.get(j.id);
+   if(effort===undefined||!Number.isFinite(effort)||effort<0)throw Error("Effort simulé invalide.");
+   const duration=Math.max(effort/scenario.pools[j.pool].hours,minimums.get(j.id)??0);
+   const sampled={...j,effort,duration};
+   const start=earliest(sampled,placed,scenario,limits);
+   placed.set(j.id,{...sampled,start,finish:start+duration});
+  }
+  const placements=[...placed.values()];
+  const projects=Object.fromEntries(scenario.projects.map(p=>[p.projectId,Math.max(0,...placements.filter(j=>j.projectId===p.projectId).map(j=>j.finish))]));
+  return {placements,projects,finish:Math.max(0,...Object.values(projects))};
+ }};
+}
