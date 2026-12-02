@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { deflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auditEvent, product } from "../src/db/schema.ts";
 import { sha256 } from "../src/pipeline/engine.ts";
@@ -36,6 +37,55 @@ const createTask = async (title = "Lancement") => {
 };
 const move = (id: string, to: string, token = operator) => post(`/tasks/${id}/transitions`, { to }, token);
 const detail = async (id: string) => parse(await h.request(`/tasks/${id}`, {}, operator));
+
+
+function pngFixture(width: number, height: number): string {
+  const chunk = (type: string, bytes: Buffer) => {
+    const name=Buffer.from(type,"ascii"), head=Buffer.alloc(4), tail=Buffer.alloc(4);
+    head.writeUInt32BE(bytes.length);
+    let crc=0xffffffff;
+    for(const b of Buffer.concat([name,bytes])){
+      crc^=b;
+      for(let i=0;i<8;i++) crc=crc&1?0xedb88320^(crc>>>1):crc>>>1;
+    }
+    tail.writeUInt32BE((crc^0xffffffff)>>>0);
+    return Buffer.concat([head,name,bytes,tail]);
+  };
+  const ihdr=Buffer.alloc(13);
+  ihdr.writeUInt32BE(width,0);ihdr.writeUInt32BE(height,4);ihdr[8]=8;ihdr[9]=2;
+  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk("IHDR",ihdr),
+    chunk("tEXt",Buffer.from("Author\\0private")),chunk("IDAT",deflateSync(Buffer.alloc((width*3+1)*height))),chunk("IEND",Buffer.alloc(0))]).toString("base64");
+}
+
+it("imports a private PNG without a brand kit; deduplicates and binds it to approval", async () => {
+  const id=await createTask("External artwork");
+  const path=`/tasks/${id}/visuals`;
+  const body={formatId:"article",title:"Alt text",brief:"Original artwork, creator confirms rights",uploadPng:pngFixture(1200,630)};
+  expect((await post(path,body,reviewer)).status).toBe(403);
+  expect((await post(path,{...body,brief:""},operator)).status).toBe(422);
+  expect((await post(path,{...body,uploadPng:"PHN2Zy8+"},operator)).status).toBe(422);
+  expect((await post(path,{...body,uploadPng:pngFixture(64,64)},operator)).status).toBe(422);
+  const res=await post(path,body,operator,{"idempotency-key":"upload-test-1"});
+  expect(res.status).toBe(201);
+  const visual=await parse(res);
+  expect(visual).toMatchObject({brandKitId:null,brandKitHash:null,renderer:"upload-png@1",mime:"image/png",width:1200,height:630,title:"Alt text"});
+  expect((await parse(await post(path,body,operator))).id).toBe(visual.id);
+  const stored=await h.request(`/visuals/${visual.id}/file`,{},reviewer);
+  expect(stored.status).toBe(200);
+  expect(stored.headers.get("content-type")).toBe("image/png");
+  expect(Buffer.from(await stored.arrayBuffer()).includes(Buffer.from("private"))).toBe(false);
+  expect((await h.request(`/visuals/${visual.id}/file`)).status).toBe(401);
+  await move(id,"preparing");
+  await post(`/tasks/${id}/versions`,{channel:"blog",body:"Review report"},operator);
+  await move(id,"reviewing"); await move(id,"visuals"); await move(id,"awaiting_approval");
+  expect((await post(`/tasks/${id}/approvals`,{decision:"approved"},reviewer)).status).toBe(201);
+  expect((await detail(id)).approvalValid).toBe(true);
+  expect((await post(path,{...body,formatId:"linkedin",uploadPng:pngFixture(1200,627)},operator)).status).toBe(201);
+  expect((await detail(id)).state).toBe("preparing");
+  expect((await detail(id)).approvalValid).toBe(false);
+  expect((await parse(await h.request(path, {}, reviewer))).length).toBe(2);
+  expect((await h.db.select().from(auditEvent).where(eq(auditEvent.action, "visual.upload"))).length).toBe(2);
+});
 
 describe("rendering", () => {
   let taskId: string;

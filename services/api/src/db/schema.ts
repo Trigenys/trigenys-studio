@@ -502,10 +502,9 @@ export const visualAsset = pgTable(
     formatId: text("format_id")
       .notNull()
       .references(() => visualFormat.id, { onDelete: "restrict" }),
-    brandKitId: uuid("brand_kit_id")
-      .notNull()
-      .references(() => brandKit.id, { onDelete: "restrict" }),
-    brandKitHash: text("brand_kit_hash").notNull(),
+    // External artwork does not assert that it was rendered from a brand kit.
+    brandKitId: uuid("brand_kit_id").references(() => brandKit.id, { onDelete: "restrict" }),
+    brandKitHash: text("brand_kit_hash"),
     contentVersionId: uuid("content_version_id").references(() => contentVersion.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     subtitle: text("subtitle").notNull().default(""),
@@ -528,6 +527,7 @@ export const visualAsset = pgTable(
     uniqueIndex("visual_asset_task_format_variant_idx").on(t.taskId, t.formatId, t.variant),
     uniqueIndex("visual_asset_active_hash_idx").on(t.taskId, t.contentHash).where(sql`status = 'active'`),
     index("visual_asset_task_status_idx").on(t.taskId, t.status),
+    check("visual_asset_kit_provenance_chk", sql`(renderer = 'upload-png@1' AND brand_kit_id IS NULL AND brand_kit_hash IS NULL) OR (renderer <> 'upload-png@1' AND brand_kit_id IS NOT NULL AND brand_kit_hash IS NOT NULL)`),
   ],
 );
 

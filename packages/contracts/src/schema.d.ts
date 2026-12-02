@@ -3235,7 +3235,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Render a visual from the approved brand kit; invalidates a pending or granted approval (audited, Idempotency-Key) */
+        /** Render a visual or upload a validated PNG; invalidates a pending or granted approval (audited, Idempotency-Key) */
         post: {
             parameters: {
                 query?: never;
@@ -3263,7 +3263,7 @@ export interface paths {
                         "application/json": components["schemas"]["VisualAsset"];
                     };
                 };
-                /** @description Rendered */
+                /** @description Created */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -3317,7 +3317,16 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Unknown or inactive format, or Idempotency-Key reused */
+                /** @description Visual request too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown or inactive format, invalid PNG or missing provenance, or Idempotency-Key reused */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -3444,6 +3453,7 @@ export interface paths {
                     };
                     content: {
                         "image/svg+xml": string;
+                        "image/png": string;
                     };
                 };
                 /** @description No valid session */
@@ -5935,8 +5945,8 @@ export interface components {
             taskId: string;
             formatId: string;
             /** Format: uuid */
-            brandKitId: string;
-            brandKitHash: string;
+            brandKitId: string | null;
+            brandKitHash: string | null;
             /** Format: uuid */
             contentVersionId: string | null;
             title: string;
@@ -5963,6 +5973,7 @@ export interface components {
             subtitle: string;
             /** @default  */
             brief: string;
+            uploadPng?: string;
         };
         SocialAccount: {
             /** Format: uuid */
