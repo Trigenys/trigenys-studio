@@ -3981,6 +3981,79 @@
               ]
             }
           },
+          "repository": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "syncedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "syncStatus": {
+            "type": "string",
+            "enum": [
+              "synced",
+              "stale"
+            ]
+          },
+          "backlog": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "closed"
+                  ]
+                },
+                "priority": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "phase": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "epic",
+                    "story",
+                    "issue"
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "number",
+                "title",
+                "state",
+                "priority",
+                "phase",
+                "kind",
+                "url"
+              ]
+            }
+          },
           "epics": {
             "type": "array",
             "items": {
@@ -4015,6 +4088,11 @@
           "note",
           "phases",
           "milestones",
+          "repository",
+          "projectName",
+          "syncedAt",
+          "syncStatus",
+          "backlog",
           "epics"
         ]
       }

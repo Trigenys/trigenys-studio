@@ -1,38 +1,69 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { product } from "../src/db/schema.ts";
-import { RoadmapSnapshotSchema } from "../src/roadmaps/contract.ts";
-import { roadmaps } from "../src/roadmaps/snapshots.ts";
+import { normalizeRoadmap, displayRoadmaps, refreshRoadmaps } from "../src/roadmaps/sync.ts";
+import type { Bindings } from "../src/env.ts";
 import { createHarness, type Harness } from "./support/harness.ts";
-let h: Harness;
-let admin: string;
-let scoped: string;
-let operator: string;
-beforeAll(async () => {
-  h = await createHarness();
-  admin = await h.signIn("roadmap-admin@example.com");
-  scoped = await h.signIn("roadmap-scoped@example.com");
-  operator = await h.signIn("roadmap-operator@example.com");
-  await h.db.insert(product).values({ id: "insight", name: "Insight" });
-  await h.grant(await h.userIdOf(admin), "admin");
-  await h.grant(await h.userIdOf(scoped), "admin", "insight");
-  await h.grant(await h.userIdOf(operator), "operator");
+
+const now=Date.now();
+const success={status:"ok",repository:"EagleFox31/CamerSchool",commit:"a".repeat(40),
+ observedAt:new Date(now).toISOString(),projectName:"SchoolOS Development",
+ manifest:{schemaVersion:1,id:"schoolos",title:"SchoolOS",asOf:"2026-12-02",roadmapPath:"docs/product/ROADMAP_V1.md",
+ currentPhase:"01",nextPhase:"02",note:"Candidate only",
+ phases:[{id:"01",title:"Architecture",tasks:[{id:"1-a",title:"POC",status:"planned"}]},{id:"02",title:"Storage",tasks:[]}],milestones:[]},
+ issues:[{number:3,title:"[Epic E01] POC",state:"closed",priority:"P0",phase:"POC",kind:"epic"}]};
+function fakeStorage(){
+ let value:string|null=null,etag=0;
+ const bucket={
+   async get(){return value===null?null:{etag:String(etag),size:value.length,json:async()=>JSON.parse(value!)};},
+   async put(_key:string,next:string,options:{onlyIf:{etagMatches?:string;etagDoesNotMatch?:string}}){
+    if(value!==null&&options.onlyIf.etagMatches!==String(etag))return null;
+    if(value===null&&options.onlyIf.etagDoesNotMatch!=="*")return null;
+    value=next;etag++;return {etag:String(etag)};
+   },
+ };
+ return {bucket:bucket as unknown as R2Bucket,value:()=>value===null?null:JSON.parse(value)};
+}
+it("pins plan source, shows actual GitHub closure without marking POC prepared",()=>{
+ const r=normalizeRoadmap("schoolos",success,now);
+ expect(r.sourceUrl).toContain(success.commit);
+ expect(r.backlog[0]?.state).toBe("closed");
+ expect(r.phases[0]?.tasks[0]?.status).toBe("planned");
+ expect(displayRoadmaps([r],now+3*3600_000)[0]?.syncStatus).toBe("stale");
+ expect(displayRoadmaps([r],now+25*3600_000)).toEqual([]);
+ expect(()=>normalizeRoadmap("wrong-id",success,now)).toThrow();
+ expect(()=>normalizeRoadmap("schoolos",{...success,issues:[success.issues[0],success.issues[0]]},now)).toThrow();
 });
-afterAll(() => h.close());
-it("validates the complete dated SchoolOS snapshot and unique identifiers", () => {
-  for (const r of roadmaps) {
-    expect(RoadmapSnapshotSchema.safeParse(r).success).toBe(true);
-    expect(new Set(r.phases.map(p => p.id)).size).toBe(r.phases.length);
-    const tasks = r.phases.flatMap(p => p.tasks);
-    expect(new Set(tasks.map(t => t.id)).size).toBe(tasks.length);
-  }
-  expect(roadmaps.find(r => r.id === "schoolos")?.phases).toHaveLength(12);
+it("keeps transient fallback, never retains a definitively denied source on successful refresh, prevents repeated slot writes",async()=>{
+ const s=fakeStorage();let result:unknown=success;let calls=0;
+ const env:Bindings={VISUALS:s.bucket,ROADMAP_SYNC_ENABLED:"true",ROADMAP_BROKER:{
+  listRoadmapProjects:async()=>["schoolos"],readRoadmap:async()=>{calls++;return result;}
+ }};
+ const slot=now-1000;
+ expect((await refreshRoadmaps(env,slot)).synced).toBe(1);
+ expect((await refreshRoadmaps(env,slot)).written).toBe(false);
+ expect(calls).toBe(1);
+ result={status:"unavailable"};expect((await refreshRoadmaps(env,slot+1)).stale).toBe(1);
+ expect(s.value()?.items[0].syncStatus).toBe("stale");
+ result={status:"denied"};expect((await refreshRoadmaps(env,slot+2)).omitted).toBe(1);
+ expect(s.value()?.items).toEqual([]);
 });
-it("exposes snapshots only to global administrators, with private no-store", async () => {
-  expect((await h.request("/roadmaps")).status).toBe(401);
-  expect((await h.request("/roadmaps", {}, scoped)).status).toBe(403);
-  expect((await h.request("/roadmaps", {}, operator)).status).toBe(403);
-  const res = await h.request("/roadmaps", {}, admin);
-  expect(res.status).toBe(200);
-  expect(res.headers.get("cache-control")).toBe("private, no-store");
-  expect(await res.json()).toEqual(roadmaps);
+let h: Harness;let admin:string;let scoped:string;let operator:string;
+beforeAll(async()=>{
+ const s=fakeStorage();
+ const broker={listRoadmapProjects:async()=>["schoolos"],readRoadmap:async()=>success};
+ await refreshRoadmaps({VISUALS:s.bucket,ROADMAP_SYNC_ENABLED:"true",ROADMAP_BROKER:broker},now-1000);
+ h=await createHarness({env:{VISUALS:s.bucket,ROADMAP_BROKER:broker}});
+ admin=await h.signIn("roadmap-admin@example.com");scoped=await h.signIn("roadmap-scoped@example.com");operator=await h.signIn("roadmap-operator@example.com");
+ await h.db.insert(product).values({id:"insight",name:"Insight"});
+ await h.grant(await h.userIdOf(admin),"admin");await h.grant(await h.userIdOf(scoped),"admin","insight");await h.grant(await h.userIdOf(operator),"operator");
+});
+afterAll(()=>h.close());
+it("serves private cache only to global admin",async()=>{
+ expect((await h.request("/roadmaps")).status).toBe(401);
+ expect((await h.request("/roadmaps",{},scoped)).status).toBe(403);
+ expect((await h.request("/roadmaps",{},operator)).status).toBe(403);
+ const res=await h.request("/roadmaps",{},admin);
+ expect(res.status).toBe(200);expect(res.headers.get("cache-control")).toBe("private, no-store");
+ const rows=await res.json() as Array<{id:string;backlog:unknown[]}>;
+ expect(rows[0]?.id).toBe("schoolos");expect(rows[0]?.backlog).toHaveLength(1);
 });

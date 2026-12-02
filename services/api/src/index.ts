@@ -1,3 +1,4 @@
+import { refreshRoadmaps } from "./roadmaps/sync.ts";
 import { createApp } from "./app.ts";
 import type { Bindings } from "./env.ts";
 import { withWebApp } from "./web/spa.ts";
@@ -15,5 +16,13 @@ const dispatchThenAlerts = async (env: Bindings) => {
 
 export default {
   fetch: withWebApp<Bindings, ExecutionContext>(app.fetch),
-  scheduled: (_event, env, ctx) => ctx.waitUntil(Promise.allSettled([dispatchThenAlerts(env), runScheduledMetrics(env), runScheduledDirectory(env)])),
+  scheduled: (event, env, ctx) => {
+    const jobs: Promise<unknown>[] = [dispatchThenAlerts(env), runScheduledMetrics(env), runScheduledDirectory(env)];
+    // Reuse the existing five-minute cron; one roadmap refresh per UTC hour.
+    if (new Date(event.scheduledTime).getUTCMinutes() === 0) {
+      jobs.push(refreshRoadmaps(env, event.scheduledTime).then(report => console.log("roadmaps", JSON.stringify(report)))
+        .catch(() => console.error("roadmap refresh failed")));
+    }
+    ctx.waitUntil(Promise.allSettled(jobs));
+  },
 } satisfies ExportedHandler<Bindings>;

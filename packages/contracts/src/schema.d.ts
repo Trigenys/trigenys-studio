@@ -6369,6 +6369,23 @@ export interface components {
                 window: string;
                 goal: string;
             }[];
+            repository: string;
+            projectName: string | null;
+            /** Format: date-time */
+            syncedAt: string;
+            /** @enum {string} */
+            syncStatus: "synced" | "stale";
+            backlog: {
+                number: number;
+                title: string;
+                /** @enum {string} */
+                state: "open" | "closed";
+                priority: string | null;
+                phase: string | null;
+                /** @enum {string} */
+                kind: "epic" | "story" | "issue";
+                url: string;
+            }[];
             epics: {
                 id: string;
                 title: string;

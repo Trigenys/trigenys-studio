@@ -28,6 +28,8 @@
   // Integrations start in mock mode and are switched to live one by one.
   "vars": {
     "SERVICE_NAME": "trigenys-studio-api",
+    // Enable only after the AppFactory named RPC canary has passed.
+    "ROADMAP_SYNC_ENABLED": "false",
     "INTEGRATION_PUBLISHER_MODE": "mock",
     "BUFFER_BASE_URL": "https://api.buffer.com",
     "PUBLISH_LEAD_MINUTES": "10",
@@ -63,6 +65,9 @@
   },
   // AppFactory replaces this placeholder (exactly once) with the managed
   // Hyperdrive id in a temporary copy at deploy time; the file is never rewritten.
+  "services": [
+    { "binding": "ROADMAP_BROKER", "service": "appfactory-api", "entrypoint": "RoadmapBroker" }
+  ],
   "hyperdrive": [
     { "binding": "HYPERDRIVE", "id": "appfactory-managed-hyperdrive" }
   ],

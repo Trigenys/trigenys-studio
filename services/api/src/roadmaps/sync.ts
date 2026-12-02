@@ -1,0 +1,127 @@
+import { z } from "@hono/zod-openapi";
+import type { Bindings } from "../env.ts";
+import { RoadmapIssueSchema, RoadmapSnapshotSchema, type RoadmapSnapshot } from "./contract.ts";
+
+// Only this server-controlled key is used, never exposed via the media API.
+// Existing Studio private R2 bucket, no PostgreSQL cache table or new cron trigger.
+const KEY = "internal/roadmaps/v1/snapshot.json";
+const MAX_BYTES = 512_000;
+const FRESH_MS = 2 * 60 * 60 * 1000;
+const MAX_STALE_MS = 24 * 60 * 60 * 1000;
+const MAX_PROJECTS = 12;
+const projectId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
+const repoName = z.string().regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/);
+const ManifestSchema = RoadmapSnapshotSchema.pick({
+  id: true, title: true, asOf: true, currentPhase: true, nextPhase: true,
+  note: true, phases: true, milestones: true,
+}).extend({
+  schemaVersion: z.literal(1),
+  roadmapPath: z.string().regex(/^docs\/[A-Za-z0-9_/-]+\.md$/),
+});
+const BrokerResultSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("ok"), repository: repoName, commit: z.string().regex(/^[a-f0-9]{40}$/),
+    observedAt: z.iso.datetime(), manifest: ManifestSchema, projectName: z.string().nullable(),
+    issues: z.array(RoadmapIssueSchema.omit({url:true})).max(300) }),
+  z.object({ status: z.literal("denied") }),
+  z.object({ status: z.literal("unavailable") }),
+  z.object({ status: z.literal("invalid") }),
+]);
+const CacheSchema = z.object({
+  version: z.literal(1),
+  attemptedAt: z.iso.datetime(),
+  items: z.array(RoadmapSnapshotSchema).max(MAX_PROJECTS),
+});
+type Cache = z.infer<typeof CacheSchema>;
+export interface RoadmapBrokerBinding {
+  listRoadmapProjects(): Promise<unknown>;
+  readRoadmap(projectId: string): Promise<unknown>;
+}
+
+export function normalizeRoadmap(id: string, payload: unknown, now: number): RoadmapSnapshot {
+  const r = BrokerResultSchema.parse(payload);
+  if (r.status !== "ok" || r.manifest.id !== id || !projectId.safeParse(id).success) throw new Error("ROADMAP_INVALID");
+  const m = r.manifest;
+  const observed = Date.parse(r.observedAt);
+  if (!Number.isFinite(observed) || observed > now + 60_000 || observed < now - FRESH_MS) throw new Error("ROADMAP_INVALID_TIME");
+  if (m.title.length > 200 || m.note.length > 12_000 || m.phases.length < 1 || m.phases.length > 50 ||
+      m.milestones.length > 100 || m.phases.some(p => p.title.length > 250 || p.tasks.length > 250 ||
+      p.tasks.some(t => t.title.length > 800))) throw new Error("ROADMAP_LIMIT");
+  const phases = new Set(m.phases.map(p => p.id));
+  const tasks = m.phases.flatMap(p => p.tasks);
+  if (phases.size !== m.phases.length || !phases.has(m.currentPhase) || !phases.has(m.nextPhase) ||
+      new Set(tasks.map(t => t.id)).size !== tasks.length ||
+      new Set(r.issues.map(i => i.number)).size !== r.issues.length ||
+      r.issues.some(i => i.number <= 0 || i.title.length > 300)) throw new Error("ROADMAP_DUPLICATE_OR_SCOPE");
+  const root = "https://github.com/" + r.repository;
+  const backlog = r.issues.map(i => ({...i, url: root + "/issues/" + i.number})).sort((a,b) => a.number-b.number);
+  // Never convert issue closure or AppFactory metadata into an engineering status.
+  const {schemaVersion: _version, roadmapPath, ...plan} = m;
+  return RoadmapSnapshotSchema.parse({
+    ...plan, sourceCommit: r.commit, sourceUrl: root + "/blob/" + r.commit + "/" + roadmapPath,
+    repository: r.repository, projectName: r.projectName, syncedAt: r.observedAt, syncStatus: "synced",
+    backlog, epics: backlog.filter(i=>i.kind==="epic").map(i=>({id:String(i.number), title:i.title, url:i.url})),
+  });
+}
+function age(item: RoadmapSnapshot, now: number): number { return now-Date.parse(item.syncedAt); }
+export function displayRoadmaps(items: RoadmapSnapshot[], now: number): RoadmapSnapshot[] {
+  return items.filter(i=>age(i,now)>=-60_000 && age(i,now)<=MAX_STALE_MS)
+    .map(i=>({...i,syncStatus: i.syncStatus==="stale" || age(i,now)>FRESH_MS ? "stale" : "synced"}));
+}
+async function load(bucket: R2Bucket): Promise<{cache: Cache | null; etag: string | null}> {
+  const object = await bucket.get(KEY);
+  if (!object) return {cache:null,etag:null};
+  if (object.size>MAX_BYTES) return {cache:null,etag:object.etag};
+  try {
+    const parsed=CacheSchema.safeParse(await object.json());
+    return {cache:parsed.success?parsed.data:null,etag:object.etag};
+  } catch { return {cache:null,etag:object.etag}; }
+}
+export async function cachedRoadmaps(env: Bindings, now=Date.now()): Promise<RoadmapSnapshot[]> {
+  if (!env.VISUALS || !env.ROADMAP_BROKER) return [];
+  const {cache}=await load(env.VISUALS);
+  return displayRoadmaps(cache?.items??[],now);
+}
+
+// Public read is always cache-only. A transient source failure keeps the last
+// good item (marked stale); definitive denied/invalid removes it. Removed
+// registry ids are not retained on a successful registry read.
+export async function refreshRoadmaps(env: Bindings, scheduledTime: number): Promise<{synced:number;stale:number;omitted:number;written:boolean}> {
+  const empty={synced:0,stale:0,omitted:0,written:false};
+  if (!env.VISUALS || !env.ROADMAP_BROKER || env.ROADMAP_SYNC_ENABLED !== "true") return empty;
+  const bucket=env.VISUALS, broker=env.ROADMAP_BROKER;
+  const prior=await load(bucket);
+  if (prior.cache && Date.parse(prior.cache.attemptedAt)>=scheduledTime) return empty;
+  const previous=new Map((prior.cache?.items??[]).map(i=>[i.id,i]));
+  const ids=z.array(projectId).max(MAX_PROJECTS).parse(await broker.listRoadmapProjects());
+  if (new Set(ids).size!==ids.length) throw new Error("ROADMAP_REGISTRY_DUPLICATE");
+  const items: RoadmapSnapshot[]=[];
+  let synced=0,stale=0,omitted=0;
+  // Sequential projects keep the upstream request budget bounded and ensure an
+  // unavailable source cannot prevent a healthy project from refreshing.
+  for (const id of ids) {
+    let result: unknown;
+    try {result=await broker.readRoadmap(id);} catch {result={status:"unavailable"};}
+    const parsed=BrokerResultSchema.safeParse(result);
+    if (parsed.success && parsed.data.status==="ok") {
+      try {items.push(normalizeRoadmap(id,parsed.data,Date.now()));synced++;continue;}
+      catch {omitted++;continue;}
+    }
+    if (parsed.success && parsed.data.status==="unavailable") {
+      const old=previous.get(id);
+      if (old && age(old,Date.now())>=-60_000 && age(old,Date.now())<=MAX_STALE_MS) {
+        items.push({...old,syncStatus:"stale"});stale++;continue;
+      }
+    }
+    omitted++;
+  }
+  const doc: Cache={version:1,attemptedAt:new Date(scheduledTime).toISOString(),items};
+  const json=JSON.stringify(doc);
+  if (new TextEncoder().encode(json).byteLength>MAX_BYTES) throw new Error("ROADMAP_CACHE_LIMIT");
+  // Conditional replacement prevents older concurrent refreshes overwriting a
+  // newer result. No blind retry after a lost write lease.
+  const written=await bucket.put(KEY,json,{
+    httpMetadata:{contentType:"application/json"},
+    onlyIf: prior.etag ? {etagMatches:prior.etag} : {etagDoesNotMatch:"*"},
+  });
+  return {synced,stale,omitted,written:written!==null};
+}

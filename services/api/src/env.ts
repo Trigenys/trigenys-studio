@@ -1,3 +1,4 @@
+import type { RoadmapBrokerBinding } from "./roadmaps/sync.ts";
 import type { Auth } from "./auth/auth.ts";
 import type { OidcVerifier } from "./auth/oidc.ts";
 import type { Principal } from "./auth/rbac.ts";
@@ -9,6 +10,8 @@ export type IntegrationMode = "mock" | "live";
 export type Bindings = {
   SERVICE_NAME?: string;
   HYPERDRIVE?: Hyperdrive;
+  ROADMAP_BROKER?: RoadmapBrokerBinding;
+  ROADMAP_SYNC_ENABLED?: string;
   // Built web app (apps/web/dist), bound in production only (ADR 0016).
   ASSETS?: Fetcher;
   // Better Auth. AUTH_SECRET is a Worker secret (>= 32 chars), never a var.

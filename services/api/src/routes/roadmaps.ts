@@ -2,7 +2,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { authorize } from "../auth/middleware.ts";
 import type { AppEnv } from "../env.ts";
 import { RoadmapSnapshotSchema } from "../roadmaps/contract.ts";
-import { roadmaps } from "../roadmaps/snapshots.ts";
+import { cachedRoadmaps } from "../roadmaps/sync.ts";
 import { problemResponse, security } from "./tasks.ts";
 
 const list = createRoute({
@@ -18,7 +18,7 @@ const list = createRoute({
     403: problemResponse("Not allowed"),
   },
 });
-export const roadmapRoutes = new OpenAPIHono<AppEnv>().openapi(list, (c) => {
+export const roadmapRoutes = new OpenAPIHono<AppEnv>().openapi(list, async (c) => {
   c.header("Cache-Control", "private, no-store");
-  return c.json(roadmaps, 200);
+  return c.json(await cachedRoadmaps(c.env), 200);
 });
