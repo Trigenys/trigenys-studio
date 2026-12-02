@@ -129,3 +129,26 @@ export async function refreshRoadmaps(env: Bindings, scheduledTime: number): Pro
   });
   return {synced,stale,omitted,written:written!==null};
 }
+
+// Explicit read-only rollout preflight. The same broker, schema and normalization
+// as production refresh are used; neither R2 nor the HTTP API is touched.
+// Only allowlisted, normalized IDs and bounded metadata are reported.
+export async function probeRoadmaps(env: Bindings) {
+  if (env.ROADMAP_SYNC_ENABLED !== "probe" || !env.ROADMAP_BROKER)
+    return {enabled:false, passed:false, projects:[]};
+  const broker=env.ROADMAP_BROKER;
+  const ids=z.array(projectId).min(1).max(MAX_PROJECTS).parse(await broker.listRoadmapProjects());
+  if (new Set(ids).size!==ids.length) throw new Error("ROADMAP_REGISTRY_DUPLICATE");
+  const projects=[];
+  for (const id of ids) {
+    try {
+      const result=BrokerResultSchema.safeParse(await broker.readRoadmap(id));
+      if (!result.success) {projects.push({id,status:"invalid"});continue;}
+      if (result.data.status!=="ok") {projects.push({id,status:result.data.status});continue;}
+      const normalized=normalizeRoadmap(id,result.data,Date.now());
+      projects.push({id,status:"ok",sourceCommit:normalized.sourceCommit,planningState:normalized.planningState,
+        activities:normalized.planning?.activities.length??0});
+    } catch {projects.push({id,status:"unavailable"});}
+  }
+  return {enabled:true,passed:projects.every(p=>p.status==="ok"&&p.planningState==="available"&&(p.activities??0)>0),projects};
+}
