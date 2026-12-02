@@ -33,7 +33,9 @@
     "INTEGRATION_PUBLISHER_MODE": "mock",
     "BUFFER_BASE_URL": "https://api.buffer.com",
     "PUBLISH_LEAD_MINUTES": "10",
-    "INTEGRATION_CMS_MODE": "mock",
+    // Read-only inventory; the dedicated Worker secret cannot publish or edit Insight.
+    "INTEGRATION_CMS_MODE": "live",
+    "INSIGHT_BASE_URL": "https://insight.trigenys.com",
     "INTEGRATION_RADAR_MODE": "mock",
     "INTEGRATION_METRICS_MODE": "mock",
     "METRICS_BASE_URL": "",

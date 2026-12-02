@@ -1,0 +1,13 @@
+# Insight inventory rollout — 2026-12-02
+
+Insight CD run [46874542535](https://github.com/EagleFox31/Trigenys-Insight/actions/runs/46874542535) delivered revision `02d17a04f4d585dd7285f50e4a7bbf38516dd9b2` to the VPS and passed container and local/public HTTP checks. The dedicated Studio Worker secret `INSIGHT_STUDIO_INVENTORY_TOKEN` exists; its counterpart must be installed as the SHA-256 digest in the VPS environment. A successful container restart does not establish a valid credential pair. Verify it by the authenticated import and report calls below; never print or retrieve the bearer.
+
+The proposed versioned production setting enables only the CMS inventory adapter against `https://insight.trigenys.com`. The Insight endpoint authorizes only list-posts and stored buffer-list-posts (no refresh) for this scoped credential. No automatic publication, Buffer publisher activation, radar activation, SEO token reuse, or scheduled synchronization is introduced. HTTPS origin only, redirects rejected, bounded request time across pagination. Do not change concurrent roadmap rollout flags.
+
+## Release and acceptance
+
+1. Require the PR CI api gate. Preserve other production bindings, especially the scoped token, Hyperdrive, Notify and Auth. The existing AppFactory infrastructure pipeline manages Worker release; use its existing reviewed process. The documented dedicated staging target is not confirmed provisioned; record that limitation and do not represent CI as a deployed staging qualification.
+2. Before changing production, qualify the reviewed release according to the repository operations policy. First smoke-test the application itself and authenticated read access. Once enabled, request an Insight monthly report (stored Buffer inventory, no refresh). Sync a small batch of actual CMS records into Studio, inspect origin/status/external refs, and repeat to establish idempotency. Verify no demo imports or unrequested assignments. Existing visual-review task must not be duplicated: reconcile references before creating additional tasks. Keep publisher disabled.
+3. If upstream returns 401, compare the expected digest with the VPS variable using a boolean-only local check; the earlier conditional append did not overwrite an already present digest. Never substitute the digest for the bearer or broaden publishing permissions. If other upstream errors occur, inspect the release and adapter errors without credentials. Revert the CMS configuration to mock (demo imports disabled) if the rollout is unhealthy, then redeploy through AppFactory. No deletion of CMS records or existing Studio tasks.
+
+Record live sync, idempotency and provider report evidence on #66. A merged PR or green build alone is not live acceptance.
