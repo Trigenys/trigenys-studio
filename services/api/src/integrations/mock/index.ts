@@ -1,5 +1,6 @@
 import type {
   Cms,
+  CmsListQuery,
   ListQuery,
   Llm,
   LlmRequest,
@@ -71,10 +72,11 @@ export class MockPublisher implements Publisher {
 
 export class MockCms implements Cms {
   readonly name = "mock-cms";
-  async listArticles(query: ListQuery) {
+  async listArticles(query: CmsListQuery) {
+    const locale = query.locale ?? "fr";
     return Array.from({ length: Math.min(query.limit, 3) }, (_, i) => ({
-      externalRef: `mock-article-${i + 1}`,
-      locale: "fr",
+      externalRef: `mock-article-${i + 1}${locale === "en" ? ":en" : ""}`,
+      locale,
       title: `Article de démonstration ${i + 1}`,
       excerpt: "Contenu fictif pour les tests.",
       status: "published" as const,
