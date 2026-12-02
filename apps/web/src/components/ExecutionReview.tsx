@@ -15,7 +15,7 @@ const fields=(o:Observation|undefined):Draft=>!o?empty():o.state==="done"
 function numeric(value:string,label:string,max=100000){
  const n=Number(value);if(!value.trim()||!Number.isFinite(n)||n<0||n>max)throw Error(label+" : valeur attendue entre 0 et "+max+".");return n;
 }
-const dateAt=(origin:number,weeks:number)=>new Intl.DateTimeFormat("fr-FR",{dateStyle:"medium",timeZone:"UTC"}).format(origin+weeks*WEEK_MS);
+const dateAt=(origin:number,weeks:number)=>{const time=origin+weeks*WEEK_MS;return Number.isFinite(new Date(time).getTime())?new Intl.DateTimeFormat("fr-FR",{dateStyle:"medium",timeZone:"UTC"}).format(time):"Hors plage calendaire";};
 export function ExecutionReview({inputs,scenario,jobs,initialOrigin,initialDeadline,projectTitles}:{inputs:PortfolioInput[];scenario:string;jobs:Placement[];initialOrigin:string;initialDeadline:string;projectTitles:Record<string,string>}){
  const [origin,setOrigin]=useState(initialOrigin),[cutoff,setCutoff]=useState(""),[deadline,setDeadline]=useState(initialDeadline);
  const [observations,setObservations]=useState<Observation[]>([]);
