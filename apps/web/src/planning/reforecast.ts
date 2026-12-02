@@ -28,7 +28,8 @@ export function reforecastPortfolio(inputs:PortfolioInput[],rawScenario:unknown,
    if(!finite(o.remainingHours,0,100000)||!finite(o.minimumWeeksRemaining??0,0,520))
     return fail("Estimation restante invalide : "+o.id);
    const job=jobs.get(o.id)!;
-   if(o.remainingHours===0&&(o.minimumWeeksRemaining??0)===0&&job.duration>EPS)
+   const initialMinimum=inputs.find(p=>p.id===job.projectId)?.plan.activities.find(a=>a.id===job.activityId)?.minimumWeeks??0;
+   if(o.remainingHours===0&&(o.minimumWeeksRemaining??initialMinimum)===0&&job.duration>EPS)
     return fail("Une activité non terminée doit conserver un reste positif : "+o.id);
   }else return fail("État d'exécution inconnu.");
   observations.set(o.id,o);
