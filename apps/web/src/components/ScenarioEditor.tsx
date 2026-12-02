@@ -7,14 +7,14 @@ export function ScenarioEditor({sources,draft,onChange}:{sources:Source[];draft:
  let scenario:Scenario;
  try{scenario=parseScenario(JSON.parse(draft));}catch{return <p role="status">Le scénario JSON est invalide. Corrigez-le dans les paramètres avancés ou réinitialisez les allocations.</p>;}
  const pools=Object.keys(scenario.pools),projects=new Map(scenario.projects.map(p=>[p.projectId,p]));
- const commit=(next:Scenario)=>{try{parseScenario(next);onChange(JSON.stringify(next,null,2));setMessage("");}catch(e){setMessage(e instanceof Error?e.message:"Configuration invalide.");}};
+ const commit=(next:Scenario)=>{try{parseScenario(next);onChange(JSON.stringify(next,null,2));setMessage("");return true;}catch(e){setMessage(e instanceof Error?e.message:"Configuration invalide.");return false;}};
  const editPool=(id:string,p:Scenario["pools"][string])=>commit({...scenario,pools:{...scenario.pools,[id]:p}});
  const editProject=(id:string,patch:Partial<Scenario["projects"][number]>)=>commit({...scenario,projects:scenario.projects.map(p=>p.projectId===id?{...p,...patch}:p)});
  const freeId=()=>{let i=1;while(Object.hasOwn(scenario.pools,"ressource-"+i))i++;return "ressource-"+i;};
  const used=(id:string)=>scenario.projects.some(p=>Object.values(p.mapping).includes(id));
  const activities=sources.filter(s=>projects.has(s.id)).flatMap(s=>s.planning.activities.map(a=>({id:s.id+":"+a.id,label:s.title+" — "+a.id+" "+a.title})));
  return <div className="stack scenario-editor">
-  <p>Une ressource représente une personne ou une capacité de travail exclusive. Attribuez le même nom aux profils de plusieurs projets via la liste d'affectation pour éviter de compter deux fois la même disponibilité.</p>
+  <p>Une ressource représente une personne ou une capacité de travail exclusive. Sélectionnez la même ressource pour les profils de plusieurs projets via la liste d'affectation pour éviter de compter deux fois la même disponibilité.</p>
   <h3>Ressources et disponibilités</h3>
   {pools.map(id=>{const p=scenario.pools[id];return <fieldset key={id} className="scenario-fieldset"><legend>{id}</legend>
    <div className="planning-actions"><label>Nom de la ressource<input key={id} defaultValue={id} maxLength={64} onBlur={e=>{
@@ -22,10 +22,10 @@ export function ScenarioEditor({sources,draft,onChange}:{sources:Source[];draft:
     if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(name)||Object.hasOwn(scenario.pools,name)){setMessage("Nom unique : lettres, chiffres, tirets ou underscore.");e.target.value=id;return;}
     const entries=Object.entries(scenario.pools).map(([k,v])=>[k===id?name:k,v]);
     commit({...scenario,pools:Object.fromEntries(entries),projects:scenario.projects.map(p=>({...p,mapping:Object.fromEntries(Object.entries(p.mapping).map(([k,v])=>[k,v===id?name:v]))}))});
-   }}/></label><label>Capacité nette (h/semaine)<input type="number" min=".25" max="168" step=".25" value={p.hours} onChange={e=>{const n=Number(e.target.value);if(n>=.25&&n<=168)editPool(id,{...p,hours:n});}}/></label>
+   }}/></label><label>Capacité nette (h/semaine)<input type="number" min=".25" max="168" step=".25" key={id+":"+p.hours} defaultValue={p.hours} onBlur={e=>{if(!editPool(id,{...p,hours:Number(e.target.value)}))e.target.value=String(p.hours);}}/></label>
    <button type="button" disabled={used(id)||pools.length===1} onClick={()=>commit({...scenario,pools:Object.fromEntries(Object.entries(scenario.pools).filter(([k])=>k!==id))})}>Supprimer {id}</button></div>
    <details><summary>Indisponibilités ({p.unavailable?.length??0})</summary><p className="muted">Intervalles en semaines depuis S0, sans interruption d'activité.</p>
-   {(p.unavailable??[]).map((w,i)=><div key={i} className="planning-actions"><label>Début indisponibilité<input type="number" step=".25" min="0" max="520" defaultValue={w.start} key={"start"+w.start} onBlur={e=>editPool(id,{...p,unavailable:p.unavailable?.map((v,j)=>j===i?{...v,start:Number(e.target.value)}:v)})}/></label><label>Fin indisponibilité<input type="number" step=".25" min="0" max="520" defaultValue={w.end} key={"end"+w.end} onBlur={e=>editPool(id,{...p,unavailable:p.unavailable?.map((v,j)=>j===i?{...v,end:Number(e.target.value)}:v)})}/></label><button type="button" onClick={()=>editPool(id,{...p,unavailable:p.unavailable?.filter((_,j)=>j!==i)})}>Retirer la période {i+1}</button></div>)}
+   {(p.unavailable??[]).map((w,i)=><div key={i} className="planning-actions"><label>Début indisponibilité<input type="number" step=".25" min="0" max="520" defaultValue={w.start} key={"start"+w.start} onBlur={e=>{if(!editPool(id,{...p,unavailable:p.unavailable?.map((v,j)=>j===i?{...v,start:Number(e.target.value)}:v)}))e.target.value=String(w.start);}}/></label><label>Fin indisponibilité<input type="number" step=".25" min="0" max="520" defaultValue={w.end} key={"end"+w.end} onBlur={e=>{if(!editPool(id,{...p,unavailable:p.unavailable?.map((v,j)=>j===i?{...v,end:Number(e.target.value)}:v)}))e.target.value=String(w.end);}}/></label><button type="button" onClick={()=>editPool(id,{...p,unavailable:p.unavailable?.filter((_,j)=>j!==i)})}>Retirer la période {i+1}</button></div>)}
    <button type="button" disabled={(p.unavailable?.length??0)>=40||Math.max(0,...(p.unavailable??[]).map(w=>w.end))>=519} onClick={()=>{const start=Math.max(0,...(p.unavailable??[]).map(w=>w.end));editPool(id,{...p,unavailable:[...(p.unavailable??[]),{start,end:start+1}]});}}>Ajouter une indisponibilité</button></details>
   </fieldset>;})}
   <button type="button" disabled={pools.length>=40} onClick={()=>commit({...scenario,pools:{...scenario.pools,[freeId()]:{hours:10}}})}>Ajouter une ressource</button>
