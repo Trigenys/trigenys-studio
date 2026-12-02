@@ -119,6 +119,24 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
         )}
       </section>
 
+      <section className="card stack" aria-labelledby="weekly-title">
+        <h2 id="weekly-title">Suivi hebdomadaire des diffusions</h2>
+        <p className="muted">Semaines du lundi au dimanche, heure de Douala. Les semaines à cheval sur deux mois sont affichées en entier.</p>
+        <p>Ce relevé compte uniquement les envois enregistrés dans Studio avec un identifiant fournisseur. Les diffusions externes, les événements et les responsabilités restent à rapprocher avant tout bilan contractuel.</p>
+        {!report.weeklyEvidence ? <Empty>Relevé hebdomadaire indisponible sur cette version de l'API.</Empty> : (
+          <div className="stack">
+            {report.weeklyEvidence.map((week) => {
+              const fmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Africa/Douala" });
+              return <section className="kit-card" key={week.from}>
+                <h3>Du {fmt.format(new Date(week.from))} au {fmt.format(new Date(Date.parse(week.to) - 1))}</h3>
+                <div className="form-row">{week.sent.map(({ channel, count }) => <p key={channel}>{CHANNEL_LABELS[channel] ?? channel} : <strong>{count}</strong></p>)}</div>
+                <p className="muted">Envois connus de Studio · couverture externe non vérifiée</p>
+              </section>;
+            })}
+          </div>
+        )}
+      </section>
+
       <section className="card" aria-labelledby="objectives-title">
         <h2 id="objectives-title">Objectifs mensuels par produit</h2>
         <p className="muted">Ces compteurs concernent les objectifs mensuels enregistrés pour chaque produit. Ils ne suffisent pas à vérifier une obligation hebdomadaire commune à plusieurs produits ni les publications effectuées hors Studio.</p>
