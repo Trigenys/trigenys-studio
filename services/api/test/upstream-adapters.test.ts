@@ -53,6 +53,24 @@ describe("InsightCms", () => {
     expect(articles[0]!.url).toBeNull();
   });
 
+  it("backfills more than 100 items using the upstream page-size ceiling", async () => {
+    const requests: { page: number; limit: number }[] = [];
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const { page, limit } = JSON.parse(init!.body as string);
+      requests.push({ page, limit });
+      const count = page === 1 ? 100 : 32;
+      const rows = Array.from({ length: count }, (_, i) => ({
+        ...docs[0]!, id: (page - 1) * 100 + i + 1,
+      }));
+      return Response.json({ ok: true, docs: rows, hasNextPage: page === 1 });
+    }) as typeof fetch;
+    const cms = new InsightCms({ baseUrl: "https://insight.example", token: "secret", fetch: fetchImpl });
+    const articles = await cms.listArticles({ limit: 200 });
+    expect(articles).toHaveLength(132);
+    expect(new Set(articles.map((a) => a.externalRef)).size).toBe(132);
+    expect(requests).toEqual([{ page: 1, limit: 100 }, { page: 2, limit: 100 }]);
+  });
+
   it("does not treat a saved draft with an older public version as a new publication", async () => {
     const cms = new InsightCms({ baseUrl: "https://insight.example", token: "secret", fetch: fetchStub(200, {
       ok: true, docs: [{ ...docs[0]!, status: "DRAFT", isPublic: true }],
