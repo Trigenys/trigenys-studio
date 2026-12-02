@@ -3935,7 +3935,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "visual_asset_kit_provenance_chk": {
+          "name": "visual_asset_kit_provenance_chk",
+          "value": "(renderer = 'upload-png@1' AND brand_kit_id IS NULL AND brand_kit_hash IS NULL) OR (renderer <> 'upload-png@1' AND brand_kit_id IS NOT NULL AND brand_kit_hash IS NOT NULL)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.visual_format": {

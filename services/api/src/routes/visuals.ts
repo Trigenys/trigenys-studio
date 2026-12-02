@@ -223,7 +223,7 @@ export const visualRoutes = new OpenAPIHono<AppEnv>()
             contentHash, storageKey, byteSize:bytes.length, createdBy:principal.userId,
           }).returning();
           await recordAudit(tx, {
-            actor:principal, action:"visual.upload", resource:{type:"task", id, productId:locked.task.productId},
+            actor:principal, action:"visual.upload", outcome:"allowed", resource:{type:"task", id, productId:locked.task.productId},
             requestId:c.var.requestId, details:{formatId:format.id, variant, contentHash, renderer:"upload-png@1"},
           });
           await invalidateIfDecided(tx, locked, principal, "visuals changed after submission");

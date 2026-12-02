@@ -83,6 +83,8 @@ it("imports a private PNG without a brand kit; deduplicates and binds it to appr
   expect((await post(path,{...body,formatId:"linkedin",uploadPng:pngFixture(1200,627)},operator)).status).toBe(201);
   expect((await detail(id)).state).toBe("preparing");
   expect((await detail(id)).approvalValid).toBe(false);
+  expect((await parse(await h.request(path, {}, reviewer))).length).toBe(2);
+  expect((await h.db.select().from(auditEvent).where(eq(auditEvent.action, "visual.upload"))).length).toBe(2);
 });
 
 describe("rendering", () => {
