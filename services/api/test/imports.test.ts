@@ -138,4 +138,17 @@ describe("decisions", () => {
     const rows = await h.db.select().from(importItem);
     expect(rows.map((r) => r.status).sort()).toEqual(["ignored", "linked", "linked", "new", "new"]);
   });
+
+  it("syncs English separately and filters languages without changing prior decisions", async () => {
+    const res = await post("/imports/sync", { origin: "cms", locale: "en" }, operator);
+    expect(res.status).toBe(200);
+    expect((await parse(res)).origins[0].created).toBe(3);
+    const fr = await list("?origin=cms&locale=fr");
+    const en = await list("?origin=cms&locale=en");
+    expect(fr).toHaveLength(3);
+    expect(en).toHaveLength(3);
+    expect(en.every((i: { payload: { locale: string } }) => i.payload.locale === "en")).toBe(true);
+    const replay = await post("/imports/sync", { origin: "cms", locale: "en" }, operator);
+    expect((await parse(replay)).origins[0].created).toBe(0);
+  });
 });
