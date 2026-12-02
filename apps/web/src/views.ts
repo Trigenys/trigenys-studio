@@ -1,6 +1,6 @@
 import type { Me, Task } from "@trigenys/studio-contracts";
 
-export type ViewId = "today" | "mine" | "review" | "scheduled" | "late";
+export type ViewId = "today" | "mine" | "review" | "scheduled" | "late" | "library";
 
 export type View = {
   id: ViewId;
@@ -47,6 +47,12 @@ export const VIEWS: View[] = [
     label: "Programmées",
     empty: "Aucune publication programmée.",
     matches: (t) => t.state === "scheduled",
+  },
+  {
+    id: "library",
+    label: "Bibliothèque",
+    empty: "Aucun contenu dans cette bibliothèque.",
+    matches: () => true,
   },
   {
     id: "late",
