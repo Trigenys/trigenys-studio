@@ -57,6 +57,28 @@ describe("sync", () => {
   });
 });
 
+describe("operational import safety", () => {
+  it("does not expose or synchronize mock data without explicit opt-in", async () => {
+    const prod = await createHarness({ env: { ALLOW_DEMO_IMPORTS: "false" } });
+    try {
+      const token = await prod.signIn("production-operator@example.com");
+      await prod.grant(await prod.userIdOf(token), "operator", "insight");
+      await prod.db.insert(product).values({ id: "insight", name: "Trigenys Insight" });
+      const [demo] = await prod.db.insert(importItem).values({
+        origin: "radar", externalRef: "mock-topic-1", title: "Demo",
+        observedAt: new Date("2026-02-01T00:00:00Z"),
+      }).returning();
+      expect(await parse(await prod.request("/imports", {}, token))).toEqual([]);
+      expect((await prod.request(`/imports/${demo!.id}`, {}, token)).status).toBe(404);
+      expect((await prod.request("/imports/sync", { method: "POST", headers: json, body: JSON.stringify({ origin: "radar" }) }, token)).status).toBe(503);
+      expect((await prod.request(`/imports/${demo!.id}/task`, { method: "POST", headers: json, body: JSON.stringify({ productId: "insight" }) }, token)).status).toBe(404);
+      expect((await prod.db.select().from(importItem))).toHaveLength(1);
+    } finally {
+      await prod.close();
+    }
+  });
+});
+
 describe("decisions", () => {
   it("creates a task with provenance sources and marks the item linked; a second link is a conflict", async () => {
     const [topic] = await list("?origin=radar");
@@ -88,6 +110,17 @@ describe("decisions", () => {
     const linked = await list("?status=linked");
     expect(linked.length).toBe(1);
     expect(linked[0].taskId).toBeTruthy();
+  });
+
+  it("rejects a CMS link to another product even when the operator can write there", async () => {
+    await h.db.insert(product).values({ id: "other", name: "Other product" });
+    await h.grant(await h.userIdOf(operator), "operator", "other");
+    const [article] = await list("?origin=cms&status=new");
+    const res = await post(`/imports/${article.id}/task`, { productId: "other" }, operator);
+    expect(res.status).toBe(409);
+    const unchanged = await parse(await h.request(`/imports/${article.id}`, {}, operator));
+    expect(unchanged.status).toBe("new");
+    expect(unchanged.taskId).toBeNull();
   });
 
   it("links a CMS article with its public URL as source", async () => {
@@ -126,5 +159,18 @@ describe("decisions", () => {
   it("status and task survive in the table after everything", async () => {
     const rows = await h.db.select().from(importItem);
     expect(rows.map((r) => r.status).sort()).toEqual(["ignored", "linked", "linked", "new", "new"]);
+  });
+
+  it("syncs English separately and filters languages without changing prior decisions", async () => {
+    const res = await post("/imports/sync", { origin: "cms", locale: "en" }, operator);
+    expect(res.status).toBe(200);
+    expect((await parse(res)).origins[0].created).toBe(3);
+    const fr = await list("?origin=cms&locale=fr");
+    const en = await list("?origin=cms&locale=en");
+    expect(fr).toHaveLength(3);
+    expect(en).toHaveLength(3);
+    expect(en.every((i: { payload: { locale: string } }) => i.payload.locale === "en")).toBe(true);
+    const replay = await post("/imports/sync", { origin: "cms", locale: "en" }, operator);
+    expect((await parse(replay)).origins[0].created).toBe(0);
   });
 });

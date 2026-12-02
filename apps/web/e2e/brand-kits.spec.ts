@@ -41,15 +41,17 @@ test("a product without a kit says so and the logo type is checked before upload
   await mockApi(page, { admin: true });
   await page.goto("/brand-kits");
   await page.getByRole("button", { name: "Précis Translator" }).click();
-  await expect(page.getByRole("status")).toContainText("Aucun kit pour ce produit");
+  await expect(page.getByRole("status")).toContainText("Aucun kit disponible pour ce rôle");
   await page.getByLabel(/Logo \(SVG ou PNG/).setInputFiles({ name: "logo.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a") });
   await expect(page.getByRole("alert")).toHaveText("Le logo doit être un SVG ou un PNG.");
   await expect(page.getByRole("button", { name: "Créer le kit" })).toBeDisabled();
 });
 
-test("an operator has no link and is sent back to the dashboard", async ({ page }) => {
+test("an operator can consult approved kits but cannot manage them", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/brand-kits");
-  await expect(page).toHaveURL(/\/today$/);
-  await expect(page.getByRole("link", { name: "Kits de marque" })).toHaveCount(0);
+  await page.goto("/brand-kits?product=insight");
+  await expect(page.getByRole("heading", { name: "Kits de marque" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Kits" }).getByText("approuvé")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Créer le kit" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Approuver/ })).toHaveCount(0);
 });

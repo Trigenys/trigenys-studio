@@ -2068,6 +2068,7 @@ export interface paths {
                     origin?: "cms" | "radar";
                     status?: "new" | "linked" | "ignored";
                     limit?: number;
+                    locale?: "fr" | "en";
                 };
                 header?: never;
                 path?: never;
@@ -5695,6 +5696,8 @@ export interface components {
              * @description Only items updated upstream after this instant
              */
             since?: string;
+            /** @enum {string} */
+            locale?: "fr" | "en";
         };
         LinkImport: {
             productId: string;
@@ -6167,6 +6170,58 @@ export interface components {
             objectives: components["schemas"]["ObjectiveProgress"][];
             verified: components["schemas"]["VerifiedMetrics"][];
             products: components["schemas"]["ReportProduct"][];
+            seoSummary?: {
+                /** Format: date-time */
+                checkedAt: string;
+                window: {
+                    currentStart: string;
+                    currentEnd: string;
+                    previousStart: string;
+                    previousEnd: string;
+                };
+                products: {
+                    productId: string;
+                    focus: string;
+                    /** @enum {string} */
+                    status: "available" | "unavailable";
+                    current: {
+                        clicks: number;
+                        impressions: number;
+                        ctr: number;
+                        position: number;
+                    } | null;
+                    previous: {
+                        clicks: number;
+                        impressions: number;
+                        ctr: number;
+                        position: number;
+                    } | null;
+                }[];
+            } | null;
+            socialInventory?: {
+                /** Format: date-time */
+                observedAt: string;
+                complete: boolean;
+                total: number;
+                accounts: {
+                    accountRef: string | null;
+                    name: string;
+                    channel: string;
+                    states: {
+                        [key: string]: number;
+                    };
+                }[];
+            } | null;
+            weeklyEvidence?: {
+                /** Format: date-time */
+                from: string;
+                /** Format: date-time */
+                to: string;
+                sent: {
+                    channel: string;
+                    count: number;
+                }[];
+            }[];
         };
         TaskCounts: {
             productId: string;

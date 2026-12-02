@@ -29,11 +29,16 @@ describe("BufferPublisher", () => {
   });
 
   it("shares now when the due time is imminent", async () => {
-    const f = fetchStub(200, { data: { createPost: { __typename: "PostActionSuccess", post: { id: "p2" } } } });
+    const f = fetchStub(200, { data: { createPost: { __typename: "PostActionSuccess", post: { id: "p2", status: "sent" } } } });
     const p = new BufferPublisher({ apiKey: KEY, fetch: f, now });
     const res = await p.publish({ ...request, scheduledAt: "2026-11-05T10:00:30Z" });
     expect(res).toEqual({ status: "published", externalId: "p2" });
     expect(JSON.parse(f.calls[0]!.init.body as string).variables.input.mode).toBe("shareNow");
+  });
+
+  it("does not claim immediate publication when Buffer only acknowledges the post", async () => {
+    const f = fetchStub(200, { data: { createPost: { __typename: "PostActionSuccess", post: { id: "p2", status: "pending" } } } });
+    expect(await new BufferPublisher({ apiKey: KEY, fetch: f, now }).publish({ ...request, scheduledAt: now().toISOString() })).toEqual({ status: "scheduled", externalId: "p2" });
   });
 
   it("maps a MutationError to a fatal failure", async () => {
@@ -56,29 +61,30 @@ describe("BufferPublisher", () => {
     expect(JSON.stringify(res)).not.toContain(KEY);
   });
 
-  it("maps a 5xx and a network error to retryable failures", async () => {
-    expect(await new BufferPublisher({ apiKey: KEY, fetch: fetchStub(503, ""), now }).publish(request)).toMatchObject({ retryable: true, code: "upstream" });
+  it("treats a 5xx and network failure as uncertain mutation outcomes", async () => {
+    expect(await new BufferPublisher({ apiKey: KEY, fetch: fetchStub(503, ""), now }).publish(request)).toMatchObject({ retryable: false, uncertain: true, code: "upstream" });
     const failing = (async () => {
       throw new TypeError("fetch failed");
     }) as unknown as typeof fetch;
     const res = await new BufferPublisher({ apiKey: KEY, fetch: failing, now }).publish(request);
-    expect(res).toMatchObject({ retryable: true, code: "network" });
+    expect(res).toMatchObject({ retryable: false, uncertain: true, code: "network" });
     expect(JSON.stringify(res)).not.toContain(KEY);
   });
 
-  it("times out as a retryable failure", async () => {
+  it("treats mutation timeouts as uncertain", async () => {
     const hanging = ((_url: unknown, init?: RequestInit) =>
       new Promise<Response>((_, reject) => {
         init?.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
       })) as unknown as typeof fetch;
     const res = await new BufferPublisher({ apiKey: KEY, fetch: hanging, now, timeoutMs: 5 }).publish(request);
-    expect(res).toMatchObject({ retryable: true, code: "timeout" });
+    expect(res).toMatchObject({ retryable: false, uncertain: true, code: "timeout" });
   });
 
   it("looks up a lost send by channel, text and creation time", async () => {
     const f = fetchStub(200, {
       data: {
         posts: {
+          pageInfo: { hasNextPage: false },
           edges: [
             { node: { id: "old", status: "sent", text: "Hello", createdAt: "2026-11-01T00:00:00Z" } },
             { node: { id: "p9", status: "scheduled", text: "Hello", createdAt: "2026-11-05T09:59:00Z" } },
@@ -87,7 +93,7 @@ describe("BufferPublisher", () => {
         },
       },
     });
-    const p = new BufferPublisher({ apiKey: KEY, fetch: f, now });
+    const p = new BufferPublisher({ apiKey: KEY, fetch: f, now, organizationId: "org1" });
     expect(await p.lookup({ accountRef: "ch_1", body: "Hello", since: "2026-11-05T09:58:00Z" })).toEqual({ externalId: "p9", status: "scheduled" });
     expect(await p.lookup({ accountRef: "ch_1", body: "Nope", since: "2026-11-05T09:58:00Z" })).toBeNull();
   });
@@ -103,4 +109,15 @@ describe("BufferPublisher", () => {
     const f = fetchStub(200, { data: { post: { id: "p1", status: "sent" } } });
     expect(await new BufferPublisher({ apiKey: KEY, fetch: f, now }).status("p1")).toEqual({ externalId: "p1", status: "sent" });
   });
+});
+
+it("reads actual send date, safe permalink and structured provider error", async () => {
+  const f = fetchStub(200, {data:{post:{id:"p1",status:"sent",sentAt:"2026-11-05T09:30:00Z",externalLink:"https://example.com/post/1"}}});
+  const p = new BufferPublisher({apiKey:KEY,fetch:f,now});
+  expect(await p.status("p1")).toEqual({externalId:"p1",status:"sent",sentAt:"2026-11-05T09:30:00.000Z",permalink:"https://example.com/post/1"});
+  expect(JSON.parse(f.calls[0]!.init.body as string).query).toContain("error { message }");
+});
+it("refuses to infer unique remote match from an incomplete lookup", async () => {
+  const f = fetchStub(200,{data:{posts:{edges:[],pageInfo:{hasNextPage:true}}}});
+  await expect(new BufferPublisher({apiKey:KEY,fetch:f,now,organizationId:"org1"}).lookup({accountRef:"ch_1",body:"Hello",since:now().toISOString()})).rejects.toThrow("incomplete lookup");
 });

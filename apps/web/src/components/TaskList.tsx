@@ -1,6 +1,6 @@
 import type { Task } from "@trigenys/studio-contracts";
 import { Link } from "react-router";
-import { STATE_LABELS, isLate } from "../views";
+import { NEXT_ACTION, STATE_LABELS, isLate } from "../views";
 
 const dateFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -17,6 +17,7 @@ export function TaskList({ tasks, now, productNames }: { tasks: Task[]; now: Dat
                 <span className="chip chip-product">{productNames.get(t.productId) ?? t.productId}</span>
                 <span className={`chip chip-state state-${t.state}`}>{STATE_LABELS[t.state]}</span>
                 <span className="chip">{t.type}</span>
+                {t.priority > 0 ? <span className="chip">{t.priority === 3 ? "Urgente" : t.priority === 2 ? "Priorité haute" : "Prioritaire"}</span> : null}
                 {t.dueAt ? (
                   <time dateTime={t.dueAt} className={late ? "due late" : "due"}>
                     {late ? "En retard · " : ""}
@@ -24,6 +25,7 @@ export function TaskList({ tasks, now, productNames }: { tasks: Task[]; now: Dat
                   </time>
                 ) : null}
               </span>
+              <span className="muted">{NEXT_ACTION[t.state]}</span>
             </Link>
           </li>
         );

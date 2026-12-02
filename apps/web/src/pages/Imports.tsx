@@ -37,7 +37,7 @@ export function ImportsPage({ me }: { me: Me }) {
           Entrées
         </h1>
         {writer ? (
-          <button type="button" className="btn btn-primary" disabled={sync.isPending} onClick={() => sync.mutate({ origin: "all", limit: 50 })}>
+          <button type="button" className="btn btn-primary" disabled={sync.isPending} onClick={() => sync.mutate({ origin: filters.origin ?? "all", limit: filters.origin === "cms" ? 200 : 50, ...(filters.locale ? { locale: filters.locale } : {}) })}>
             {sync.isPending ? "Synchronisation…" : "Synchroniser"}
           </button>
         ) : null}
@@ -46,14 +46,21 @@ export function ImportsPage({ me }: { me: Me }) {
       {sync.data ? (
         <p className="muted" role="status">
           {sync.data.origins.map((o) => `${ORIGIN_LABELS[o.origin]} : ${o.fetched} reçu(s), ${o.created} nouveau(x)`).join(" · ")}
+          {sync.data.origins.length === 1 ? " — seule la source indiquée a été synchronisée." : ""}
         </p>
       ) : null}
 
       <nav className="product-filter" aria-label="Origine">
-        {chip("Toutes les origines", { ...filters, origin: undefined }, !filters.origin)}
-        {chip("CMS Insight", { ...filters, origin: "cms" }, filters.origin === "cms")}
-        {chip("Radar", { ...filters, origin: "radar" }, filters.origin === "radar")}
+        {chip("Toutes les origines", { ...filters, origin: undefined, locale: undefined }, !filters.origin)}
+        {chip("CMS Insight", { ...filters, origin: "cms", locale: filters.locale ?? "fr" }, filters.origin === "cms")}
+        {chip("Radar", { ...filters, origin: "radar", locale: undefined }, filters.origin === "radar")}
       </nav>
+      {filters.origin === "cms" ? (
+        <nav className="product-filter" aria-label="Langue du CMS">
+          {chip("Français", { ...filters, locale: "fr" }, filters.locale === "fr")}
+          {chip("English", { ...filters, locale: "en" }, filters.locale === "en")}
+        </nav>
+      ) : null}
       <nav className="product-filter" aria-label="Statut">
         {chip("À traiter", { ...filters, status: "new" }, filters.status === "new")}
         {chip("Liées", { ...filters, status: "linked" }, filters.status === "linked")}
@@ -64,7 +71,7 @@ export function ImportsPage({ me }: { me: Me }) {
       {items.isError ? <ErrorState error={items.error} retry={() => void items.refetch()} /> : null}
       {items.data && items.data.length === 0 ? (
         <p className="state state-empty" role="status">
-          Aucune entrée. {writer ? "Lancez une synchronisation pour recevoir les sujets récents." : ""}
+          Aucune entrée. {writer ? "Lancez une synchronisation pour recevoir les sujets récents. Si rien ne remonte, demandez à un administrateur de vérifier les connexions." : ""}
         </p>
       ) : null}
       {items.data && items.data.length > 0 ? (
@@ -82,9 +89,10 @@ function ImportCard({ item, me, writer }: { item: ImportItem; me: Me; writer: bo
   const products = useProducts();
   const link = useLinkImport();
   const ignore = useIgnoreImport();
-  const writable = (products.data ?? []).filter((p) => canWrite(me, p.id));
+  const writable = (products.data ?? []).filter((p) => canWrite(me, p.id) && (item.origin !== "cms" || p.id === "insight"));
   const [productId, setProductId] = useState("");
-  const selected = writable.some((p) => p.id === productId) ? productId : (writable[0]?.id ?? "");
+  const preferred = item.origin === "cms" ? "insight" : (item.payload as { vertical?: string | null }).vertical;
+  const selected = writable.some((p) => p.id === productId) ? productId : (writable.find((p) => p.id === preferred)?.id ?? writable[0]?.id ?? "");
   const payload = item.payload as { angle?: string | null; format?: string | null; vertical?: string | null; score?: number | null; locale?: string; status?: string };
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -96,7 +104,9 @@ function ImportCard({ item, me, writer }: { item: ImportItem; me: Me; writer: bo
   return (
     <li className="card stack">
       <p className="muted">
-        {ORIGIN_LABELS[item.origin]} · {item.origin === "cms" ? "publié" : "observé"} le {dateFmt.format(new Date(item.observedAt))} · {STATUS_LABELS[item.status]}
+        {ORIGIN_LABELS[item.origin]} · {item.origin === "cms" && payload.status === "published" && item.url ? "publié" : item.origin === "cms" ? "mis à jour" : "observé"} le {dateFmt.format(new Date(item.observedAt))} · {STATUS_LABELS[item.status]}
+        {item.origin === "cms" && payload.locale ? ` · ${payload.locale.toUpperCase()}` : ""}
+        {item.origin === "cms" && payload.status === "draft" ? " · Brouillon CMS" : ""}
         {payload.vertical ? ` · ${payload.vertical}` : ""}
         {typeof payload.score === "number" ? ` · score ${Math.round(payload.score)}` : ""}
       </p>

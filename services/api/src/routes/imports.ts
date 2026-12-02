@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, notLike, sql, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
 import { audited } from "../auth/audit.ts";
 import { authorize } from "../auth/middleware.ts";
@@ -47,8 +47,9 @@ export const ImportItemSchema = z
 const SyncImportsSchema = z
   .object({
     origin: z.enum([...IMPORT_ORIGINS, "all"]).default("all"),
-    limit: z.number().int().min(1).max(100).default(50),
+    limit: z.number().int().min(1).max(200).default(50),
     since: iso.optional().openapi({ description: "Only items updated upstream after this instant" }),
+    locale: z.enum(["fr", "en"]).optional(),
   })
   .openapi("SyncImports");
 
@@ -78,6 +79,7 @@ const ListImportsQuery = z.object({
   origin: z.enum(IMPORT_ORIGINS).optional(),
   status: z.enum(IMPORT_STATUSES).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
+  locale: z.enum(["fr", "en"]).optional(),
 });
 
 type ImportRow = typeof importItem.$inferSelect;
@@ -95,6 +97,8 @@ const importResource = async (c: Context<AppEnv>) => {
   if (!row) throw new ProblemError(404, "Unknown import");
   return { type: "import" as const, id: row.id };
 };
+const demoAllowed = (env: AppEnv["Bindings"]) => env.ALLOW_DEMO_IMPORTS === "true";
+const demoRef = (ref: string) => ref.startsWith("mock-");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The task is created on the product named in the body: the writer must be
@@ -118,7 +122,7 @@ const fromArticle = (a: CmsArticle): Incoming => ({
   summary: a.excerpt,
   sources: a.url ? [a.url] : [],
   payload: { locale: a.locale, status: a.status, publishedAt: a.publishedAt, updatedAt: a.updatedAt },
-  observedAt: new Date(a.publishedAt ?? a.updatedAt),
+  observedAt: new Date(a.status === "published" && a.url ? (a.publishedAt ?? a.updatedAt) : a.updatedAt),
 });
 
 const fromTopic = (t: RadarTopic): Incoming => ({
@@ -136,18 +140,33 @@ async function upsertAll(db: Db, rows: Incoming[]) {
   let created = 0;
   let updated = 0;
   const now = new Date();
-  for (const r of rows) {
-    const [res] = await db
+  // PostgreSQL cannot update the same conflict key twice in one INSERT.
+  // Deduplicate at the persistence boundary and batch the inventory to avoid
+  // hundreds of Worker-to-database round trips on the historical import.
+  const unique = [...new Map(rows.map((row) => [JSON.stringify([row.origin, row.externalRef]), row])).values()];
+  for (let offset = 0; offset < unique.length; offset += 50) {
+    const batch = unique.slice(offset, offset + 50);
+    const results = await db
       .insert(importItem)
-      .values({ ...r, syncedAt: now })
+      .values(batch.map((row) => ({ ...row, syncedAt: now })))
       .onConflictDoUpdate({
         target: [importItem.origin, importItem.externalRef],
         // Description only: status, task and decision stay as the operator left them.
-        set: { title: r.title, url: r.url, summary: r.summary, sources: r.sources, payload: r.payload, observedAt: r.observedAt, syncedAt: now },
+        set: {
+          title: sql`excluded.title`,
+          url: sql`excluded.url`,
+          summary: sql`excluded.summary`,
+          sources: sql`excluded.sources`,
+          payload: sql`excluded.payload`,
+          observedAt: sql`excluded.observed_at`,
+          syncedAt: sql`excluded.synced_at`,
+        },
       })
       .returning({ inserted: sql<boolean>`(xmax = 0)` });
-    if (res?.inserted) created += 1;
-    else updated += 1;
+    for (const res of results) {
+      if (res.inserted) created += 1;
+      else updated += 1;
+    }
   }
   return { created, updated };
 }
@@ -155,7 +174,7 @@ async function upsertAll(db: Db, rows: Incoming[]) {
 const provenance = (item: ImportRow) => {
   const date = item.observedAt.toISOString().slice(0, 10);
   const origin = item.origin === "cms" ? "CMS Trigenys Insight" : "radar Editorial OS";
-  return `Origine : ${origin} (réf. ${item.externalRef}), ${item.origin === "cms" ? "publié" : "observé"} le ${date}.`;
+  return `Origine : ${origin} (réf. ${item.externalRef}), ${item.origin === "cms" ? (item.payload.status === "published" && item.url ? "publié" : "mis à jour") : "observé"} le ${date}.`;
 };
 
 // ---------------------------------------------------------------------------
@@ -261,8 +280,10 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
   .openapi(listImports, async (c) => {
     const q = c.req.valid("query");
     const where: SQL[] = [];
+    if (!demoAllowed(c.env)) where.push(notLike(importItem.externalRef, "mock-%"));
     if (q.origin) where.push(eq(importItem.origin, q.origin));
     if (q.status) where.push(eq(importItem.status, q.status));
+    if (q.locale) where.push(sql`${importItem.payload}->>'locale' = ${q.locale}`);
     const rows = await c.var.db
       .select()
       .from(importItem)
@@ -275,25 +296,29 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
   .openapi(syncImports, async (c) => {
     const body = c.req.valid("json");
     const principal = c.var.principal!;
-    const origins: ImportOrigin[] = body.origin === "all" ? [...IMPORT_ORIGINS] : [body.origin];
-    const query = { limit: body.limit, ...(body.since ? { since: body.since } : {}) };
+    const requested: ImportOrigin[] = body.origin === "all" ? [...IMPORT_ORIGINS] : [body.origin];
+    const origins = requested.filter((origin) => demoAllowed(c.env) || (origin === "cms" ? c.var.integrations.cms.name !== "mock-cms" : c.var.integrations.radar.name !== "mock-radar"));
+    if (!origins.length) throw new ProblemError(503, "No live source configured", { detail: "Connect the requested source before synchronizing operational data." });
+    // Resolve upstream calls before opening the audit/write transaction.
+    const incoming = await Promise.all(origins.map(async (origin) => {
+      const query = { limit: body.limit, ...(body.since ? { since: body.since } : {}) };
+      try {
+        const rows = origin === "cms"
+          ? (await c.var.integrations.cms.listArticles({ ...query, ...(body.locale ? { locale: body.locale } : {}) })).map(fromArticle)
+          : (await c.var.integrations.radar.listProposals(query)).map(fromTopic);
+        return { origin, rows: demoAllowed(c.env) ? rows : rows.filter((r) => !demoRef(r.externalRef)) };
+      } catch (e) {
+        if (e instanceof UpstreamError) throw new ProblemError(502, "Upstream unavailable", { detail: e.message });
+        if (e instanceof IntegrationNotAvailableError) throw new ProblemError(503, "Integration not configured", { detail: e.message });
+        throw e;
+      }
+    }));
     const report = await audited(
       c.var.db,
-      { actor: principal, action: "import.sync", resource: { type: "service" }, requestId: c.var.requestId, details: { origins, limit: body.limit } },
+      { actor: principal, action: "import.sync", resource: { type: "service" }, requestId: c.var.requestId, details: { origins, limit: body.limit, locale: body.locale ?? "fr" } },
       async (tx) => {
         const out = [];
-        for (const origin of origins) {
-          let rows: Incoming[];
-          try {
-            rows =
-              origin === "cms"
-                ? (await c.var.integrations.cms.listArticles(query)).map(fromArticle)
-                : (await c.var.integrations.radar.listProposals(query)).map(fromTopic);
-          } catch (e) {
-            if (e instanceof UpstreamError) throw new ProblemError(502, "Upstream unavailable", { detail: e.message });
-            if (e instanceof IntegrationNotAvailableError) throw new ProblemError(503, "Integration not configured", { detail: e.message });
-            throw e;
-          }
+        for (const { origin, rows } of incoming) {
           const counts = await upsertAll(tx as unknown as Db, rows);
           out.push({ origin, fetched: rows.length, ...counts });
         }
@@ -303,7 +328,11 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
     return c.json(report, 200);
   })
 
-  .openapi(getImport, async (c) => c.json(serialise(await itemOr404(c.var.db, c.req.valid("param").id)), 200))
+  .openapi(getImport, async (c) => {
+    const item = await itemOr404(c.var.db, c.req.valid("param").id);
+    if (!demoAllowed(c.env) && demoRef(item.externalRef)) throw new ProblemError(404, "Unknown import");
+    return c.json(serialise(item), 200);
+  })
 
   .openapi(linkImport, async (c) => {
     const { id } = c.req.valid("param");
@@ -311,9 +340,11 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
     const principal = c.var.principal!;
     const result = await idempotent(c, { id, ...body }, async () => {
       const item = await itemOr404(c.var.db, id);
+      if (!demoAllowed(c.env) && demoRef(item.externalRef)) throw new ProblemError(404, "Unknown import");
       if (item.status !== "new") throw new ProblemError(409, `Item already ${item.status}`);
       const [p] = await c.var.db.select({ id: product.id }).from(product).where(eq(product.id, body.productId));
       if (!p) throw new ProblemError(404, "Unknown product");
+      if (item.origin === "cms" && body.productId !== "insight") throw new ProblemError(409, "Insight CMS items belong to Trigenys Insight");
       const title = body.title ?? item.title.slice(0, 200);
       const row = await audited(
         c.var.db,
@@ -363,14 +394,18 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
     const { id } = c.req.valid("param");
     const principal = c.var.principal!;
     const item = await itemOr404(c.var.db, id);
+    if (!demoAllowed(c.env) && demoRef(item.externalRef)) throw new ProblemError(404, "Unknown import");
     if (item.status === "linked") throw new ProblemError(409, "Item already linked to a task");
     if (item.status === "ignored") return c.json(serialise(item), 200);
     const row = await audited(
       c.var.db,
       { actor: principal, action: "import.ignore", resource: { type: "import", id }, requestId: c.var.requestId, details: { origin: item.origin, externalRef: item.externalRef } },
       async (tx) => {
-        const [r] = await tx.update(importItem).set({ status: "ignored", decidedBy: principal.userId, decidedAt: new Date() }).where(eq(importItem.id, id)).returning();
-        return r!;
+        const [r] = await tx.update(importItem).set({ status: "ignored", decidedBy: principal.userId, decidedAt: new Date() }).where(and(eq(importItem.id, id), eq(importItem.status, "new"))).returning();
+        if (r) return r;
+        const [current] = await tx.select().from(importItem).where(eq(importItem.id, id));
+        if (current?.status === "ignored") return current;
+        throw new ProblemError(409, "Item already decided");
       },
     );
     return c.json(serialise(row), 200);

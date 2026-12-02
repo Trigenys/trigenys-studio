@@ -91,3 +91,27 @@ test("reviewer sends a task back with a reason", async ({ page }) => {
   await page.getByText("Historique des transitions").click();
   await expect(page.getByText("Le chiffre du paragraphe 2 est faux.")).toBeVisible();
 });
+
+test("recovers a working draft after reload and saves only on explicit action", async ({ page }) => {
+  await mockApi(page);
+  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.getByLabel("Canal").selectOption("facebook");
+  await page.getByLabel("Texte").fill("Brouillon à terminer plus tard.");
+  await expect(page.getByText("Brouillon conservé dans cet onglet.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Texte")).toHaveValue("Brouillon à terminer plus tard.");
+  await expect(page.getByLabel("Canal")).toHaveValue("facebook");
+  await page.getByText("Aperçu du texte social — facebook").click();
+  await expect(page.getByText("Aperçu textuel uniquement", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Enregistrer la version" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Version 2 enregistrée" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Texte")).toHaveValue("");
+});
+
+test("shows editorial progression and next action", async ({ page }) => {
+  await mockApi(page);
+  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await expect(page.getByText("Prochaine étape :", { exact: true })).toBeVisible();
+  await expect(page.locator('[aria-current="step"]')).toHaveCount(1);
+});

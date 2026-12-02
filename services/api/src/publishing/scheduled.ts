@@ -10,10 +10,13 @@ import { dispatch, type DispatchReport } from "./dispatch.ts";
 
 // Cron entry point: the same outbox the admin route runs, on the Worker's
 // schedule. Tuning comes from vars; the publisher from the integration mode.
-export function dispatchTuning(env: Bindings): { leadMinutes: number } {
+export function dispatchTuning(env: Bindings): { leadMinutes: number; insightPublishingEnabled: boolean } {
   const raw = env.PUBLISH_LEAD_MINUTES?.trim();
   const lead = raw ? Number(raw) : Number.NaN;
-  return { leadMinutes: Number.isFinite(lead) && lead >= 0 ? lead : 10 };
+  return {
+    leadMinutes: Number.isFinite(lead) && lead >= 0 ? lead : 10,
+    insightPublishingEnabled: env.INTEGRATION_PUBLISHER_MODE !== "live" || env.INSIGHT_STUDIO_PUBLISHING_ENABLED === "true",
+  };
 }
 
 export async function runScheduledDispatch(env: Bindings): Promise<DispatchReport> {

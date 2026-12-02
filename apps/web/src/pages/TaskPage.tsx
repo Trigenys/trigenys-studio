@@ -1,7 +1,7 @@
 import type { Me, Task } from "@trigenys/studio-contracts";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { useDecide, useTask, useTransition, useTransitionHistory } from "../api/queries";
+import { useDecide, useProducts, useTask, useTransition, useTransitionHistory } from "../api/queries";
 import { Assistant } from "../components/Assistant";
 import { Comments } from "../components/Comments";
 import { Dossier } from "../components/Dossier";
@@ -11,7 +11,7 @@ import { TaskEditForm } from "../components/TaskEditForm";
 import { VersionForm, VersionHistory } from "../components/VersionEditor";
 import { VisualsSection } from "../components/VisualsSection";
 import { dateFmt } from "../components/dates";
-import { FROZEN_STATES, STATE_LABELS, canReview, canWrite } from "../views";
+import { FROZEN_STATES, NEXT_ACTION, STATE_LABELS, WORKFLOW_INDEX, WORKFLOW_STEPS, canReview, canWrite } from "../views";
 
 // Sending a task back deserves a reason; the other moves are self-explanatory.
 const REASONED: ReadonlySet<Task["state"]> = new Set(["needs_fix", "failed"]);
@@ -19,6 +19,7 @@ const REASONED: ReadonlySet<Task["state"]> = new Set(["needs_fix", "failed"]);
 export function TaskPage({ me }: { me: Me }) {
   const { id = "" } = useParams();
   const task = useTask(id);
+  const products = useProducts();
   const transition = useTransition(id);
   const decide = useDecide(id);
   const [comment, setComment] = useState("");
@@ -60,7 +61,7 @@ export function TaskPage({ me }: { me: Me }) {
       </p>
       <header className="task-header">
         <p className="eyebrow">
-          {t.productId} · {t.type}
+          {products.data?.find((p) => p.id === t.productId)?.name ?? t.productId} · {t.type}
         </p>
         <h1 id="task-title">{t.title}</h1>
         <p className="task-meta">
@@ -69,6 +70,11 @@ export function TaskPage({ me }: { me: Me }) {
           <span>Priorité {t.priority}</span>
           {t.assigneeId === me.userId ? <span>Assignée à vous</span> : null}
         </p>
+        <div className="card stack" aria-label="Progression éditoriale">
+          <div className="form-row">{WORKFLOW_STEPS.map((step, i) => <span key={step} className={i === WORKFLOW_INDEX[t.state] ? "chip chip-product" : "muted"} aria-current={i === WORKFLOW_INDEX[t.state] ? "step" : undefined}>{i + 1}. {step}</span>)}</div>
+          <p><strong>Prochaine étape :</strong> {NEXT_ACTION[t.state]}</p>
+        </div>
+        <p className="actions"><a className="btn" href="#content-title">Rédiger ou corriger</a><a className="btn" href="#visuals-title">Visuels</a><a className="btn btn-primary" href="#actions-title">Prochaine action</a></p>
         {writer ? (
           <details className="card card-details">
             <summary>Modifier la tâche</summary>
@@ -105,7 +111,7 @@ export function TaskPage({ me }: { me: Me }) {
           </p>
         ) : null}
         {writer && frozen ? <p className="muted">Contenu gelé dans cet état : aucune nouvelle version possible.</p> : null}
-        {writer && !frozen ? <VersionForm taskId={t.id} lastChannel={t.latestVersion?.channel ?? null} /> : null}
+        {writer && !frozen ? <VersionForm key={`${me.userId}:${t.id}`} taskId={t.id} userId={me.userId} lastVersionId={t.latestVersion?.id ?? null} lastChannel={t.latestVersion?.channel ?? null} lastBody={t.latestVersion?.body} /> : null}
         {t.latestVersion && t.latestVersion.n > 1 ? (
           <Collapsible summary="Versions précédentes">
             <VersionHistory taskId={t.id} />
@@ -193,7 +199,7 @@ export function TaskPage({ me }: { me: Me }) {
             ) : null}
           </div>
         ) : (
-          !reviewable && <p className="muted">Aucune action disponible pour votre rôle dans cet état.</p>
+          !reviewable && <p className="muted">{t.state === "awaiting_approval" ? "En attente d’une validation par une personne habilitée." : "Aucune action disponible pour votre rôle dans cet état."}</p>
         )}
       </section>
 

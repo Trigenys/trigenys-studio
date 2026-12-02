@@ -6,6 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Only PR runs are replaceable: main push checks use their own diff range.
+# Cancelling a main push could otherwise omit checks for an earlier commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 

@@ -1,6 +1,6 @@
 import type { BrandKit, BrandPalette, CreateBrandKit, Me } from "@trigenys/studio-contracts";
 import { useState } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useApproveBrandKit, useBlobUrl, useBrandKits, useCreateBrandKit, useProducts } from "../api/queries";
 import { ErrorState, Loading } from "../components/States";
 import { dateFmt } from "../components/dates";
@@ -16,9 +16,10 @@ export const isAdmin = (me: Me) => me.grants.some((g) => g.role === "admin");
 
 export function BrandKitsPage({ me }: { me: Me }) {
   const products = useProducts();
-  const [productId, setProductId] = useState("");
-  if (!isAdmin(me)) return <Navigate to="/today" replace />;
-  const chosen = productId || products.data?.[0]?.id || "";
+  const [params] = useSearchParams();
+  const [productId, setProductId] = useState(params.get("product") ?? "");
+  const chosen = products.data?.some(p => p.id === productId) ? productId : products.data?.[0]?.id || "";
+  const admin = me.grants.some(g => g.role === "admin" && (g.productId === null || g.productId === chosen));
 
   return (
     <article aria-labelledby="kits-title">
@@ -43,39 +44,40 @@ export function BrandKitsPage({ me }: { me: Me }) {
           ))}
         </nav>
       ) : null}
-      {chosen ? <ProductKits key={chosen} productId={chosen} /> : null}
+      {chosen ? <ProductKits key={chosen} productId={chosen} admin={admin} /> : null}
     </article>
   );
 }
 
-function ProductKits({ productId }: { productId: string }) {
+function ProductKits({ productId, admin }: { productId: string; admin: boolean }) {
   const kits = useBrandKits(productId);
   const approve = useApproveBrandKit(productId);
+  const visible = admin ? kits.data ?? [] : (kits.data ?? []).filter(k => k.status === "approved");
   return (
     <>
       {kits.isPending ? <Loading label="Chargement des kits…" /> : null}
       {kits.isError ? <ErrorState error={kits.error} retry={() => void kits.refetch()} /> : null}
-      {kits.data && kits.data.length === 0 ? (
+      {kits.data && visible.length === 0 ? (
         <p className="state state-empty" role="status">
-          Aucun kit pour ce produit : les visuels ne peuvent pas être rendus tant qu'un kit n'est pas approuvé.
+          Aucun kit disponible pour ce rôle. Demandez à un administrateur de préparer et valider le kit du produit.
         </p>
       ) : null}
       {approve.isError ? <ErrorState error={approve.error} /> : null}
-      {kits.data && kits.data.length > 0 ? (
+      {kits.data && visible.length > 0 ? (
         <ul className="task-list" aria-label="Kits">
-          {kits.data.map((k) => (
-            <KitCard key={k.id} kit={k} approve={() => approve.mutate(k.id)} busy={approve.isPending} />
+          {visible.map((k) => (
+            <KitCard key={k.id} kit={k} admin={admin} approve={() => approve.mutate(k.id)} busy={approve.isPending} />
           ))}
         </ul>
       ) : null}
-      <section className="card" aria-labelledby="kit-form-title">
+      {admin ? <section className="card" aria-labelledby="kit-form-title">
         <KitForm productId={productId} />
-      </section>
+      </section> : <p className="muted">Les kits approuvés sont consultables ; seuls les administrateurs peuvent les modifier.</p>}
     </>
   );
 }
 
-function KitCard({ kit, approve, busy }: { kit: BrandKit; approve: () => void; busy: boolean }) {
+function KitCard({ kit, admin, approve, busy }: { kit: BrandKit; admin: boolean; approve: () => void; busy: boolean }) {
   const logo = useBlobUrl(`/brand-kits/${kit.id}/logo`);
   return (
     <li className={`kit-card kit-${kit.status}`}>
@@ -101,7 +103,7 @@ function KitCard({ kit, approve, busy }: { kit: BrandKit; approve: () => void; b
         ))}
       </ul>
       {kit.mentions ? <p className="muted">Mentions : {kit.mentions}</p> : null}
-      {kit.status === "draft" ? (
+      {admin && kit.status === "draft" ? (
         <div className="actions">
           <button type="button" className="btn btn-primary" disabled={busy} onClick={approve} aria-label={`Approuver le kit ${kit.name}`}>
             Approuver
@@ -163,11 +165,11 @@ function KitForm({ productId }: { productId: string }) {
       <div className="form-row">
         <div className="stack">
           <label htmlFor="kit-name">Nom</label>
-          <input id="kit-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />
+          <input id="kit-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
         </div>
         <div className="stack">
           <label htmlFor="kit-font">Police</label>
-          <input id="kit-font" value={fontFamily} onChange={(e) => setFontFamily(e.target.value)} maxLength={200} required />
+          <input id="kit-font" value={fontFamily} onChange={(e) => setFontFamily(e.target.value)} maxLength={80} required />
         </div>
       </div>
       <fieldset className="palette-fields">

@@ -1,17 +1,18 @@
-import type { Cms, CmsArticle, ListQuery } from "../types.ts";
+import type { Cms, CmsArticle, CmsListQuery } from "../types.ts";
 import { UpstreamError, upstreamJson, defaultFetch } from "../upstream.ts";
 
 // Trigenys Insight CMS, read through its automation endpoint
 // (`POST {base}/api/editorial-os`, operation "list-posts", service bearer).
 // The endpoint has no "updated after" filter: the sync asks for the most
-// recently updated posts and stops at the first one older than `since`.
+// recently updated posts and follows pagination when filtering removes rows.
 
 type PostSummary = {
   id: number;
   slug: string;
-  title: string;
+  title: string | null;
   excerpt?: string | null;
   status: "DRAFT" | "PUBLISHED";
+  isPublic?: boolean;
   updatedAt: string;
   publishedAt?: string | null;
   translationPresent?: boolean;
@@ -41,26 +42,43 @@ export class InsightCms implements Cms {
     this.fetchImpl = options.fetch ?? defaultFetch;
   }
 
-  async listArticles(query: ListQuery): Promise<CmsArticle[]> {
-    const limit = Math.min(Math.max(query.limit, 1), 100);
-    const body = await upstreamJson<ListPostsResponse>(this.name, this.fetchImpl, `${this.base}/api/editorial-os`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${this.token}` },
-      body: JSON.stringify({ operation: "list-posts", locale: this.locale, status: "ANY", sort: "-updatedAt", page: 1, limit }),
-    });
-    if (!body.ok || !Array.isArray(body.docs)) throw new UpstreamError(this.name, "Unexpected list-posts response");
+  async listArticles(query: CmsListQuery): Promise<CmsArticle[]> {
+    const locale = query.locale ?? this.locale;
+    const limit = Math.min(Math.max(query.limit, 1), 200);
+    const pageSize = Math.min(limit, 100);
     const since = query.since ? Date.parse(query.since) : Number.NEGATIVE_INFINITY;
-    return body.docs
-      .filter((d) => d.translationPresent !== false && Date.parse(d.updatedAt) >= since)
-      .map((d) => ({
-        externalRef: `${d.id}:${this.locale}`,
-        locale: this.locale,
-        title: d.title,
-        excerpt: d.excerpt ?? "",
-        status: d.status === "PUBLISHED" ? ("published" as const) : ("draft" as const),
-        url: d.status === "PUBLISHED" ? `${this.base}/${this.locale}/posts/${d.slug}` : null,
-        publishedAt: d.publishedAt ?? null,
-        updatedAt: d.updatedAt,
-      }));
+    const result: CmsArticle[] = [];
+    const seen = new Set<string>();
+    // Fixed page size: changing it mid-scan would skip or repeat upstream rows.
+    // Bound the scan to protect the Worker and fail explicitly if it cannot finish.
+    for (let page = 1; page <= 10; page += 1) {
+      const body = await upstreamJson<ListPostsResponse>(this.name, this.fetchImpl, `${this.base}/api/editorial-os`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${this.token}` },
+        body: JSON.stringify({ operation: "list-posts", locale, status: "ANY", sort: "-updatedAt", page, limit: pageSize }),
+      });
+      if (!body.ok || !Array.isArray(body.docs)) throw new UpstreamError(this.name, "Unexpected list-posts response");
+      for (const d of body.docs) {
+        if (d.translationPresent === false || !d.title?.trim() || !Number.isFinite(Date.parse(d.updatedAt)) || Date.parse(d.updatedAt) < since) continue;
+        const externalRef = `${d.id}:${locale}`;
+        if (seen.has(externalRef)) continue;
+        seen.add(externalRef);
+        result.push({
+          externalRef,
+          locale,
+          title: d.title,
+          excerpt: d.excerpt ?? "",
+          status: d.status === "PUBLISHED" ? "published" : "draft",
+          // Latest saved status and public visibility are separate upstream facts.
+          url: d.status === "PUBLISHED" && d.isPublic !== false ? `${this.base}/${locale}/posts/${encodeURIComponent(d.slug)}` : null,
+          publishedAt: d.publishedAt ?? null,
+          updatedAt: d.updatedAt,
+        });
+        if (result.length === limit) return result;
+      }
+      if (!body.hasNextPage || body.docs.some((d) => Date.parse(d.updatedAt) < since)) return result;
+      if (!body.docs.length) throw new UpstreamError(this.name, "Empty page with continuation");
+    }
+    throw new UpstreamError(this.name, "CMS scan exceeded the safe page limit");
   }
 }

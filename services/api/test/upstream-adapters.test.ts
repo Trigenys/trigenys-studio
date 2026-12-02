@@ -35,6 +35,60 @@ describe("InsightCms", () => {
     ]);
   });
 
+
+  it("selects English explicitly and keeps per-language article identities", async () => {
+    const f = fetchStub(200, { ok: true, docs });
+    const cms = new InsightCms({ baseUrl: "https://insight.example", token: "secret", fetch: f });
+    const fr = await cms.listArticles({ limit: 20, locale: "fr" });
+    const en = await cms.listArticles({ limit: 20, locale: "en" });
+    expect(fr[0]!.externalRef).toBe("12:fr");
+    expect(en[0]!.externalRef).toBe("12:en");
+    expect(en[0]!.url).toBe("https://insight.example/en/posts/neon-vs-supabase");
+    expect(JSON.parse(f.calls[1]!.init.body as string)).toMatchObject({ locale: "en" });
+  });
+
+  it("fills the requested inventory from following pages without duplicate or untranslated rows", async () => {
+    const pages: number[] = [];
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const { page } = JSON.parse(init!.body as string);
+      pages.push(page);
+      const rows = page === 1
+        ? [{ ...docs[0]!, translationPresent: false }, { ...docs[1]!, title: null }]
+        : [{ ...docs[0]!, isPublic: false }, docs[1]!];
+      return Response.json({ ok: true, docs: rows, hasNextPage: page === 1 });
+    }) as typeof fetch;
+    const cms = new InsightCms({ baseUrl: "https://insight.example", token: "secret", fetch: fetchImpl });
+    const articles = await cms.listArticles({ limit: 2 });
+    expect(pages).toEqual([1, 2]);
+    expect(articles.map((a) => a.externalRef)).toEqual(["12:fr", "13:fr"]);
+    expect(articles[0]!.url).toBeNull();
+  });
+
+  it("backfills more than 100 items using the upstream page-size ceiling", async () => {
+    const requests: { page: number; limit: number }[] = [];
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const { page, limit } = JSON.parse(init!.body as string);
+      requests.push({ page, limit });
+      const count = page === 1 ? 100 : 32;
+      const rows = Array.from({ length: count }, (_, i) => ({
+        ...docs[0]!, id: (page - 1) * 100 + i + 1,
+      }));
+      return Response.json({ ok: true, docs: rows, hasNextPage: page === 1 });
+    }) as typeof fetch;
+    const cms = new InsightCms({ baseUrl: "https://insight.example", token: "secret", fetch: fetchImpl });
+    const articles = await cms.listArticles({ limit: 200 });
+    expect(articles).toHaveLength(132);
+    expect(new Set(articles.map((a) => a.externalRef)).size).toBe(132);
+    expect(requests).toEqual([{ page: 1, limit: 100 }, { page: 2, limit: 100 }]);
+  });
+
+  it("does not treat a saved draft with an older public version as a new publication", async () => {
+    const cms = new InsightCms({ baseUrl: "https://insight.example", token: "secret", fetch: fetchStub(200, {
+      ok: true, docs: [{ ...docs[0]!, status: "DRAFT", isPublic: true }],
+    }) });
+    expect(await cms.listArticles({ limit: 1 })).toMatchObject([{ status: "draft", url: null }]);
+  });
+
   it("drops articles older than `since` and turns HTTP errors into UpstreamError without the token", async () => {
     const cms = new InsightCms({ baseUrl: "https://insight.example", token: "secret", fetch: fetchStub(200, { ok: true, docs }) });
     expect((await cms.listArticles({ limit: 20, since: "2026-03-01T00:00:00Z" })).map((a) => a.externalRef)).toEqual(["12:fr"]);
@@ -66,6 +120,20 @@ describe("EditorialOsRadar", () => {
     expect(out).toEqual([
       { externalRef: "run-1", title: "Les LLM en PME", angle: "Coût réel", format: "analysis", vertical: "insight", score: 81.5, sources: ["https://a.example"], observedAt: "2026-02-01T00:00:00Z", updatedAt: "2026-02-01T01:00:00Z" },
     ]);
+  });
+
+  it("rejects stale or non-proposed records and unsafe links", async () => {
+    const f = fetchStub(200, [
+      { ...runs[0], topic_sources: ["https://valid.example", "javascript:alert(1)", "not a URL"] },
+      { ...runs[0], id: "rejected", topic_decision: "REJECT" },
+      { ...runs[0], id: "stale", updated_at: "2026-01-01T00:00:00Z" },
+      { ...runs[0], id: "bad-date", created_at: "not a date" },
+    ]);
+    const radar = new EditorialOsRadar({ baseUrl: "https://os.example", token: "tok", fetch: f });
+    const result = await radar.listProposals({ limit: 10, since: "2026-01-31T00:00:00Z" });
+    expect(result.map(r => r.externalRef)).toEqual(["run-1"]);
+    expect(result[0]!.sources).toEqual(["https://valid.example"]);
+    expect(f.calls[0]!.init.redirect).toBe("error");
   });
 
   it("rejects an unexpected payload", async () => {

@@ -146,6 +146,7 @@ function DeliveryRow({ taskId, delivery: d, writer }: { taskId: string; delivery
   const [attemptsOpen, setAttemptsOpen] = useState(false);
   const busy = cancel.isPending || retry.isPending || schedule.isPending || permalink.isPending;
   const error = cancel.error ?? retry.error ?? schedule.error ?? permalink.error;
+  const manualReview = d.lastError?.startsWith("Manual reconciliation required:") ?? false;
   const label = d.account ? `${d.account.handle} (${d.account.channel})` : d.socialAccountId;
 
   return (
@@ -164,7 +165,7 @@ function DeliveryRow({ taskId, delivery: d, writer }: { taskId: string; delivery
       </p>
       {d.lastError ? (
         <p className="state-error-text">
-          {d.lastError}
+          {manualReview ? "Vérification manuelle requise : une diffusion a peut-être déjà eu lieu. Ne recréez pas la publication." : d.lastError}
           {d.nextRetryAt && d.status === "scheduled" ? ` · nouvel essai ${dateFmt.format(new Date(d.nextRetryAt))}` : ""}
           {` · tentative ${d.attempts}/${d.maxAttempts}`}
         </p>
@@ -184,7 +185,7 @@ function DeliveryRow({ taskId, delivery: d, writer }: { taskId: string; delivery
               Changer la date
             </button>
           ) : null}
-          {d.status === "failed" ? (
+          {d.status === "failed" && !manualReview ? (
             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => retry.mutate({ id: d.id, version: d.version })}>
               Réessayer
             </button>
@@ -194,7 +195,7 @@ function DeliveryRow({ taskId, delivery: d, writer }: { taskId: string; delivery
               {d.permalink ? "Modifier le lien" : "Renseigner le lien"}
             </button>
           ) : null}
-          {CANCELLABLE.has(d.status) ? (
+          {CANCELLABLE.has(d.status) && !manualReview ? (
             <button type="button" className="btn btn-danger" disabled={busy} onClick={() => cancel.mutate({ id: d.id, version: d.version })}>
               Annuler
             </button>

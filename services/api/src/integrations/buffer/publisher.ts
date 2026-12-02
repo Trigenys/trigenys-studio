@@ -17,7 +17,7 @@ export type BufferPublisherOptions = {
 };
 
 type GraphQlResponse<T> = { data?: T; errors?: { message: string }[] };
-type BufferPost = { id: string; status?: string; dueAt?: string | null; text?: string; createdAt?: string; permalink?: string | null; error?: string | null };
+type BufferPost = { id: string; status?: string; dueAt?: string | null; text?: string; createdAt?: string; externalLink?: string | null; sentAt?: string | null; error?: { message?: string } | null };
 type CreatePostData = {
   createPost: { __typename: string; post?: BufferPost; message?: string };
 };
@@ -34,8 +34,11 @@ function remoteStatus(status: string | undefined): RemotePost["status"] {
 
 function toRemote(p: BufferPost): RemotePost {
   const out: RemotePost = { externalId: p.id, status: remoteStatus(p.status) };
-  if (p.permalink) out.permalink = p.permalink;
-  if (p.error) out.error = p.error;
+  if (p.externalLink) {
+    try { const url = new URL(p.externalLink); if (url.protocol === "https:" && !url.username && !url.password) out.permalink = url.toString(); } catch { /* ignore invalid URLs */ }
+  }
+  if (out.status === "sent" && p.sentAt && Number.isFinite(Date.parse(p.sentAt))) out.sentAt = new Date(p.sentAt).toISOString();
+  if (p.error?.message) out.error = p.error.message;
   return out;
 }
 
@@ -66,17 +69,22 @@ export class BufferPublisher implements Publisher {
     const query = `mutation CreatePost($input: CreatePostInput!) {
   createPost(input: $input) {
     __typename
-    ... on PostActionSuccess { post { id status dueAt } }
+    ... on PostActionSuccess { post { id status dueAt sentAt externalLink } }
     ... on MutationError { message }
   }
 }`;
     const res = await this.call<CreatePostData>(query, { input });
-    if (res.kind === "transport") return { status: "failed", error: res.error, retryable: res.retryable, retryAfterSeconds: res.retryAfterSeconds, code: res.code };
+    if (res.kind === "transport") {
+      // A response lost after mutation execution is not evidence of rejection.
+      const uncertain = ["timeout", "network", "upstream", "graphql"].includes(res.code ?? "");
+      return { status: "failed", error: res.error, retryable: res.retryable && !uncertain, uncertain, retryAfterSeconds: res.retryAfterSeconds, code: res.code };
+    }
     const result = res.data.createPost;
     if (!result || result.__typename !== "PostActionSuccess" || !result.post) {
       return { status: "failed", error: `Buffer refused the post: ${result?.message ?? "unknown error"}`, retryable: false, code: "rejected" };
     }
-    return { status: imminent ? "published" : "scheduled", externalId: result.post.id };
+    const remote = toRemote(result.post);
+    return { status: remote.status === "sent" ? "published" : "scheduled", externalId: remote.externalId, ...(remote.sentAt ? { sentAt: remote.sentAt } : {}), ...(remote.permalink ? { permalink: remote.permalink } : {}) };
   }
 
   async cancel(externalId: string): Promise<void> {
@@ -93,7 +101,7 @@ export class BufferPublisher implements Publisher {
 
   async status(externalId: string): Promise<RemotePost | null> {
     const query = `query Post($id: PostId!) {
-  post(input: { id: $id }) { id status dueAt text error }
+  post(input: { id: $id }) { id status dueAt sentAt externalLink error { message } }
 }`;
     const res = await this.call<{ post: BufferPost | null }>(query, { id: externalId });
     if (res.kind === "transport") throw new Error(`Buffer: ${res.error}`);
@@ -103,17 +111,20 @@ export class BufferPublisher implements Publisher {
   // Posts of the channel created since the attempt started, same text: the
   // only trace Buffer keeps of a send whose response was lost.
   async lookup(q: { accountRef: string; body: string; since: string }): Promise<RemotePost | null> {
-    const query = `query Posts($channelIds: [ChannelId!]!) {
-  posts(input: { filter: { channelIds: $channelIds }, first: 50 }) {
-    edges { node { id status dueAt text createdAt error } }
+    if (!this.organizationId) throw new Error("Buffer: explicit organization required for reconciliation");
+    const query = `query Posts($channelIds: [ChannelId!]!, $organizationId: OrganizationId!) {
+  posts(first: 50, input: { organizationId: $organizationId, filter: { channelIds: $channelIds } }) {
+    edges { node { id status dueAt text createdAt sentAt externalLink error { message } } }
+    pageInfo { hasNextPage }
   }
 }`;
-    const res = await this.call<{ posts: { edges: { node: BufferPost }[] } }>(query, { channelIds: [q.accountRef] });
+    const res = await this.call<{ posts: { edges: { node: BufferPost }[]; pageInfo: { hasNextPage: boolean } } }>(query, { channelIds: [q.accountRef], organizationId: this.organizationId });
     if (res.kind === "transport") throw new Error(`Buffer: ${res.error}`);
+    if (res.data.posts?.pageInfo?.hasNextPage !== false) throw new Error("Buffer: incomplete lookup; manual check required");
     const since = new Date(q.since).getTime();
     const matches = (res.data.posts?.edges ?? [])
       .map((e) => e.node)
-      .filter((p) => p.text === q.body && (!p.createdAt || new Date(p.createdAt).getTime() >= since));
+      .filter((p) => p.text === q.body && (p.createdAt && new Date(p.createdAt).getTime() >= since));
     if (matches.length === 1) return toRemote(matches[0]!);
     if (matches.length > 1) throw new Error("Buffer: several identical posts found; manual check required");
     return null;

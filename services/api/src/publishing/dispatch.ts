@@ -27,6 +27,8 @@ export type DispatchOptions = {
   limit?: number;
   leadMinutes?: number;
   leaseMinutes?: number;
+  // Explicit cutover gate for Insight; the existing producer remains authoritative.
+  insightPublishingEnabled?: boolean;
 };
 
 export type DispatchReport = {
@@ -41,6 +43,8 @@ export type DispatchReport = {
 };
 
 const MAX_BACKOFF_MINUTES = 60;
+export const MANUAL_RECONCILIATION_PREFIX = "Manual reconciliation required:";
+export const requiresManualReconciliation = (error: string | null) => error?.startsWith(MANUAL_RECONCILIATION_PREFIX) ?? false;
 
 export function backoffSeconds(attempts: number, retryAfterSeconds?: number): number {
   const exponential = Math.min(2 ** attempts, MAX_BACKOFF_MINUTES) * 60;
@@ -85,7 +89,7 @@ export async function dispatch(options: DispatchOptions): Promise<DispatchReport
     .limit(limit);
 
   for (const { id } of candidates) {
-    const claimed = await db.transaction((tx) => claim(tx, id, now(), leadMs, leaseMs, options.trigger, report));
+    const claimed = await db.transaction((tx) => claim(tx, id, now(), leadMs, leaseMs, options.trigger, report, options.insightPublishingEnabled ?? true));
     if (!claimed) continue;
     report.claimed += 1;
 
@@ -125,7 +129,7 @@ export async function dispatch(options: DispatchOptions): Promise<DispatchReport
         if (remote.status === "sent") {
           await tx
             .update(delivery)
-            .set({ status: "sent", permalink: locked.permalink ?? remote.permalink ?? null, sentAt: now(), version: locked.version + 1, updatedAt: now() })
+            .set({ status: "sent", permalink: locked.permalink ?? remote.permalink ?? null, sentAt: remote.sentAt ? new Date(remote.sentAt) : now(), version: locked.version + 1, updatedAt: now() })
             .where(eq(delivery.id, row.id));
           report.sent += 1;
           await settleTask(tx, locked.taskId, "delivery sent");
@@ -153,6 +157,7 @@ async function claim(
   leaseMs: number,
   trigger: AttemptTrigger,
   report: DispatchReport,
+  insightPublishingEnabled: boolean,
 ): Promise<Claimed | null> {
   const [row] = await tx.select().from(delivery).where(eq(delivery.id, id)).for("update", { skipLocked: true });
   if (!row) return null;
@@ -179,6 +184,7 @@ async function claim(
   // Only when sending for the first time: a stuck delivery is reconciled on
   // what the provider already holds, whatever the task looks like now.
   if (!stuck) {
+    if (account.productId === "insight" && !insightPublishingEnabled) return fail("Insight publishing is disabled until the coordinated producer cutover");
     const readiness = await checkReadiness(s, account, row.scheduledAt, null, now, { forDispatch: true });
     if (!readiness.ready) return fail(firstFailure(readiness) ?? "Not ready");
     if (s.latestVersion?.id !== row.contentVersionId || s.latestApproval?.id !== row.approvalId) {
@@ -214,7 +220,7 @@ async function claim(
 
 type Outcome =
   | { kind: "handed_off"; externalId: string }
-  | { kind: "sent"; externalId: string; permalink?: string }
+  | { kind: "sent"; externalId: string; permalink?: string; sentAt?: string }
   | { kind: "reconciled"; remote: RemotePost }
   | { kind: "retryable_error"; error: string; retryAfterSeconds?: number }
   | { kind: "fatal_error"; error: string }
@@ -225,12 +231,17 @@ async function callProvider(publisher: Publisher, c: Claimed, now: Date): Promis
   if (c.row.externalId) {
     // Already handed off once: never publish again, ask what the provider holds.
     const remote = publisher.status ? await publisher.status(c.row.externalId) : null;
-    return remote ? { kind: "reconciled", remote } : { kind: "fatal_error", error: "The provider no longer knows this post; manual check required" };
+    return remote ? { kind: "reconciled", remote } : { kind: "fatal_error", error: `${MANUAL_RECONCILIATION_PREFIX} provider no longer knows this post` };
   }
   if (c.uncertainSince) {
-    if (!publisher.lookup) return { kind: "fatal_error", error: "A previous send may have reached the provider and it offers no lookup; manual check required" };
-    const remote = await publisher.lookup({ accountRef: c.account.externalRef, body: c.body, since: c.uncertainSince.toISOString() });
-    if (remote) return { kind: "reconciled", remote };
+    if (!publisher.lookup) return { kind: "fatal_error", error: `${MANUAL_RECONCILIATION_PREFIX} no provider lookup available` };
+    try {
+      const remote = await publisher.lookup({ accountRef: c.account.externalRef, body: c.body, since: c.uncertainSince.toISOString() });
+      if (remote) return { kind: "reconciled", remote };
+    } catch {
+      return { kind: "fatal_error", error: `${MANUAL_RECONCILIATION_PREFIX} provider lookup failed or was ambiguous` };
+    }
+    return { kind: "fatal_error", error: `${MANUAL_RECONCILIATION_PREFIX} previous send not found; do not resend blindly` };
   }
   if (!isSocialChannel(c.account.channel)) return { kind: "fatal_error", error: `Channel ${c.account.channel} is not a social channel` };
   const result: PublishResult = await publisher.publish({
@@ -242,15 +253,16 @@ async function callProvider(publisher: Publisher, c: Claimed, now: Date): Promis
     scheduledAt: (c.row.scheduledAt ?? now).toISOString(),
   });
   if (result.status === "scheduled") return { kind: "handed_off", externalId: result.externalId };
-  if (result.status === "published") return { kind: "sent", externalId: result.externalId, permalink: result.permalink };
+  if (result.status === "published") return { kind: "sent", externalId: result.externalId, permalink: result.permalink, sentAt: result.sentAt };
   if (result.status !== "failed") return { kind: "fatal_error", error: "Unexpected provider result" };
+  if (result.uncertain) return { kind: "unknown", error: result.error };
   return result.retryable ? { kind: "retryable_error", error: result.error, retryAfterSeconds: result.retryAfterSeconds } : { kind: "fatal_error", error: result.error };
 }
 
 // Phase 3.
 async function record(tx: Tx, c: Claimed, outcome: Outcome, now: Date, report: DispatchReport): Promise<void> {
   const [row] = await tx.select().from(delivery).where(eq(delivery.id, c.row.id)).for("update");
-  if (!row || row.status !== "sending") return;
+  if (!row || row.status !== "sending" || row.attempts !== c.attemptN) return;
   const finish = (patch: Partial<typeof deliveryAttempt.$inferInsert>) =>
     tx.update(deliveryAttempt).set({ finishedAt: now, ...patch }).where(eq(deliveryAttempt.id, c.attemptId));
   const update = (patch: Partial<typeof delivery.$inferInsert>) =>
@@ -263,7 +275,7 @@ async function record(tx: Tx, c: Claimed, outcome: Outcome, now: Date, report: D
       report.handedOff += 1;
       return;
     case "sent":
-      await update({ status: "sent", externalId: outcome.externalId, permalink: outcome.permalink ?? null, sentAt: now, lastError: null });
+      await update({ status: "sent", externalId: outcome.externalId, permalink: outcome.permalink ?? null, sentAt: outcome.sentAt ? new Date(outcome.sentAt) : now, lastError: null });
       await finish({ outcome: "sent", externalId: outcome.externalId });
       report.sent += 1;
       await settleTask(tx, row.taskId, "delivery sent");
@@ -273,7 +285,7 @@ async function record(tx: Tx, c: Claimed, outcome: Outcome, now: Date, report: D
       report.reconciled += 1;
       await finish({ outcome: "reconciled", externalId: r.externalId, error: r.error ?? null });
       if (r.status === "sent") {
-        await update({ status: "sent", externalId: r.externalId, permalink: row.permalink ?? r.permalink ?? null, sentAt: now, lastError: null });
+        await update({ status: "sent", externalId: r.externalId, permalink: row.permalink ?? r.permalink ?? null, sentAt: r.sentAt ? new Date(r.sentAt) : now, lastError: null });
         await settleTask(tx, row.taskId, "delivery sent");
       } else if (r.status === "error") {
         await update({ status: "failed", externalId: r.externalId, lastError: r.error ?? "The provider reported an error" });

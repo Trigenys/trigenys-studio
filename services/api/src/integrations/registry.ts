@@ -40,10 +40,10 @@ const live: Partial<{ [K in keyof Integrations]: (env: Bindings) => Integrations
     return new AnthropicLlm({ apiKey: env.ANTHROPIC_API_KEY, model: env.LLM_MODEL });
   },
   cms: (env) => {
-    if (!env.INSIGHT_BASE_URL || !env.INSIGHT_PUBLISHING_TOKEN) {
-      throw new IntegrationNotAvailableError("cms", "live", "INTEGRATION_CMS_MODE=live requires INSIGHT_BASE_URL and the INSIGHT_PUBLISHING_TOKEN secret");
+    if (!env.INSIGHT_BASE_URL || !env.INSIGHT_STUDIO_INVENTORY_TOKEN) {
+      throw new IntegrationNotAvailableError("cms", "live", "INTEGRATION_CMS_MODE=live requires INSIGHT_BASE_URL and the INSIGHT_STUDIO_INVENTORY_TOKEN secret");
     }
-    return new InsightCms({ baseUrl: env.INSIGHT_BASE_URL, token: env.INSIGHT_PUBLISHING_TOKEN });
+    return new InsightCms({ baseUrl: env.INSIGHT_BASE_URL, token: env.INSIGHT_STUDIO_INVENTORY_TOKEN });
   },
   metrics: (env) => {
     if (!env.METRICS_BASE_URL || !env.METRICS_TOKEN) {

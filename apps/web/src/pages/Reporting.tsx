@@ -14,7 +14,7 @@ import { isAdmin } from "./BrandKits";
 
 const monthFmt = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
 const TYPE_LABELS: Record<string, string> = { article: "Articles", post: "Posts", newsletter: "Newsletters" };
-const CHANNEL_LABELS: Record<string, string> = { linkedin: "LinkedIn", facebook: "Facebook", x: "X", newsletter: "Newsletter" };
+const CHANNEL_LABELS: Record<string, string> = { linkedin: "LinkedIn", facebook: "Facebook", threads: "Threads", instagram: "Instagram", x: "X", newsletter: "Newsletter" };
 const METRIC_LABELS: Record<ContractObjective["metric"], string> = {
   tasks_completed: "Tâches terminées",
   articles_published: "Articles publiés",
@@ -119,8 +119,27 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
         )}
       </section>
 
+      <section className="card stack" aria-labelledby="weekly-title">
+        <h2 id="weekly-title">Suivi hebdomadaire des diffusions</h2>
+        <p className="muted">Semaines du lundi au dimanche, heure de Douala. Les semaines à cheval sur deux mois sont affichées en entier.</p>
+        <p>Ce relevé compte uniquement les envois enregistrés dans Studio avec un identifiant fournisseur. Les diffusions externes, les événements et les responsabilités restent à rapprocher avant tout bilan contractuel.</p>
+        {!report.weeklyEvidence ? <Empty>Relevé hebdomadaire indisponible sur cette version de l'API.</Empty> : (
+          <div className="stack">
+            {report.weeklyEvidence.map((week) => {
+              const fmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Africa/Douala" });
+              return <section className="kit-card" key={week.from}>
+                <h3>Du {fmt.format(new Date(week.from))} au {fmt.format(new Date(Date.parse(week.to) - 1))}</h3>
+                <div className="form-row">{week.sent.map(({ channel, count }) => <p key={channel}>{CHANNEL_LABELS[channel] ?? channel} : <strong>{count}</strong></p>)}</div>
+                <p className="muted">Envois connus de Studio · couverture externe non vérifiée</p>
+              </section>;
+            })}
+          </div>
+        )}
+      </section>
+
       <section className="card" aria-labelledby="objectives-title">
-        <h2 id="objectives-title">Objectifs du contrat</h2>
+        <h2 id="objectives-title">Objectifs mensuels par produit</h2>
+        <p className="muted">Ces compteurs concernent les objectifs mensuels enregistrés pour chaque produit. Ils ne suffisent pas à vérifier une obligation hebdomadaire commune à plusieurs produits ni les publications effectuées hors Studio.</p>
         <Objectives rows={report.objectives} nameOf={nameOf} admin={admin} />
         {admin && productId ? <NewObjective productId={productId} /> : null}
         {admin && !productId ? <p className="muted">Choisissez un produit pour ajouter un objectif.</p> : null}
@@ -156,6 +175,35 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
             ))}
           </ul>
         )}
+      </section>
+
+      {report.products.some(p => p.id === "insight") ? <section className="card stack" aria-labelledby="social-inventory-title">
+        <h2 id="social-inventory-title">Inventaire des diffusions Insight</h2>
+        <p className="muted">Derniers états conservés dans Insight, tous mois confondus. Ce relevé ne confirme pas la publication réelle et ne modifie aucun post.</p>
+        {!report.socialInventory ? <Empty>Inventaire social indisponible.</Empty> : <>
+          <p>{report.socialInventory.total} enregistrements annoncés par Insight · consulté le {dateFmt.format(new Date(report.socialInventory.observedAt))}</p>
+          {!report.socialInventory.complete ? <p className="muted">Inventaire partiel : ne pas utiliser ces compteurs comme bilan contractuel.</p> : null}
+          {report.socialInventory.accounts.map(a => <div className="kit-card" key={a.accountRef ?? "unmapped"}>
+            <h3>{a.name} — {CHANNEL_LABELS[a.channel] ?? a.channel}</h3>
+            <p>{Object.entries(a.states).map(([state,count]) => <span className="chip" key={state}>{({scheduled:"Programmés",draft:"Brouillons",failed:"Échecs",sent:"Envoyés",uncertain:"À réconcilier",blocked:"Bloqués"} as Record<string,string>)[state] ?? state} : {count}</span>)}</p>
+          </div>)}
+        </>}
+      </section> : null}
+
+      <section className="card stack" aria-labelledby="seo-summary-title">
+        <h2 id="seo-summary-title">Visibilité Google — SEO Monitor</h2>
+        <p className="muted">Dernier relevé disponible, indépendant du mois sélectionné. Ces mesures concernent la recherche Web Google, pas les réseaux sociaux.</p>
+        {!report.seoSummary ? <Empty>Source SEO non connectée ou relevé indisponible.</Empty> : <>
+          <p>Fenêtre : {report.seoSummary.window.currentStart} — {report.seoSummary.window.currentEnd} · relevé du {dateFmt.format(new Date(report.seoSummary.checkedAt))}</p>
+          {Date.now() - Date.parse(report.seoSummary.checkedAt) > 3 * 86400000 ? <p className="muted">Relevé ancien : vérifier la fraîcheur de la collecte.</p> : null}
+          {report.seoSummary.products.map(p => <div className="kit-card" key={p.productId}>
+            <h3>{nameOf(p.productId)}</h3>
+            {p.status === "available" && p.current && p.previous ? <>
+              <p>Impressions : <strong>{p.current.impressions}</strong> · Clics : <strong>{p.current.clicks}</strong> · CTR : <strong>{(p.current.ctr * 100).toFixed(2)} %</strong></p>
+              <p className="muted">Fenêtre précédente ({report.seoSummary!.window.previousStart} — {report.seoSummary!.window.previousEnd}) : {p.previous.impressions} impressions, {p.previous.clicks} clics.</p>
+            </> : <p className="muted">Données indisponibles pour ce produit.</p>}
+          </div>)}
+        </>}
       </section>
 
       <section className="card" aria-labelledby="verified-title">
@@ -223,7 +271,7 @@ function NewObjective({ productId }: { productId: string }) {
             metric,
             target: Number(target),
             ...(metric === "tasks_completed" && taskType ? { taskType } : {}),
-            ...(metric === "deliveries_sent" && channel ? { channel: channel as "linkedin" | "facebook" | "x" } : {}),
+            ...(metric === "deliveries_sent" && channel ? { channel: channel as "linkedin" | "facebook" | "threads" | "instagram" | "x" } : {}),
           },
           { onSuccess: () => setTarget("4") },
         );
@@ -259,6 +307,8 @@ function NewObjective({ productId }: { productId: string }) {
             <option value="">Tous</option>
             <option value="linkedin">LinkedIn</option>
             <option value="facebook">Facebook</option>
+            <option value="threads">Threads</option>
+            <option value="instagram">Instagram</option>
             <option value="x">X</option>
           </select>
         </label>

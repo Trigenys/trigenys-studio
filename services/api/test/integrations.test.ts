@@ -13,6 +13,11 @@ describe("integration registry", () => {
     expect(await i.cms.listArticles({ limit: 10 })).toHaveLength(3);
   });
 
+  it("requires a dedicated inventory credential for live CMS", () => {
+    expect(() => createIntegrations({ INTEGRATION_CMS_MODE: "live", INSIGHT_BASE_URL: "https://insight.example" })).toThrow(/INSIGHT_STUDIO_INVENTORY_TOKEN/);
+    expect(createIntegrations({ INTEGRATION_CMS_MODE: "live", INSIGHT_BASE_URL: "https://insight.example", INSIGHT_STUDIO_INVENTORY_TOKEN: "test-only" }).cms.name).toBe("insight-cms");
+  });
+
   it("live publisher needs the BUFFER_API_KEY secret, and builds the Buffer adapter with it", () => {
     expect(() => createIntegrations({ INTEGRATION_PUBLISHER_MODE: "live" })).toThrow(IntegrationNotAvailableError);
     expect(createIntegrations({ INTEGRATION_PUBLISHER_MODE: "live", BUFFER_API_KEY: "k" }).publisher.name).toBe("buffer");

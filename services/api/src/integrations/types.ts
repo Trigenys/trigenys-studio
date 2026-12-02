@@ -15,8 +15,8 @@ export type PublishRequest = {
 };
 
 export type PublishResult =
-  | { status: "scheduled" | "published"; externalId: string; permalink?: string }
-  | { status: "failed"; error: string; retryable: boolean; retryAfterSeconds?: number; code?: string };
+  | { status: "scheduled" | "published"; externalId: string; permalink?: string; sentAt?: string }
+  | { status: "failed"; error: string; retryable: boolean; uncertain?: boolean; retryAfterSeconds?: number; code?: string };
 
 // A channel as the provider knows it, offered to admins to map accounts.
 export type ProviderAccount = { externalRef: string; service: string; name: string };
@@ -26,6 +26,7 @@ export type RemotePost = {
   externalId: string;
   status: "scheduled" | "sent" | "error";
   permalink?: string;
+  sentAt?: string;
   error?: string;
 };
 
@@ -60,9 +61,11 @@ export type ListQuery = {
   limit: number;
 };
 
+export type CmsListQuery = ListQuery & { locale?: "fr" | "en" };
+
 export interface Cms {
   readonly name: string;
-  listArticles(query: ListQuery): Promise<CmsArticle[]>;
+  listArticles(query: CmsListQuery): Promise<CmsArticle[]>;
 }
 
 // A topic the radar proposes, with where it came from and when it was seen.

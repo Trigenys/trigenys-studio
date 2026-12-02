@@ -43,6 +43,8 @@ export type Bindings = {
   INTEGRATION_PUBLISHER_MODE?: IntegrationMode;
   INTEGRATION_CMS_MODE?: IntegrationMode;
   INTEGRATION_RADAR_MODE?: IntegrationMode;
+  // Demo imports are opt-in for local/test environments only.
+  ALLOW_DEMO_IMPORTS?: string;
   INTEGRATION_METRICS_MODE?: IntegrationMode;
   INTEGRATION_LLM_MODE?: IntegrationMode;
   INTEGRATION_EMAIL_MODE?: IntegrationMode;
@@ -54,10 +56,10 @@ export type Bindings = {
   // Worker secret (wrangler secret put), never a var; LLM_MODEL is optional.
   ANTHROPIC_API_KEY?: string;
   LLM_MODEL?: string;
-  // Live CMS adapter (Trigenys Insight): base URL is a var, the publishing
-  // token a Worker secret. Studio only reads with it.
+  // Live CMS adapter (Trigenys Insight): base URL is a var, the inventory-only
+  // token is an independent Worker secret; never use the publishing credential.
   INSIGHT_BASE_URL?: string;
-  INSIGHT_PUBLISHING_TOKEN?: string;
+  INSIGHT_STUDIO_INVENTORY_TOKEN?: string;
   // Live publisher (INTEGRATION_PUBLISHER_MODE=live): Buffer GraphQL API.
   // BUFFER_API_KEY is a Worker secret; the rest are plain vars.
   BUFFER_API_KEY?: string;
@@ -65,6 +67,8 @@ export type Bindings = {
   BUFFER_ORGANIZATION_ID?: string;
   // Outbox tuning (minutes before due time a delivery is handed off, max attempts).
   PUBLISH_LEAD_MINUTES?: string;
+  // Explicit opt-in only after existing Insight distribution is reconciled and stopped.
+  INSIGHT_STUDIO_PUBLISHING_ENABLED?: string;
   PUBLISH_MAX_ATTEMPTS?: string;
   // Live radar adapter (Editorial OS operator API): same split.
   EDITORIAL_OS_BASE_URL?: string;
@@ -74,6 +78,9 @@ export type Bindings = {
   // minutes before a target is measured again, targets per cron run.
   METRICS_BASE_URL?: string;
   METRICS_TOKEN?: string;
+  // Independent read-only SEO summary; does not enable per-target metrics cron.
+  SEO_STUDIO_BASE_URL?: string;
+  SEO_STUDIO_READ_TOKEN?: string;
   METRICS_REFRESH_MINUTES?: string;
   METRICS_BATCH?: string;
   // Alerts (ADR 0011): hours before a pending approval, a stalled task or a
