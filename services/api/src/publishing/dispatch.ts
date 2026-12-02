@@ -41,6 +41,8 @@ export type DispatchReport = {
 };
 
 const MAX_BACKOFF_MINUTES = 60;
+export const MANUAL_RECONCILIATION_PREFIX = "Manual reconciliation required:";
+export const requiresManualReconciliation = (error: string | null) => error?.startsWith(MANUAL_RECONCILIATION_PREFIX) ?? false;
 
 export function backoffSeconds(attempts: number, retryAfterSeconds?: number): number {
   const exponential = Math.min(2 ** attempts, MAX_BACKOFF_MINUTES) * 60;
@@ -225,12 +227,17 @@ async function callProvider(publisher: Publisher, c: Claimed, now: Date): Promis
   if (c.row.externalId) {
     // Already handed off once: never publish again, ask what the provider holds.
     const remote = publisher.status ? await publisher.status(c.row.externalId) : null;
-    return remote ? { kind: "reconciled", remote } : { kind: "fatal_error", error: "The provider no longer knows this post; manual check required" };
+    return remote ? { kind: "reconciled", remote } : { kind: "fatal_error", error: `${MANUAL_RECONCILIATION_PREFIX} provider no longer knows this post` };
   }
   if (c.uncertainSince) {
-    if (!publisher.lookup) return { kind: "fatal_error", error: "A previous send may have reached the provider and it offers no lookup; manual check required" };
-    const remote = await publisher.lookup({ accountRef: c.account.externalRef, body: c.body, since: c.uncertainSince.toISOString() });
-    if (remote) return { kind: "reconciled", remote };
+    if (!publisher.lookup) return { kind: "fatal_error", error: `${MANUAL_RECONCILIATION_PREFIX} no provider lookup available` };
+    try {
+      const remote = await publisher.lookup({ accountRef: c.account.externalRef, body: c.body, since: c.uncertainSince.toISOString() });
+      if (remote) return { kind: "reconciled", remote };
+    } catch {
+      return { kind: "fatal_error", error: `${MANUAL_RECONCILIATION_PREFIX} provider lookup failed or was ambiguous` };
+    }
+    return { kind: "fatal_error", error: `${MANUAL_RECONCILIATION_PREFIX} previous send not found; do not resend blindly` };
   }
   if (!isSocialChannel(c.account.channel)) return { kind: "fatal_error", error: `Channel ${c.account.channel} is not a social channel` };
   const result: PublishResult = await publisher.publish({
@@ -244,13 +251,14 @@ async function callProvider(publisher: Publisher, c: Claimed, now: Date): Promis
   if (result.status === "scheduled") return { kind: "handed_off", externalId: result.externalId };
   if (result.status === "published") return { kind: "sent", externalId: result.externalId, permalink: result.permalink };
   if (result.status !== "failed") return { kind: "fatal_error", error: "Unexpected provider result" };
+  if (result.uncertain) return { kind: "unknown", error: result.error };
   return result.retryable ? { kind: "retryable_error", error: result.error, retryAfterSeconds: result.retryAfterSeconds } : { kind: "fatal_error", error: result.error };
 }
 
 // Phase 3.
 async function record(tx: Tx, c: Claimed, outcome: Outcome, now: Date, report: DispatchReport): Promise<void> {
   const [row] = await tx.select().from(delivery).where(eq(delivery.id, c.row.id)).for("update");
-  if (!row || row.status !== "sending") return;
+  if (!row || row.status !== "sending" || row.attempts !== c.attemptN) return;
   const finish = (patch: Partial<typeof deliveryAttempt.$inferInsert>) =>
     tx.update(deliveryAttempt).set({ finishedAt: now, ...patch }).where(eq(deliveryAttempt.id, c.attemptId));
   const update = (patch: Partial<typeof delivery.$inferInsert>) =>
