@@ -51,10 +51,10 @@ export type Bindings = {
   // Worker secret (wrangler secret put), never a var; LLM_MODEL is optional.
   ANTHROPIC_API_KEY?: string;
   LLM_MODEL?: string;
-  // Live CMS adapter (Trigenys Insight): base URL is a var, the publishing
-  // token a Worker secret. Studio only reads with it.
+  // Live CMS adapter (Trigenys Insight): base URL is a var, the inventory-only
+  // token is an independent Worker secret; never use the publishing credential.
   INSIGHT_BASE_URL?: string;
-  INSIGHT_PUBLISHING_TOKEN?: string;
+  INSIGHT_STUDIO_INVENTORY_TOKEN?: string;
   // Live publisher (INTEGRATION_PUBLISHER_MODE=live): Buffer GraphQL API.
   // BUFFER_API_KEY is a Worker secret; the rest are plain vars.
   BUFFER_API_KEY?: string;
