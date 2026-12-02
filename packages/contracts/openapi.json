@@ -4311,6 +4311,125 @@
                 "url"
               ]
             }
+          },
+          "planningState": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "available",
+              "invalid",
+              "unavailable"
+            ]
+          },
+          "planning": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "number"
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "proposed",
+                  "approved"
+                ]
+              },
+              "asOf": {
+                "type": "string"
+              },
+              "sourceRoadmapCommit": {
+                "type": "string"
+              },
+              "targetDate": {
+                "type": "string"
+              },
+              "assumptions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "resources": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "activities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "resource": {
+                      "type": "string"
+                    },
+                    "optimistic": {
+                      "type": "number"
+                    },
+                    "mostLikely": {
+                      "type": "number"
+                    },
+                    "pessimistic": {
+                      "type": "number"
+                    },
+                    "predecessors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "roadmapTaskIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "issueNumbers": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "minimumWeeks": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "resource",
+                    "optimistic",
+                    "mostLikely",
+                    "pessimistic",
+                    "predecessors",
+                    "roadmapTaskIds"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "version",
+              "projectId",
+              "scope",
+              "status",
+              "asOf",
+              "sourceRoadmapCommit",
+              "assumptions",
+              "resources",
+              "activities"
+            ]
           }
         },
         "required": [
