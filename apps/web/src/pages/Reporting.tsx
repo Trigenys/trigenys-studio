@@ -14,7 +14,7 @@ import { isAdmin } from "./BrandKits";
 
 const monthFmt = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
 const TYPE_LABELS: Record<string, string> = { article: "Articles", post: "Posts", newsletter: "Newsletters" };
-const CHANNEL_LABELS: Record<string, string> = { linkedin: "LinkedIn", facebook: "Facebook", x: "X", newsletter: "Newsletter" };
+const CHANNEL_LABELS: Record<string, string> = { linkedin: "LinkedIn", facebook: "Facebook", threads: "Threads", instagram: "Instagram", x: "X", newsletter: "Newsletter" };
 const METRIC_LABELS: Record<ContractObjective["metric"], string> = {
   tasks_completed: "Tâches terminées",
   articles_published: "Articles publiés",
@@ -120,7 +120,8 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
       </section>
 
       <section className="card" aria-labelledby="objectives-title">
-        <h2 id="objectives-title">Objectifs du contrat</h2>
+        <h2 id="objectives-title">Objectifs mensuels par produit</h2>
+        <p className="muted">Ces compteurs concernent les objectifs mensuels enregistrés pour chaque produit. Ils ne suffisent pas à vérifier une obligation hebdomadaire commune à plusieurs produits ni les publications effectuées hors Studio.</p>
         <Objectives rows={report.objectives} nameOf={nameOf} admin={admin} />
         {admin && productId ? <NewObjective productId={productId} /> : null}
         {admin && !productId ? <p className="muted">Choisissez un produit pour ajouter un objectif.</p> : null}
@@ -223,7 +224,7 @@ function NewObjective({ productId }: { productId: string }) {
             metric,
             target: Number(target),
             ...(metric === "tasks_completed" && taskType ? { taskType } : {}),
-            ...(metric === "deliveries_sent" && channel ? { channel: channel as "linkedin" | "facebook" | "x" } : {}),
+            ...(metric === "deliveries_sent" && channel ? { channel: channel as "linkedin" | "facebook" | "threads" | "instagram" | "x" } : {}),
           },
           { onSuccess: () => setTarget("4") },
         );
@@ -259,6 +260,8 @@ function NewObjective({ productId }: { productId: string }) {
             <option value="">Tous</option>
             <option value="linkedin">LinkedIn</option>
             <option value="facebook">Facebook</option>
+            <option value="threads">Threads</option>
+            <option value="instagram">Instagram</option>
             <option value="x">X</option>
           </select>
         </label>
