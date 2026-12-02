@@ -1,4 +1,4 @@
-import type { Cms, CmsArticle, ListQuery } from "../types.ts";
+import type { Cms, CmsArticle, CmsListQuery } from "../types.ts";
 import { UpstreamError, upstreamJson, defaultFetch } from "../upstream.ts";
 
 // Trigenys Insight CMS, read through its automation endpoint
@@ -42,7 +42,8 @@ export class InsightCms implements Cms {
     this.fetchImpl = options.fetch ?? defaultFetch;
   }
 
-  async listArticles(query: ListQuery): Promise<CmsArticle[]> {
+  async listArticles(query: CmsListQuery): Promise<CmsArticle[]> {
+    const locale = query.locale ?? this.locale;
     const limit = Math.min(Math.max(query.limit, 1), 200);
     const pageSize = Math.min(limit, 100);
     const since = query.since ? Date.parse(query.since) : Number.NEGATIVE_INFINITY;
@@ -54,22 +55,22 @@ export class InsightCms implements Cms {
       const body = await upstreamJson<ListPostsResponse>(this.name, this.fetchImpl, `${this.base}/api/editorial-os`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${this.token}` },
-        body: JSON.stringify({ operation: "list-posts", locale: this.locale, status: "ANY", sort: "-updatedAt", page, limit: pageSize }),
+        body: JSON.stringify({ operation: "list-posts", locale, status: "ANY", sort: "-updatedAt", page, limit: pageSize }),
       });
       if (!body.ok || !Array.isArray(body.docs)) throw new UpstreamError(this.name, "Unexpected list-posts response");
       for (const d of body.docs) {
         if (d.translationPresent === false || !d.title?.trim() || !Number.isFinite(Date.parse(d.updatedAt)) || Date.parse(d.updatedAt) < since) continue;
-        const externalRef = `${d.id}:${this.locale}`;
+        const externalRef = `${d.id}:${locale}`;
         if (seen.has(externalRef)) continue;
         seen.add(externalRef);
         result.push({
           externalRef,
-          locale: this.locale,
+          locale,
           title: d.title,
           excerpt: d.excerpt ?? "",
           status: d.status === "PUBLISHED" ? "published" : "draft",
           // Latest saved status and public visibility are separate upstream facts.
-          url: d.status === "PUBLISHED" && d.isPublic !== false ? `${this.base}/${this.locale}/posts/${encodeURIComponent(d.slug)}` : null,
+          url: d.status === "PUBLISHED" && d.isPublic !== false ? `${this.base}/${locale}/posts/${encodeURIComponent(d.slug)}` : null,
           publishedAt: d.publishedAt ?? null,
           updatedAt: d.updatedAt,
         });
