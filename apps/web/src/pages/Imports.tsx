@@ -37,7 +37,7 @@ export function ImportsPage({ me }: { me: Me }) {
           Entrées
         </h1>
         {writer ? (
-          <button type="button" className="btn btn-primary" disabled={sync.isPending} onClick={() => sync.mutate({ origin: filters.origin ?? "all", limit: 50 })}>
+          <button type="button" className="btn btn-primary" disabled={sync.isPending} onClick={() => sync.mutate({ origin: filters.origin ?? "all", limit: filters.origin === "cms" ? 200 : 50 })}>
             {sync.isPending ? "Synchronisation…" : "Synchroniser"}
           </button>
         ) : null}
