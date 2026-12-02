@@ -90,3 +90,27 @@ test("planning retains existing global-admin boundary",async({page})=>{
   await expect(page).toHaveURL(/\/today$/);
   await expect(page.getByRole("heading",{name:/Project Planning/})).toHaveCount(0);
 });
+
+test("source plan loads automatically; local changes never masquerade as approved source",async({page})=>{
+ await mockApi(page,{admin:true});
+ const synchronized:RoadmapSnapshot={...fixture,planningState:"available",planning:{
+  ...graph,projectId:"schoolos",scope:"P0",status:"proposed",asOf:"2026-12-02",
+  sourceRoadmapCommit:"b".repeat(40),assumptions:["Hypothèse de test"],
+  activities:graph.activities.map(a=>({...a,roadmapTaskIds:["ST-02"]}))
+ }};
+ await page.route("**/roadmaps",route=>route.request().resourceType()==="document"?route.continue():route.fulfill({json:[synchronized]}));
+ await page.goto("/roadmaps");
+ const panel=page.getByRole("region",{name:"Project Planning — SchoolOS"});
+ await expect(panel.getByText("Proposition non ratifiée",{exact:true})).toBeVisible();
+ await expect(panel.getByRole("img",{name:/Réseau PERT/})).toBeVisible();
+ await expect(panel.getByText("45 h",{exact:true})).toBeVisible();
+ await panel.getByRole("button",{name:"Marges et ressources"}).click();
+ await panel.getByText("Correspondance avec la roadmap et les issues",{exact:true}).click();
+ await expect(panel.getByText("ST-02 — Storage").first()).toBeVisible();
+ await panel.getByText("Plan de travail JSON",{exact:true}).click();
+ await panel.getByRole("button",{name:"Charger un exemple fictif"}).click();
+ await expect(panel.getByText("Simulation modifiée",{exact:false})).toBeVisible();
+ await panel.getByRole("button",{name:"Revenir au plan GitHub"}).click();
+ await expect(panel.getByText("45 h",{exact:true})).toBeVisible();
+ await expect(panel.getByRole("button",{name:"Revenir au plan GitHub"})).toBeDisabled();
+});

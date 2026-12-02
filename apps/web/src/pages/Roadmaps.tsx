@@ -24,7 +24,7 @@ function Roadmap({ roadmap }: { roadmap: RoadmapSnapshot }) {
       <summary><strong>{p.id} — {p.title}</strong> · {p.tasks.filter(t => t.status === "prepared").length}/{p.tasks.length} préparés {p.id === roadmap.currentPhase ? " · Phase actuelle" : p.id === roadmap.nextPhase ? " · Prochaine étape" : ""}</summary>
       <ul className="stack">{p.tasks.map(t => <li key={t.id}>{t.title} — <strong>{labels[t.status]}</strong></li>)}</ul>
     </details>)}
-    <ProjectPlanning key={roadmap.id+":"+roadmap.sourceCommit} projectTitle={roadmap.title} sourceCommit={roadmap.sourceCommit} />
+    <ProjectPlanning key={roadmap.id+":"+roadmap.sourceCommit+":"+roadmap.planningState} roadmap={roadmap} />
     <h3>Fenêtres prévisionnelles</h3>
     <ol className="stack">{roadmap.milestones.map(m => <li key={m.window}><strong>{m.window}</strong> — {m.goal}</li>)}</ol>
     <h3>Backlog GitHub</h3>

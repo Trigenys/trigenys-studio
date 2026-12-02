@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import type { RoadmapSnapshot } from "@trigenys/studio-contracts";
 import { calculatePlan } from "../planning/engine";
 import "./project-planning.css";
 
@@ -10,8 +11,14 @@ const example = JSON.stringify({version:1,resources:{tech:12,produit:8},activiti
 ]},null,2);
 const fmt=(n:number)=>new Intl.NumberFormat("fr-FR",{maximumFractionDigits:2}).format(n);
 
-export function ProjectPlanning({ projectTitle, sourceCommit }: { projectTitle:string; sourceCommit:string }) {
-  const [draft,setDraft]=useState("");
+export function ProjectPlanning({ roadmap }: { roadmap:RoadmapSnapshot }) {
+  const {title:projectTitle,sourceCommit,planning,planningState,syncStatus,repository}=roadmap;
+  const canonical=planningState==="available"&&planning?JSON.stringify(planning,null,2):"";
+  const [draft,setDraft]=useState(canonical);
+  const isCanonical=!!canonical&&draft===canonical;
+  const taskTitles=new Map(roadmap.phases.flatMap(p=>p.tasks.map(t=>[t.id,t.title] as const)));
+  const issues=new Map(roadmap.backlog.map(i=>[i.number,i]));
+
   const [view,setView]=useState<"network"|"gantt"|"details">("network");
   const analysis=useMemo(()=>{
     if(!draft.trim())return {result:null,error:null};
@@ -32,7 +39,14 @@ export function ProjectPlanning({ projectTitle, sourceCommit }: { projectTitle:s
   },[result]);
   return <section className="card stack planning" aria-labelledby="planning-heading">
     <h3 id="planning-heading">Project Planning — {projectTitle}</h3>
-    <p className="muted">Simulation locale, non enregistrée · roadmap {sourceCommit.slice(0,8)}. Les estimations et dépendances doivent être explicites. Aucun statut GitHub n'est modifié.</p>
+    <p className="muted">{isCanonical?"Plan GitHub en lecture seule":"Simulation locale, non enregistrée"} · roadmap {sourceCommit.slice(0,8)}. Aucun statut GitHub n'est modifié.</p>
+    {canonical&&planning?<div className="stack">
+      <p><strong>{planning.status==="proposed"?"Proposition non ratifiée":"Approuvé selon le manifeste"}</strong> · {planning.scope} · estimations du {planning.asOf}{syncStatus==="stale"?" · Dernier état connu, non actualisé":""}</p>
+      {!isCanonical&&<p role="status">Simulation modifiée : les valeurs ne correspondent plus au plan source.</p>}
+      <p><a href={"https://github.com/"+repository+"/blob/"+sourceCommit+"/.appfactory/project-planning.json"} target="_blank" rel="noreferrer">Plan de référence GitHub</a>{planning.targetDate?" · Cible indicative : "+planning.targetDate:""}</p>
+      <details><summary>Hypothèses du plan</summary><ul>{planning.assumptions.map((a,i)=><li key={i}>{a}</li>)}</ul><p>Roadmap de cadrage : {planning.sourceRoadmapCommit.slice(0,8)}. Les rattachements ne prouvent pas la validation des tâches.</p></details>
+      <button type="button" onClick={()=>setDraft(canonical)} disabled={isCanonical}>Revenir au plan GitHub</button>
+    </div>:<p role="status">{planningState==="invalid"?"Plan GitHub invalide : aucune estimation synchronisée.":planningState==="missing"?"Aucun plan versionné dans ce dépôt.":"Synchronisation du plan indisponible ou ancienne version du broker."}</p>}
     <details open={!draft || undefined}>
       <summary>Plan de travail JSON</summary>
       <p>Collez un plan version 1 : ressources en heures nettes/semaine, activités, prédécesseurs, estimations optimiste / probable / pessimiste en heures. Un minimum de durée calendaire peut être défini par minimumWeeks.</p>
@@ -101,6 +115,7 @@ export function ProjectPlanning({ projectTitle, sourceCommit }: { projectTitle:s
       {view==="details"&&<>
         <h4>Charge par ressource</h4>
         <ul>{Object.entries(result.resourceHours).map(([id,h])=><li key={id}>{id} : {fmt(h)} h</li>)}</ul>
+        {isCanonical&&planning&&<details><summary>Correspondance avec la roadmap et les issues</summary><ul className="stack">{planning.activities.map(a=><li key={a.id}><strong>{a.id} — {a.title}</strong><ul>{a.roadmapTaskIds.map(id=><li key={id}>{id} — {taskTitles.get(id)??"Tâche inconnue"}</li>)}{a.issueNumbers?.map(n=><li key={n}><a href={issues.get(n)?.url} target="_blank" rel="noreferrer">#{n} — {issues.get(n)?.title}</a> · {issues.get(n)?.state==="closed"?"Fermée (non preuve de validation)":"Ouverte"}</li>)}</ul></li>)}</ul></details>}
         <div className="planning-scroll" tabIndex={0} role="region" aria-label="Tableau des marges">
           <table><caption>Dates relatives en semaines, origine S0. Les marges sont celles du CPM sans nivellement.</caption>
             <thead><tr>{["Activité","Prédécesseurs","Effort (h)","Début tôt","Fin tôt","Début tard","Fin tard","Marge totale","Marge libre","Critique"].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
