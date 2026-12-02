@@ -14,7 +14,7 @@ function independent(sources:Source[]):Scenario {
  const pools:Scenario["pools"]={};let index=0;
  const projects=sources.map(r=>{
   const mapping=Object.fromEntries(Object.entries(r.planning.resources).map(([profile,hours])=>{
-   const id="pool-"+(++index);pools[id]={hours};return [profile,id];
+   const base=(r.id+"-"+profile).slice(0,55);let id=base;while(Object.hasOwn(pools,id))id=base+"-"+(++index);pools[id]={hours};return [profile,id];
   }));
   return {projectId:r.id,mapping};
  });
