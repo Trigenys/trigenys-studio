@@ -177,6 +177,22 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
         )}
       </section>
 
+      <section className="card stack" aria-labelledby="seo-summary-title">
+        <h2 id="seo-summary-title">Visibilité Google — SEO Monitor</h2>
+        <p className="muted">Dernier relevé disponible, indépendant du mois sélectionné. Ces mesures concernent la recherche Web Google, pas les réseaux sociaux.</p>
+        {!report.seoSummary ? <Empty>Source SEO non connectée ou relevé indisponible.</Empty> : <>
+          <p>Fenêtre : {report.seoSummary.window.currentStart} — {report.seoSummary.window.currentEnd} · relevé du {dateFmt.format(new Date(report.seoSummary.checkedAt))}</p>
+          {Date.now() - Date.parse(report.seoSummary.checkedAt) > 3 * 86400000 ? <p className="muted">Relevé ancien : vérifier la fraîcheur de la collecte.</p> : null}
+          {report.seoSummary.products.map(p => <div className="kit-card" key={p.productId}>
+            <h3>{nameOf(p.productId)}</h3>
+            {p.status === "available" && p.current && p.previous ? <>
+              <p>Impressions : <strong>{p.current.impressions}</strong> · Clics : <strong>{p.current.clicks}</strong> · CTR : <strong>{(p.current.ctr * 100).toFixed(2)} %</strong></p>
+              <p className="muted">Fenêtre précédente ({report.seoSummary!.window.previousStart} — {report.seoSummary!.window.previousEnd}) : {p.previous.impressions} impressions, {p.previous.clicks} clics.</p>
+            </> : <p className="muted">Données indisponibles pour ce produit.</p>}
+          </div>)}
+        </>}
+      </section>
+
       <section className="card" aria-labelledby="verified-title">
         <h2 id="verified-title">Mesures vérifiées</h2>
         {report.verified.map((v) => (
