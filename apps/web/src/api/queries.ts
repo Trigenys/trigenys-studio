@@ -284,7 +284,7 @@ export const importKeys = {
 export function useImports(filters: ImportFilters) {
   return useQuery<ImportItem[], ApiError>({
     queryKey: importKeys.list(filters),
-    queryFn: async () => unwrap(await api.GET("/imports", { params: { query: filters } })),
+    queryFn: async () => unwrap(await api.GET("/imports", { params: { query: { ...filters, limit: 200 } } })),
   });
 }
 
