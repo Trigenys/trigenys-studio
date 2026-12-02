@@ -54,6 +54,13 @@ function define<S extends z.ZodRawShape>(spec: ToolSpec<S>): ToolSpec {
 
 export const TOOLS: ReadonlyArray<ToolSpec> = [
   define({
+    name: "list_roadmaps",
+    description: "Roadmaps techniques datées, phases, tâches et liens GitHub. Lecture réservée aux admins globaux ; pas de synchronisation temps réel.",
+    input: {},
+    annotations: READ,
+    toRequest: () => ({ method: "GET", path: "/roadmaps" }),
+  }),
+  define({
     name: "list_imports",
     description: "Entrées reçues du CMS Insight et du radar Editorial OS, filtrables par origine et statut.",
     input: {

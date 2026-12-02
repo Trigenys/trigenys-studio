@@ -2,6 +2,7 @@ import createClient, { type ClientOptions } from "openapi-fetch";
 import type { components, paths } from "./schema.d.ts";
 
 export type { components, paths };
+export type RoadmapSnapshot = components["schemas"]["RoadmapSnapshot"];
 export type Health = components["schemas"]["Health"];
 export type Problem = components["schemas"]["Problem"];
 export type Me = components["schemas"]["Me"];

@@ -31,6 +31,10 @@
       "description": "Formats, kits de marque et visuels rendus côté serveur"
     },
     {
+      "name": "roadmaps",
+      "description": "Roadmaps techniques et provenance des instantanés"
+    },
+    {
       "name": "watch",
       "description": "Rapports de veille structurés et leurs actions prioritaires"
     }
@@ -3883,6 +3887,135 @@
         },
         "required": [
           "preferences"
+        ]
+      },
+      "RoadmapSnapshot": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          },
+          "sourceCommit": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "currentPhase": {
+            "type": "string"
+          },
+          "nextPhase": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "phases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "tasks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "planned",
+                          "prepared",
+                          "partial"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "status"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "tasks"
+              ]
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "window": {
+                  "type": "string"
+                },
+                "goal": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "window",
+                "goal"
+              ]
+            }
+          },
+          "epics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "url"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "asOf",
+          "sourceCommit",
+          "sourceUrl",
+          "currentPhase",
+          "nextPhase",
+          "note",
+          "phases",
+          "milestones",
+          "epics"
         ]
       }
     },
@@ -10237,6 +10370,57 @@
           },
           "401": {
             "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/roadmaps": {
+      "get": {
+        "tags": [
+          "roadmaps"
+        ],
+        "summary": "Read dated project roadmap snapshots (global administrators only)",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Roadmap snapshots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoadmapSnapshot"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
             "content": {
               "application/problem+json": {
                 "schema": {

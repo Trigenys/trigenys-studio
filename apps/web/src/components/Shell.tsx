@@ -38,6 +38,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
   const qc = useQueryClient();
   const alerts = useAlerts({ state: "open" });
   const openAlerts = alerts.data?.length ?? 0;
+  const roadmapAdmin = me.grants.some((g) => g.role === "admin" && g.productId === null);
   const admin = me.grants.some((g) => g.role === "admin");
   const signOut = async () => {
     await authClient.signOut();
@@ -65,6 +66,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
               <NavLink to={WATCH.to} className="nav-link">
                 {WATCH.label}
               </NavLink>
+              {roadmapAdmin ? <NavLink to="/roadmaps" className="nav-link">Roadmaps</NavLink> : null}
               <p className="nav-section" aria-hidden="true">
                 Réglages
               </p>
@@ -86,6 +88,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
             </p>
             {admin ? (
               <nav aria-label="Réglages">
+                {roadmapAdmin ? <NavLink to="/roadmaps" className="nav-link">Roadmaps</NavLink> : null}
                 <NavLink to={WATCH.to} className="nav-link">
                   {WATCH.label}
                 </NavLink>

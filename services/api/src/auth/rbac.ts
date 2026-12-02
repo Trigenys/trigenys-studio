@@ -58,6 +58,7 @@ export const policies = {
   "alert.acknowledge": roleOf(["admin", "operator", "reviewer"], "Acknowledging an alert"),
   "alert.reconcile": roleOf(["admin"], "Running the alert reconciliation"),
   // Watch reports carry personal job-search data: admins only.
+  "roadmap.read": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
   "watch.read": roleOf(["admin"], "Reading watch reports"),
   "watch.write": roleOf(["admin"], "Ingesting watch reports and updating their actions"),
   "content.publish": (p, r) => {

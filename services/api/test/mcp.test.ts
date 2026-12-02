@@ -257,3 +257,11 @@ describe("official SDK client", () => {
     }
   });
 });
+
+it("replays roadmap reads through REST authorization", async () => {
+  expect((await call("list_roadmaps", {}, operator)).isError).toBe(true);
+  const result = await call("list_roadmaps", {}, admin);
+  expect(result.isError).not.toBe(true);
+  expect(payload(result)[0].id).toBe("schoolos");
+  expect(payload(result)[0].phases).toHaveLength(12);
+});

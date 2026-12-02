@@ -5299,6 +5299,60 @@ export interface paths {
         };
         trace?: never;
     };
+    "/roadmaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read dated project roadmap snapshots (global administrators only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Roadmap snapshots */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RoadmapSnapshot"][];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6289,6 +6343,36 @@ export interface components {
                 kind: "task_blocked" | "content_fix" | "approval_required" | "publication_failed";
                 /** @enum {string} */
                 email: "off" | "immediate";
+            }[];
+        };
+        RoadmapSnapshot: {
+            id: string;
+            title: string;
+            /** Format: date */
+            asOf: string;
+            sourceCommit: string;
+            sourceUrl: string;
+            currentPhase: string;
+            nextPhase: string;
+            note: string;
+            phases: {
+                id: string;
+                title: string;
+                tasks: {
+                    id: string;
+                    title: string;
+                    /** @enum {string} */
+                    status: "planned" | "prepared" | "partial";
+                }[];
+            }[];
+            milestones: {
+                window: string;
+                goal: string;
+            }[];
+            epics: {
+                id: string;
+                title: string;
+                url: string;
             }[];
         };
     };
