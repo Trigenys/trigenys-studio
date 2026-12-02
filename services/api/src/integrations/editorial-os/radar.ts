@@ -43,10 +43,12 @@ export class EditorialOsRadar implements Radar {
     if (query.since) params.set("updated_after", query.since);
     const runs = await upstreamJson<OperatorRunSummary[]>(this.name, this.fetchImpl, `${this.base}/api/operator/runs?${params}`, {
       headers: { accept: "application/json", authorization: `Bearer ${this.token}` },
+      redirect: "error",
     });
     if (!Array.isArray(runs)) throw new UpstreamError(this.name, "Unexpected runs response");
+    const since = query.since ? Date.parse(query.since) : Number.NEGATIVE_INFINITY;
     return runs
-      .filter((r) => r.topic_title && r.pending_gate === "A")
+      .filter((r) => r && typeof r.id === "string" && r.id.length > 0 && typeof r.topic_title === "string" && r.topic_title.trim() && r.topic_decision === "PROPOSE" && r.pending_gate === "A" && Number.isFinite(Date.parse(r.created_at)) && Number.isFinite(Date.parse(r.updated_at)) && Date.parse(r.updated_at) >= since)
       .map((r) => ({
         externalRef: r.id,
         title: r.topic_title!,
@@ -54,7 +56,10 @@ export class EditorialOsRadar implements Radar {
         format: r.topic_proposed_format ?? null,
         vertical: r.vertical_key ?? null,
         score: typeof r.topic_composite_score === "number" ? r.topic_composite_score : null,
-        sources: (r.topic_sources ?? []).filter((s): s is string => typeof s === "string"),
+        sources: (Array.isArray(r.topic_sources) ? r.topic_sources : []).filter((s): s is string => {
+          if (typeof s !== "string") return false;
+          try { return new URL(s).protocol === "https:" || new URL(s).protocol === "http:"; } catch { return false; }
+        }),
         observedAt: r.created_at,
         updatedAt: r.updated_at,
       }));
