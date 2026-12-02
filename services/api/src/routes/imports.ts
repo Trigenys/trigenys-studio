@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, notLike, sql, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
 import { audited } from "../auth/audit.ts";
 import { authorize } from "../auth/middleware.ts";
@@ -97,6 +97,8 @@ const importResource = async (c: Context<AppEnv>) => {
   if (!row) throw new ProblemError(404, "Unknown import");
   return { type: "import" as const, id: row.id };
 };
+const demoAllowed = (env: AppEnv["Bindings"]) => env.ALLOW_DEMO_IMPORTS === "true";
+const demoRef = (ref: string) => ref.startsWith("mock-");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The task is created on the product named in the body: the writer must be
@@ -278,6 +280,7 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
   .openapi(listImports, async (c) => {
     const q = c.req.valid("query");
     const where: SQL[] = [];
+    if (!demoAllowed(c.env)) where.push(notLike(importItem.externalRef, "mock-%"));
     if (q.origin) where.push(eq(importItem.origin, q.origin));
     if (q.status) where.push(eq(importItem.status, q.status));
     if (q.locale) where.push(sql`${importItem.payload}->>'locale' = ${q.locale}`);
@@ -293,7 +296,9 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
   .openapi(syncImports, async (c) => {
     const body = c.req.valid("json");
     const principal = c.var.principal!;
-    const origins: ImportOrigin[] = body.origin === "all" ? [...IMPORT_ORIGINS] : [body.origin];
+    const requested: ImportOrigin[] = body.origin === "all" ? [...IMPORT_ORIGINS] : [body.origin];
+    const origins = requested.filter((origin) => demoAllowed(c.env) || (origin === "cms" ? c.var.integrations.cms.name !== "mock-cms" : c.var.integrations.radar.name !== "mock-radar"));
+    if (!origins.length) throw new ProblemError(503, "No live source configured", { detail: "Connect the requested source before synchronizing operational data." });
     const query = { limit: body.limit, ...(body.since ? { since: body.since } : {}) };
     const report = await audited(
       c.var.db,
@@ -321,7 +326,11 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
     return c.json(report, 200);
   })
 
-  .openapi(getImport, async (c) => c.json(serialise(await itemOr404(c.var.db, c.req.valid("param").id)), 200))
+  .openapi(getImport, async (c) => {
+    const item = await itemOr404(c.var.db, c.req.valid("param").id);
+    if (!demoAllowed(c.env) && demoRef(item.externalRef)) throw new ProblemError(404, "Unknown import");
+    return c.json(serialise(item), 200);
+  })
 
   .openapi(linkImport, async (c) => {
     const { id } = c.req.valid("param");
@@ -329,6 +338,7 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
     const principal = c.var.principal!;
     const result = await idempotent(c, { id, ...body }, async () => {
       const item = await itemOr404(c.var.db, id);
+      if (!demoAllowed(c.env) && demoRef(item.externalRef)) throw new ProblemError(404, "Unknown import");
       if (item.status !== "new") throw new ProblemError(409, `Item already ${item.status}`);
       const [p] = await c.var.db.select({ id: product.id }).from(product).where(eq(product.id, body.productId));
       if (!p) throw new ProblemError(404, "Unknown product");
@@ -382,6 +392,7 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
     const { id } = c.req.valid("param");
     const principal = c.var.principal!;
     const item = await itemOr404(c.var.db, id);
+    if (!demoAllowed(c.env) && demoRef(item.externalRef)) throw new ProblemError(404, "Unknown import");
     if (item.status === "linked") throw new ProblemError(409, "Item already linked to a task");
     if (item.status === "ignored") return c.json(serialise(item), 200);
     const row = await audited(
