@@ -39,6 +39,10 @@ export function DashboardPage({ me }: { me: Me }) {
   };
   const keepParams = params.toString() ? `?${params.toString()}` : "";
   const writer = me.grants.some((g) => g.role === "admin" || g.role === "operator");
+  const mine = (tasks.data ?? []).filter((t) => t.assigneeId === me.userId);
+  const toDo = mine.filter((t) => ["qualifying", "preparing", "reviewing", "visuals", "needs_fix", "rejected", "failed", "approved"].includes(t.state)).length;
+  const awaiting = mine.filter((t) => t.state === "awaiting_approval").length;
+  const myScheduled = mine.filter((t) => t.state === "scheduled").length;
 
   return (
     <>
@@ -70,6 +74,17 @@ export function DashboardPage({ me }: { me: Me }) {
         ))}
       </nav>
 
+      {view.id === "today" && tasks.data ? (
+        <section className="card" aria-label="Mes priorités">
+          <h2>Mes priorités</h2>
+          <p className="muted">Retrouvez votre travail, les validations en attente et les publications programmées.</p>
+          <div className="form-row">
+            <Link className="btn" to={`/mine${keepParams}`}>À traiter : {toDo}</Link>
+            <Link className="btn" to={`/mine${keepParams}`}>En attente de validation : {awaiting}</Link>
+            <Link className="btn" to={`/mine${keepParams}`}>Mes publications programmées : {myScheduled}</Link>
+          </div>
+        </section>
+      ) : null}
       <div className="toolbar">
       <nav className="views" aria-label="Vues">
         {VIEWS.map((v) => (
