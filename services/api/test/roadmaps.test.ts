@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { product } from "../src/db/schema.ts";
-import { normalizeRoadmap, displayRoadmaps, refreshRoadmaps } from "../src/roadmaps/sync.ts";
+import { normalizeRoadmap, displayRoadmaps, probeRoadmaps, refreshRoadmaps } from "../src/roadmaps/sync.ts";
 import type { Bindings } from "../src/env.ts";
 import { createHarness, type Harness } from "./support/harness.ts";
 
@@ -104,4 +104,26 @@ it("does not retain an old plan after a successful source refresh reports missin
  await refreshRoadmaps(env,slot);expect(s.value()?.items[0].planning.status).toBe("proposed");
  result={...success,planningState:"missing"};await refreshRoadmaps(env,slot+1);
  expect(s.value()?.items[0].planningState).toBe("missing");expect(s.value()?.items[0].planning).toBeUndefined();
+});
+
+it("preflight uses named RPC, normalizes proposals and never touches R2",async()=>{
+ const s=fakeStorage();let calls=0;let payload:unknown={...success,planningState:"available",planning:proposedPlan};
+ const env:Bindings={VISUALS:s.bucket,ROADMAP_SYNC_ENABLED:"probe",ROADMAP_BROKER:{
+  listRoadmapProjects:async()=>["schoolos"],readRoadmap:async()=>{calls++;return payload;}
+ }};
+ expect(await probeRoadmaps(env)).toEqual({enabled:true,passed:true,projects:[{id:"schoolos",status:"ok",sourceCommit:success.commit,planningState:"available",activities:1}]});
+ expect(s.value()).toBeNull();
+ expect((await refreshRoadmaps(env,now)).written).toBe(false);
+ expect(calls).toBe(1);
+ payload={status:"denied"};expect((await probeRoadmaps(env)).passed).toBe(false);
+ payload={...success,planningState:"available",planning:{...proposedPlan,projectId:"other"}};
+ expect((await probeRoadmaps(env)).passed).toBe(false);
+ expect(s.value()).toBeNull();
+ for(const mode of ["false","true",undefined])expect((await probeRoadmaps({...env,ROADMAP_SYNC_ENABLED:mode})).enabled).toBe(false);
+ expect(calls).toBe(3);
+});
+it("preflight rejects invalid registry without exposing source payloads",async()=>{
+ const env:Bindings={ROADMAP_SYNC_ENABLED:"probe",ROADMAP_BROKER:{listRoadmapProjects:async()=>["schoolos","schoolos"],readRoadmap:async()=>success}};
+ await expect(probeRoadmaps(env)).rejects.toThrow("ROADMAP_REGISTRY_DUPLICATE");
+ await expect(probeRoadmaps({...env,ROADMAP_BROKER:{...env.ROADMAP_BROKER!,listRoadmapProjects:async()=>[]}})).rejects.toThrow();
 });
