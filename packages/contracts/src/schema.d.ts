@@ -5486,6 +5486,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /** Format: date-time */
+            archivedAt?: string | null;
         };
         TaskDetail: components["schemas"]["Task"] & {
             latestVersion: components["schemas"]["ContentVersion"] | null;
@@ -5550,6 +5552,7 @@ export interface components {
             /** Format: date-time */
             dueAt?: string | null;
             assigneeId?: string | null;
+            archiveReason?: string;
         };
         CreateContentVersion: {
             /** @example linkedin */

@@ -4,7 +4,7 @@ import { useAddComment, useComments } from "../api/queries";
 import { ErrorState, Loading } from "./States";
 import { dateFmt } from "./dates";
 
-export function Comments({ taskId, me }: { taskId: string; me: Me }) {
+export function Comments({ taskId, me, readOnly = false }: { taskId: string; me: Me; readOnly?: boolean }) {
   const comments = useComments(taskId);
   const add = useAddComment(taskId);
   const [body, setBody] = useState("");
@@ -31,7 +31,7 @@ export function Comments({ taskId, me }: { taskId: string; me: Me }) {
           ))}
         </ul>
       ) : null}
-      <form className="stack" onSubmit={submit} aria-busy={add.isPending}>
+      {!readOnly ? <form className="stack" onSubmit={submit} aria-busy={add.isPending}>
         {add.isError ? <ErrorState error={add.error} /> : null}
         <label htmlFor="new-comment">Votre commentaire</label>
         <textarea id="new-comment" rows={2} value={body} onChange={(e) => setBody(e.target.value)} maxLength={10000} required />
@@ -40,7 +40,7 @@ export function Comments({ taskId, me }: { taskId: string; me: Me }) {
             Commenter
           </button>
         </div>
-      </form>
+      </form> : null}
     </div>
   );
 }

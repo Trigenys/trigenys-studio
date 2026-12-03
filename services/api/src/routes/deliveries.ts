@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { and, asc, eq, gte, inArray, lt, ne } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, ne, isNull } from "drizzle-orm";
 import { reconcileTaskAlerts } from "../alerts/reconcile.ts";
 import { audited, recordAudit } from "../auth/audit.ts";
 import { authorize } from "../auth/middleware.ts";
@@ -694,7 +694,7 @@ export const deliveryRoutes = new OpenAPIHono<AppEnv>()
       .innerJoin(task, eq(task.id, delivery.taskId))
       .where(and(...deliveryWhere))
       .orderBy(asc(delivery.scheduledAt));
-    const taskWhere = [gte(task.dueAt, from), lt(task.dueAt, to), scopeOf(task.productId), q.productId ? eq(task.productId, q.productId) : undefined].filter(
+    const taskWhere = [isNull(task.archivedAt), gte(task.dueAt, from), lt(task.dueAt, to), scopeOf(task.productId), q.productId ? eq(task.productId, q.productId) : undefined].filter(
       (x): x is NonNullable<typeof x> => x !== undefined,
     );
     const due = await db

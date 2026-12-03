@@ -252,6 +252,7 @@ export const dossierRoutes = new OpenAPIHono<AppEnv>()
           details: { origin: body.origin, title: body.title },
         },
         async (tx) => {
+          await snapshotOr404(tx as unknown as Db, id, true);
           const [created] = await tx
             .insert(taskSource)
             .values({ taskId: id, origin: body.origin, title: body.title, url: body.url, note: body.note, addedBy: principal.userId })
@@ -271,6 +272,7 @@ export const dossierRoutes = new OpenAPIHono<AppEnv>()
       c.var.db,
       { actor: principal, action: "source.remove", resource: { type: "task", id }, requestId: c.var.requestId, details: { sourceId } },
       async (tx) => {
+        await snapshotOr404(tx as unknown as Db, id, true);
         const deleted = await tx
           .delete(taskSource)
           .where(and(eq(taskSource.id, sourceId), eq(taskSource.taskId, id)))
@@ -342,6 +344,7 @@ export const dossierRoutes = new OpenAPIHono<AppEnv>()
           },
         },
         async (tx) => {
+          await snapshotOr404(tx as unknown as Db, id, true);
           const [created] = await tx
             .insert(aiInteraction)
             .values({
@@ -413,6 +416,7 @@ export const dossierRoutes = new OpenAPIHono<AppEnv>()
         if (interaction.status !== "proposed") {
           throw new ProblemError(409, "Proposal already decided", { detail: `This proposal is ${interaction.status}` });
         }
+        await snapshotOr404(t, id, true);
         const [updated] = await t.update(aiInteraction).set({ status: "dismissed" }).where(eq(aiInteraction.id, interactionId)).returning();
         return updated!;
       },

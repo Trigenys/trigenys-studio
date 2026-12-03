@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { recordAudit } from "../auth/audit.ts";
 import type { Principal } from "../auth/rbac.ts";
 import type { Db, Tx } from "../db/client.ts";
@@ -90,7 +90,7 @@ async function loadTaskFacts(tx: Tx, taskIds?: string[]): Promise<TaskFacts[]> {
       lastActivityAt: activity,
     })
     .from(task)
-    .where(taskIds ? inArray(task.id, taskIds) : undefined);
+    .where(and(isNull(task.archivedAt), taskIds ? inArray(task.id, taskIds) : undefined));
   return rows.map((r) => ({
     ...r,
     state: r.state as TaskState,

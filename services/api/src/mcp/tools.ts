@@ -191,6 +191,13 @@ export const TOOLS: ReadonlyArray<ToolSpec> = [
     toRequest: ({ taskId, ...body }) => ({ method: "PATCH", path: `/tasks/${encodeURIComponent(taskId)}`, body }),
   }),
   define({
+    name: "archive_unused_task",
+    description: "Archive une tâche non assignée et non commencée, administrateur uniquement, avec motif et version lus au préalable. Conserve son historique et ne publie rien.",
+    input: { taskId: z.uuid(), version: z.number().int().min(1), archiveReason: z.string().trim().min(1).max(2000) },
+    annotations: { ...WRITE, destructiveHint: true },
+    toRequest: ({ taskId, ...body }) => ({ method: "PATCH", path: `/tasks/${encodeURIComponent(taskId)}`, body }),
+  }),
+  define({
     name: "save_content",
     description:
       "Enregistre le texte final d'une tâche pour un canal (nouvelle version de contenu ; l'historique est conservé). Invalide une approbation en cours. Requiert content.write.",

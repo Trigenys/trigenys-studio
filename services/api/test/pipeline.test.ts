@@ -203,3 +203,37 @@ describe("idempotency", () => {
     expect(await parse(await h.request(`/tasks/${t.id}/comments`, {}, operator))).toHaveLength(2);
   });
 });
+
+
+describe("unused task archival", () => {
+  it("requires administrator, a reason and current version; preserves read history and blocks writes", async () => {
+    const t = await createTask();
+    const patch = (body: unknown, token = admin) => h.request(`/tasks/${t.id}`, { method: "PATCH", headers: json, body: JSON.stringify(body) }, token);
+    expect((await patch({version: 1, archiveReason: "test"}, operator)).status).toBe(403);
+    expect((await patch({version: 1, archiveReason: "   "})).status).toBe(400);
+    expect((await patch({version: 2, archiveReason: "test"})).status).toBe(409);
+    expect((await post(`/tasks/${t.id}/comments`, {body:"Preserve this"}, operator)).status).toBe(201);
+    const archived = await patch({version: 1, archiveReason: "Unused test task"});
+    expect(archived.status).toBe(200);
+    expect(await parse(archived)).toMatchObject({version: 2, archivedAt: expect.any(String), allowedTransitions: []});
+    const list = await parse(await h.request("/tasks", {}, admin));
+    expect(list.some((row: {id:string}) => row.id === t.id)).toBe(false);
+    expect((await h.request(`/tasks/${t.id}`, {}, operator)).status).toBe(200);
+    expect(await parse(await h.request(`/tasks/${t.id}/comments`, {}, operator))).toMatchObject([{body:"Preserve this"}]);
+    expect((await patch({version: 2,title:"No"})).status).toBe(403);
+    expect((await move(t.id,"preparing",admin)).status).toBe(403);
+    expect((await post(`/tasks/${t.id}/versions`, {channel:"blog",body:"No"}, admin)).status).toBe(403);
+    expect((await post(`/tasks/${t.id}/comments`, {body:"No"}, reviewer)).status).toBe(409);
+    const audits = await h.db.select().from(auditEvent).where(eq(auditEvent.action,"task.archive"));
+    expect(audits.some(r => r.resourceId === t.id && r.outcome === "allowed")).toBe(true);
+  });
+  it("does not archive a task that entered production or has an assignee", async () => {
+    const started = await createTask();
+    expect((await move(started.id,"preparing",operator)).status).toBe(200);
+    const archive = (id: string, version: number) => h.request(`/tasks/${id}`, {method:"PATCH",headers:json,body:JSON.stringify({version,archiveReason:"test"})},admin);
+    expect((await archive(started.id,2)).status).toBe(409);
+    const assigned = await createTask();
+    expect((await h.request(`/tasks/${assigned.id}`,{method:"PATCH",headers:json,body:JSON.stringify({version:1,assigneeId:operatorId})},admin)).status).toBe(200);
+    expect((await archive(assigned.id,2)).status).toBe(409);
+  });
+});

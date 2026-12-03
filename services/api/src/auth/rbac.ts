@@ -45,6 +45,7 @@ export const policies = {
   "product.manage": roleOf(["admin"], "Managing products"),
   "content.read": roleOf(["admin", "operator", "reviewer"], "Reading content"),
   "content.write": roleOf(["admin", "operator"], "Editing content"),
+  "task.archive": roleOf(["admin"], "Archiving unused tasks"),
   "content.review": roleOf(["admin", "reviewer"], "Reviewing content"),
   // Publishing needs an operator *and* an approved item: approval is a state
   // of the resource, not a role, so a missing approval is a 403 as well.
@@ -71,6 +72,7 @@ export const policies = {
 export type Action = keyof typeof policies;
 
 export function decide(action: Action, principal: Principal, resource: Resource): Decision {
+  if (resource.attributes?.archived === true && (action === "content.write" || action === "content.review" || action === "content.publish")) return deny("Archived tasks are read-only");
   return policies[action](principal, resource);
 }
 
