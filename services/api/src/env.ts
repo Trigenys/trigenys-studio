@@ -12,6 +12,7 @@ export type Bindings = {
   HYPERDRIVE?: Hyperdrive;
   ROADMAP_BROKER?: RoadmapBrokerBinding;
   ROADMAP_SYNC_ENABLED?: string;
+  ROADMAP_EVENT_REFRESH_ENABLED?: string;
   RECONCILIATION_SYNC_ENABLED?: string;
   // Built web app (apps/web/dist), bound in production only (ADR 0016).
   ASSETS?: Fetcher;

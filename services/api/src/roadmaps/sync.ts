@@ -38,6 +38,7 @@ export interface RoadmapBrokerBinding {
   listRoadmapProjects(): Promise<unknown>;
   readRoadmap(projectId: string): Promise<unknown>;
   readReconciliationPilot?(): Promise<unknown>;
+  authorizeRoadmapRefresh?(authorization: string): Promise<unknown>;
 }
 
 export function normalizeRoadmap(id: string, payload: unknown, now: number): RoadmapSnapshot {
@@ -160,4 +161,54 @@ export async function probeRoadmaps(env: Bindings) {
     } catch {projects.push({id,status:"unavailable"});}
   }
   return {enabled:true,passed:projects.every(p=>p.status==="ok"&&p.planningState==="available"&&(p.activities??0)>0),projects};
+}
+
+const EventAuthorizationSchema = z.discriminatedUnion("status",[
+  z.object({status:z.literal("ok"),projectId,commit:z.string().regex(/^[a-f0-9]{40}$/)}),
+  z.object({status:z.literal("denied")}),
+  z.object({status:z.literal("unavailable")}),
+]);
+// A targeted event does not advance the hourly slot or replace other projects.
+// CAS prevents a concurrent event or cron from overwriting a newer cache.
+export async function refreshRoadmapEvent(request: Request, env: Bindings): Promise<Response> {
+  const reply=(status:number,result:string)=>Response.json({status:result},{status,headers:{"Cache-Control":"no-store"}});
+  if(request.method!=="POST") return reply(405,"method-not-allowed");
+  if(env.ROADMAP_EVENT_REFRESH_ENABLED!=="true" || env.ROADMAP_SYNC_ENABLED!=="true" ||
+     !env.VISUALS || !env.ROADMAP_BROKER?.authorizeRoadmapRefresh) return reply(503,"unavailable");
+  // No client-supplied project, commit, URL or payload. The signed claim chooses scope.
+  if(request.body!==null || new URL(request.url).search) return reply(400,"invalid-request");
+  const authorization=request.headers.get("authorization");
+  if(!authorization || !/^Bearer [A-Za-z0-9_.-]+$/.test(authorization) || authorization.length>16384) return reply(401,"unauthorized");
+  try {
+    const bucket=env.VISUALS,broker=env.ROADMAP_BROKER;
+    const grant=EventAuthorizationSchema.safeParse(await broker.authorizeRoadmapRefresh!(authorization));
+    if(!grant.success || grant.data.status==="unavailable") return reply(503,"unavailable");
+    if(grant.data.status==="denied") return reply(403,"forbidden");
+    const {projectId:id,commit}=grant.data;
+    const prior=await load(bucket);
+    const old=prior.cache?.items.find(i=>i.id===id);
+    if(old?.sourceCommit===commit && old.syncStatus==="synced" && age(old,Date.now())>=-60_000 && age(old,Date.now())<=FRESH_MS)
+      return reply(200,"already-current");
+    const parsed=BrokerResultSchema.safeParse(await broker.readRoadmap(id));
+    let next:RoadmapSnapshot|undefined;
+    let result="refreshed",http=200;
+    if(parsed.success && parsed.data.status==="ok"){
+      try{next=normalizeRoadmap(id,parsed.data,Date.now());}catch{result="invalid";http=422;}
+    } else if(parsed.success && parsed.data.status==="unavailable"){
+      if(old && age(old,Date.now())>=-60_000 && age(old,Date.now())<=MAX_STALE_MS)next={...old,syncStatus:"stale"};
+      result="unavailable";http=503;
+    } else if(parsed.success && parsed.data.status==="denied"){
+      result="source-denied";http=403;
+    } else {result="invalid";http=422;}
+    // Fail closed for definitive denial/invalidity, same as the hourly refresh.
+    const items=(prior.cache?.items??[]).filter(i=>i.id!==id);
+    if(next)items.push(next);
+    const doc=CacheSchema.parse({version:1,attemptedAt:prior.cache?.attemptedAt??new Date(0).toISOString(),items});
+    const json=JSON.stringify(doc);
+    if(new TextEncoder().encode(json).byteLength>MAX_BYTES)return reply(503,"unavailable");
+    const written=await bucket.put(KEY,json,{httpMetadata:{contentType:"application/json"},
+      onlyIf:prior.etag?{etagMatches:prior.etag}:{etagDoesNotMatch:"*"}});
+    if(written===null)return reply(409,"retry");
+    return reply(http,result);
+  }catch{return reply(503,"unavailable");}
 }
