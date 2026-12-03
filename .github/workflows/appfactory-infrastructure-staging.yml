@@ -1,8 +1,12 @@
 name: AppFactory staging infrastructure
 
 # Initial qualification only. No migration, deployment or public endpoint.
-# The exact workflow identity is allowed by AppFactory, only on main/dispatch.
+# Exact OIDC identity: manual qualification, or reviewed R2 declaration on main.
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.appfactory/staging-r2-request.json'
   workflow_dispatch:
     inputs:
       prepare_hyperdrive:
@@ -24,7 +28,7 @@ concurrency:
 
 jobs:
   qualify-neon:
-    if: github.ref == 'refs/heads/main' && github.repository == 'Trigenys/trigenys-studio'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'Trigenys/trigenys-studio'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -149,8 +153,14 @@ jobs:
             }
             await core.summary.addRaw('Isolated staging Hyperdrive prepared; binding deferred to deployment. No Worker release or migration.\n').write();
 
+  prepare-r2:
+    name: Reconcile isolated private staging R2
+    needs: qualify-neon
+    if: always() && !cancelled() && github.ref == 'refs/heads/main' && github.repository == 'Trigenys/trigenys-studio' && ((github.event_name == 'push' && needs.qualify-neon.result == 'skipped') || (github.event_name == 'workflow_dispatch' && inputs.prepare_r2 && needs.qualify-neon.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
       - name: Prepare isolated private staging R2 (no Worker deployment)
-        if: inputs.prepare_r2
         uses: actions/github-script@v8
         with:
           script: |
@@ -171,7 +181,7 @@ jobs:
             try { payload = await response.json(); }
             catch { throw new Error('R2 preparation returned invalid JSON (HTTP ' + response.status + ').'); }
             const allowed = new Set([
-              'STUDIO_STAGING_R2_FORBIDDEN', 'R2_STAGING_RECOVERY_REQUIRED',
+              'STUDIO_STAGING_R2_FORBIDDEN', 'STUDIO_STAGING_R2_INTENT_INVALID', 'R2_STAGING_RECOVERY_REQUIRED',
               'R2_STAGING_PUBLIC_ACCESS_UNQUALIFIED', 'R2_STAGING_OWNERSHIP_REQUIRED',
               'R2_STAGING_BUCKET_NOT_QUALIFIED', 'R2_STAGING_PREPARATION_FAILED',
               'CLOUDFLARE_R2_ACCESS_DENIED', 'CLOUDFLARE_R2_REQUEST_FAILED',
