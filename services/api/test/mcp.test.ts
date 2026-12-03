@@ -3,7 +3,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { reconcileAlerts } from "../src/alerts/reconcile.ts";
-import { alert, delivery, product, task, taskTransition } from "../src/db/schema.ts";
+import { alert, delivery, product, socialAccount, task, taskTransition } from "../src/db/schema.ts";
 import { TOOLS } from "../src/mcp/tools.ts";
 import { createHarness, type Harness } from "./support/harness.ts";
 
@@ -157,6 +157,28 @@ describe("tools replay the routes with the caller's rights", () => {
     expect(mcp.isError).toBe(true);
     expect(payload(mcp)).toMatchObject({ status: 403, title: (await parse(rest)).title });
     expect(await taskState(id)).toBe("awaiting_approval");
+  });
+
+  it("manages social mappings through audited admin routes, without publishing", async () => {
+    const args = { productId: "atelier", channel: "facebook", provider: "buffer", externalRef: "mcp-test-fb", handle: "test-page", displayName: "Test page", idempotencyKey: "mcp-map-account-1" };
+    const denied = await call("create_social_account", args, operator);
+    expect(denied.isError).toBe(true);
+    expect(payload(denied).status).toBe(403);
+    expect(payload(await call("create_social_account", args, reviewer)).status).toBe(403);
+    const first = await call("create_social_account", args, admin);
+    expect(first.isError).toBeUndefined();
+    const account = payload(first);
+    expect(account).toMatchObject({ productId: "atelier", channel: "facebook", provider: "buffer", externalRef: "mcp-test-fb" });
+    expect(payload(await call("create_social_account", args, admin)).id).toBe(account.id);
+    const rows = await h.db.select().from(socialAccount).where(eq(socialAccount.externalRef, args.externalRef));
+    expect(rows).toHaveLength(1);
+    expect(payload(await call("list_social_accounts", { productId: "atelier" }, operator))).toEqual([]);
+    const changed = { socialAccountId: account.id, version: account.version, active: false };
+    expect(payload(await call("update_social_account", changed, operator)).status).toBe(403);
+    expect(payload(await call("update_social_account", changed, reviewer)).status).toBe(403);
+    expect(payload(await call("update_social_account", changed, admin))).toMatchObject({ active: false, version: account.version + 1 });
+    expect(payload(await call("update_social_account", { ...changed, active: true }, admin)).status).toBe(409);
+    expect(await h.db.select().from(delivery).where(eq(delivery.socialAccountId, account.id))).toHaveLength(0);
   });
 
   it("walks approval, readiness and scheduling; the replay key makes scheduling idempotent", async () => {
