@@ -9,6 +9,7 @@ import {
   WATCH_ACTION_STATUSES,
 } from "../db/schema.ts";
 import { WatchReportInputSchema } from "../watch/contract.ts";
+import { CreateSocialAccountSchema, UpdateSocialAccountSchema } from "../routes/social-accounts.ts";
 
 // One MCP tool = one REST route replayed in-process. The table is declarative:
 // nothing here touches the database or the policies; RBAC, audit and
@@ -289,6 +290,24 @@ export const TOOLS: ReadonlyArray<ToolSpec> = [
     input: { productId: z.string().optional(), channel: z.string().optional() },
     annotations: READ,
     toRequest: (a) => ({ method: "GET", path: "/social-accounts", query: a }),
+  }),
+  define({
+    name: "create_social_account",
+    description: "Associe un compte fournisseur à un produit, administrateur uniquement. Référence fournisseur et destination confirmées requises. Ne connecte pas Buffer, ne programme ni ne publie de contenu.",
+    input: { ...CreateSocialAccountSchema.shape, idempotencyKey },
+    annotations: WRITE_IDEMPOTENT,
+    toRequest: ({ idempotencyKey: key, ...body }) => ({
+      method: "POST", path: "/social-accounts", body, idempotencyKey: key,
+    }),
+  }),
+  define({
+    name: "update_social_account",
+    description: "Renomme, active ou désactive une association existante, administrateur uniquement. Utilise la version lue par list_social_accounts ; ne modifie pas la référence fournisseur.",
+    input: { socialAccountId: z.uuid(), ...UpdateSocialAccountSchema.shape },
+    annotations: { ...WRITE, destructiveHint: true },
+    toRequest: ({ socialAccountId, ...body }) => ({
+      method: "PATCH", path: `/social-accounts/${encodeURIComponent(socialAccountId)}`, body,
+    }),
   }),
   define({
     name: "check_publish_readiness",
