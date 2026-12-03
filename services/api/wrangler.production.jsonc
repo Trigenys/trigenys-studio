@@ -30,8 +30,8 @@
     "SERVICE_NAME": "trigenys-studio-api",
     // Qualified production RPC for both projects (2026-12-02); refresh private R2 hourly.
     "ROADMAP_SYNC_ENABLED": "true",
-    // Read-only qualification of the existing private reconciliation RPC; no R2 writes.
-    "RECONCILIATION_SYNC_ENABLED": "probe",
+    // Qualified production RPC on 2026-12-03: hourly private R2 refresh, no GitHub mutations.
+    "RECONCILIATION_SYNC_ENABLED": "true",
     "INTEGRATION_PUBLISHER_MODE": "mock",
     "BUFFER_BASE_URL": "https://api.buffer.com",
     "PUBLISH_LEAD_MINUTES": "10",
