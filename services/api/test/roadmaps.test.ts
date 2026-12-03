@@ -222,7 +222,13 @@ it("event refresh only updates authorized project, skips exact replay, leaves ho
  expect((await refreshRoadmapEvent(request(),{...env,ROADMAP_EVENT_REFRESH_ENABLED:"false"})).status).toBe(503);
  expect((await refreshRoadmapEvent(new Request(request().url,{method:"POST"}),env)).status).toBe(401);
  expect((await refreshRoadmapEvent(new Request(request().url+"?project=virtual-learn",{method:"POST",headers:{authorization:"Bearer fixture.jwt.sig"}}),env)).status).toBe(400);
+ grant={status:"ok",projectId:"schoolos",commit:"b".repeat(40)};
+ const emptyPost=new Request(request().url,{method:"POST",body:new Uint8Array(0),headers:{authorization:"Bearer fixture.jwt.sig","content-length":"0"}});
+ expect(emptyPost.body).not.toBeNull();
+ expect(await (await refreshRoadmapEvent(emptyPost,env)).json()).toEqual({status:"already-current"});
  expect((await refreshRoadmapEvent(new Request(request().url,{method:"POST",body:"{}",headers:{authorization:"Bearer fixture.jwt.sig"}}),env)).status).toBe(400);
+ expect((await refreshRoadmapEvent(new Request(request().url,{method:"POST",body:"{}",headers:{authorization:"Bearer fixture.jwt.sig","content-length":"0"}}),env)).status).toBe(400);
+ expect((await refreshRoadmapEvent(new Request(request().url,{method:"POST",headers:{authorization:"Bearer fixture.jwt.sig","content-length":"2"}}),env)).status).toBe(400);
  expect((await refreshRoadmapEvent(new Request(request().url),env)).status).toBe(405);
  expect(s.value()).toEqual(previous);
 });
