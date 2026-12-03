@@ -1,4 +1,4 @@
-import { probeRoadmaps, refreshRoadmaps } from "./roadmaps/sync.ts";
+import { probeRoadmaps, refreshRoadmaps, refreshRoadmapEvent } from "./roadmaps/sync.ts";
 import { probeReconciliation, refreshReconciliation } from "./roadmaps/reconciliation.ts";
 import { createApp } from "./app.ts";
 import type { Bindings } from "./env.ts";
@@ -6,6 +6,7 @@ import { withWebApp } from "./web/spa.ts";
 import { runScheduledAlerts, runScheduledDirectory, runScheduledDispatch, runScheduledMetrics } from "./publishing/scheduled.ts";
 
 const app = createApp();
+const webFetch = withWebApp<Bindings, ExecutionContext>(app.fetch);
 
 // HTTP API plus the cron-driven jobs: the publishing outbox then the alerts
 // (which read its outcome), and the metrics refresh beside them; one failing
@@ -16,7 +17,11 @@ const dispatchThenAlerts = async (env: Bindings) => {
 };
 
 export default {
-  fetch: withWebApp<Bindings, ExecutionContext>(app.fetch),
+  // Machine-only route: never reaches user session middleware or SPA fallback.
+  fetch(request,env,ctx) {
+    if(new URL(request.url).pathname==="/internal/roadmaps/refresh") return refreshRoadmapEvent(request,env);
+    return webFetch(request,env,ctx);
+  },
   scheduled: (event, env, ctx) => {
     const jobs: Promise<unknown>[] = [dispatchThenAlerts(env), runScheduledMetrics(env), runScheduledDirectory(env)];
     // Reuse the existing five-minute cron; one roadmap refresh per UTC hour.
