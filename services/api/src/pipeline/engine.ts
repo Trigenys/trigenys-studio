@@ -83,7 +83,7 @@ export async function resourceOf(s: TaskSnapshot): Promise<Resource> {
     type: "task",
     id: s.task.id,
     productId: s.task.productId,
-    attributes: { state: s.task.state, approved: await approvalIsValid(s) },
+    attributes: { state: s.task.state, approved: await approvalIsValid(s), archived: s.task.archivedAt !== null },
   };
 }
 
