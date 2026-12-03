@@ -42,3 +42,9 @@
 .scenario-fieldset .scenario-toggle { display:flex; align-items:center; gap:.5rem; }
 .scenario-fieldset input[type="number"] { width:9rem; }
 @media(max-width:600px){.calendar-label {max-width:220px;} .planning-kpis{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));}}
+
+.empirical-bars,.empirical-lots { list-style:none; padding:0; }
+.empirical-bars li { display:grid; grid-template-columns:minmax(8rem,auto) minmax(4rem,1fr); align-items:center; gap:.75rem; }
+.empirical-lots li { min-width:0; overflow-wrap:anywhere; }
+.empirical-lots details { padding:.55rem; border:1px solid color-mix(in srgb,currentColor 25%,transparent); border-radius:.4rem; }
+.planning-kpis strong { overflow-wrap:anywhere; }
