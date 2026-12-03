@@ -4754,6 +4754,95 @@
           "backlog",
           "epics"
         ]
+      },
+      "ReconciliationOverview": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "unavailable",
+              "available",
+              "stale",
+              "denied",
+              "invalid",
+              "missing",
+              "actions-permission-missing"
+            ]
+          },
+          "repository": {
+            "type": "string"
+          },
+          "report": {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "integer"
+              },
+              "finishedAt": {
+                "type": "string"
+              },
+              "issues": {
+                "type": "integer"
+              },
+              "mergedPullRequests": {
+                "type": "integer"
+              },
+              "candidateCount": {
+                "type": "integer"
+              },
+              "incomplete": {
+                "type": "boolean"
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "issue": {
+                      "type": "integer"
+                    },
+                    "uncheckedTasks": {
+                      "type": "integer"
+                    },
+                    "pullRequests": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "issue",
+                    "uncheckedTasks",
+                    "pullRequests",
+                    "reasons"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "runId",
+              "finishedAt",
+              "issues",
+              "mergedPullRequests",
+              "candidateCount",
+              "incomplete",
+              "candidates"
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "repository"
+        ]
       }
     },
     "parameters": {}
@@ -11169,6 +11258,54 @@
                   "items": {
                     "$ref": "#/components/schemas/RoadmapSnapshot"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/roadmaps/reconciliation": {
+      "get": {
+        "tags": [
+          "roadmaps"
+        ],
+        "summary": "Read cached backlog reconciliation (global administrators only)",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reconciliation overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationOverview"
                 }
               }
             }

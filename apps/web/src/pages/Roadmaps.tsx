@@ -6,6 +6,7 @@ import { api, unwrap } from "../api/client";
 import { ErrorState, Loading } from "../components/States";
 import { ProjectPlanning } from "../components/ProjectPlanning";
 import { PortfolioPlanning } from "../components/PortfolioPlanning";
+import { ReconciliationPanel } from "../components/ReconciliationPanel";
 import { EmpiricalPlanning, isHistoricalPlanning } from "../components/EmpiricalPlanning";
 
 const labels = { planned: "À traiter", prepared: "Préparé", partial: "Partiel" } as const;
@@ -45,6 +46,7 @@ export function RoadmapsPage({ me }: { me: Me }) {
   const current = roadmaps.data?.find(r => r.id === selected) ?? roadmaps.data?.[0];
   return <article className="stack" aria-labelledby="roadmaps-title">
     <h1 id="roadmaps-title" className="page-title">Roadmaps</h1>
+    <ReconciliationPanel userId={me.userId}/>
     {roadmaps.isPending ? <Loading label="Chargement des roadmaps…" /> : null}
     {roadmaps.isError ? <ErrorState error={roadmaps.error} retry={() => void roadmaps.refetch()} /> : null}
     {roadmaps.data?.length === 0 ? <p role="status">Aucune roadmap disponible. Vérifiez la synchronisation et les autorisations GitHub.</p> : null}
