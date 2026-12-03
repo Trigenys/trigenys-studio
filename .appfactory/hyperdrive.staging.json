@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "provider": "cloudflare-hyperdrive",
+  "repository": "Trigenys/trigenys-studio",
+  "workerName": "trigenys-studio-staging-api",
+  "profile": "trigenys-studio-staging",
+  "hyperdriveName": "trigenys-studio-staging",
+  "binding": "HYPERDRIVE",
+  "id": "875adab8c9054180ad3a96a0d00c956b",
+  "environment": "staging"
+}
