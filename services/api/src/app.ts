@@ -27,6 +27,7 @@ import { dossierRoutes } from "./routes/dossier.ts";
 import { taskRoutes } from "./routes/tasks.ts";
 import { directoryRoutes } from "./routes/directory.ts";
 import { roadmapRoutes } from "./routes/roadmaps.ts";
+import { workflowRoutes } from "./routes/workflows.ts";
 import { watchRoutes } from "./routes/watch.ts";
 import { MCP_PATH, mcpHandler, mcpOriginGuard, mcpRequireSession } from "./mcp/route.ts";
 import { VERSION } from "./version.ts";
@@ -178,6 +179,7 @@ export function createApp(deps: AppDeps = {}) {
   app.route("/", objectiveRoutes);
   app.route("/", alertRoutes);
   app.route("/", roadmapRoutes);
+  app.route("/", workflowRoutes);
 
   // Agent surface: every tool replays a REST route above with the caller's
   // credentials, so policies and audit trail are identical. Mounted with
