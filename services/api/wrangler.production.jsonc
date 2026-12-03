@@ -30,6 +30,8 @@
     "SERVICE_NAME": "trigenys-studio-api",
     // Qualified production RPC for both projects (2026-12-02); refresh private R2 hourly.
     "ROADMAP_SYNC_ENABLED": "true",
+    // Signed GitHub OIDC event refresh, with independent hourly fallback.
+    "ROADMAP_EVENT_REFRESH_ENABLED": "true",
     // Qualified production RPC on 2026-12-03: hourly private R2 refresh, no GitHub mutations.
     "RECONCILIATION_SYNC_ENABLED": "true",
     "INTEGRATION_PUBLISHER_MODE": "mock",
