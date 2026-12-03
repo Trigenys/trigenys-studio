@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { contractObjective, delivery, importItem, socialAccount, task, taskTransition, type ObjectiveMetric } from "../db/schema.ts";
 import { monthRange } from "./period.ts";
@@ -60,13 +60,13 @@ export async function buildOperationalReport(db: Db, scope: ReportScope): Promis
   const dueRows = await db
     .select({ productId: task.productId, type: task.type, n: sql<number>`count(*)::int` })
     .from(task)
-    .where(and(gte(task.dueAt, from), lt(task.dueAt, to), productFilter))
+    .where(and(isNull(task.archivedAt), gte(task.dueAt, from), lt(task.dueAt, to), productFilter))
     .groupBy(task.productId, task.type);
 
   const lateRows = await db
     .select({ productId: task.productId, type: task.type, n: sql<number>`count(*)::int` })
     .from(task)
-    .where(and(gte(task.dueAt, from), lt(task.dueAt, to), lt(task.dueAt, scope.now), sql`${task.state} not in ${NOT_LATE}`, productFilter))
+    .where(and(isNull(task.archivedAt), gte(task.dueAt, from), lt(task.dueAt, to), lt(task.dueAt, scope.now), sql`${task.state} not in ${NOT_LATE}`, productFilter))
     .groupBy(task.productId, task.type);
 
   const fp = firstPublished(db);
