@@ -28,6 +28,12 @@ test("empirical reference displays unknowns, source evidence and conditional lot
  await expect(panel.getByText("Dernier état connu, non actualisé",{exact:false})).toBeVisible();
  await expect(panel.getByText("3/36",{exact:true})).toBeVisible();
  await expect(panel.getByRole("link",{name:"Manifeste empirique GitHub"})).toHaveAttribute("href","https://github.com/example/schoolos/blob/"+fixture.sourceCommit+"/.appfactory/project-planning-empirical.json");
+ await expect(panel.getByRole("img",{name:"Réseau de dépendances empirique sans échelle temporelle"})).toBeVisible();
+ await panel.getByLabel("Lot du réseau").selectOption("PARENT");
+ await expect(panel.getByText("Durée restante : Non mesurée",{exact:false})).toBeVisible();
+ await panel.getByRole("button",{name:"Gantt des observations"}).click();
+ await expect(panel.getByRole("list",{name:"Gantt historique des observations"})).toBeVisible();
+ await expect(panel.getByText("Gantt prévisionnel indisponible",{exact:false})).toBeVisible();
  await panel.getByText("Intervalles observés (1)",{exact:true}).click();
  await expect(panel.getByRole("table")).toBeVisible();await expect(panel.getByText("3 min",{exact:true})).toBeVisible();
  await panel.getByLabel("Filtrer par état").selectOption("planned_conditional");

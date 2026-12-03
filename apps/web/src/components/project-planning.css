@@ -48,3 +48,8 @@
 .empirical-lots li { min-width:0; overflow-wrap:anywhere; }
 .empirical-lots details { padding:.55rem; border:1px solid color-mix(in srgb,currentColor 25%,transparent); border-radius:.4rem; }
 .planning-kpis strong { overflow-wrap:anywhere; }
+
+.empirical-timeline { list-style:none; padding:0; }
+.empirical-timeline li { display:grid; gap:.35rem; overflow-wrap:anywhere; }
+.empirical-time-track { position:relative; }
+.empirical-time-point { position:absolute; width:2px; height:100%; background:currentColor; transform:translateX(-1px); }
