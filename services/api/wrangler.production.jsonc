@@ -30,6 +30,8 @@
     "SERVICE_NAME": "trigenys-studio-api",
     // Qualified production RPC for both projects (2026-12-02); refresh private R2 hourly.
     "ROADMAP_SYNC_ENABLED": "true",
+    // Read-only qualification; dispatch routes still disabled.
+    "WORKFLOW_DISPATCH_ENABLED": "probe",
     // Signed GitHub OIDC event refresh, with independent hourly fallback.
     "ROADMAP_EVENT_REFRESH_ENABLED": "true",
     // Qualified production RPC on 2026-12-03: hourly private R2 refresh, no GitHub mutations.
@@ -74,7 +76,8 @@
   // AppFactory replaces this placeholder (exactly once) with the managed
   // Hyperdrive id in a temporary copy at deploy time; the file is never rewritten.
   "services": [
-    { "binding": "ROADMAP_BROKER", "service": "appfactory-api", "entrypoint": "RoadmapBroker" }
+    { "binding": "ROADMAP_BROKER", "service": "appfactory-api", "entrypoint": "RoadmapBroker" },
+    { "binding": "WORKFLOW_BROKER", "service": "appfactory-api", "entrypoint": "WorkflowBroker" }
   ],
   "hyperdrive": [
     { "binding": "HYPERDRIVE", "id": "appfactory-managed-hyperdrive" }
