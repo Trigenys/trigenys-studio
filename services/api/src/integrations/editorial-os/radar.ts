@@ -59,7 +59,7 @@ export class EditorialOsRadar implements Radar {
       if (!res.ok) throw new UpstreamError(this.name, `HTTP ${res.status}`, res.status);
       if (!res.headers.get("content-type")?.toLowerCase().includes("application/json") || !res.body) throw new UpstreamError(this.name, "Expected JSON proposal inventory");
       const reader = res.body.getReader();
-      const decoder = new TextDecoder("utf-8", {fatal:true});
+      const decoder = new TextDecoder("utf-8", {fatal:true, ignoreBOM:false});
       let bytes = 0;
       let raw = "";
       try {
