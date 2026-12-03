@@ -38,6 +38,67 @@ export const ProjectPlanningSchema = z.object({
 });
 export type ProjectPlanning = z.infer<typeof ProjectPlanningSchema>;
 
+// Source-declared empirical observations; semantic validation is separate.
+export const EmpiricalPlanningSchema = z.object({
+  version: z.number(),
+  model: z.string(),
+  projectId: z.string(),
+  asOf: z.string(),
+  status: z.string(),
+  canonicalForForecast: z.boolean(),
+  sourceCommit: z.string(),
+  commercialTarget: z.string(),
+  legacyScenario: z.object({
+    path: z.string(),
+    originalBlob: z.string(),
+    pertHours: z.number(),
+    referenceOnly: z.boolean(),
+  }),
+  observations: z.object({
+    commitSearchByUtcDate: z.record(z.string(), z.number()),
+    mergedPRSearchCount: z.number(),
+    qualifiedFoundationCriteria: z.number(),
+    totalFoundationCriteria: z.number(),
+    samples: z.array(z.object({
+      kind: z.string(),
+      class: z.string(),
+      start: z.string(),
+      end: z.string(),
+      startRef: z.string().optional(),
+      endRef: z.string(),
+      scope: z.string(),
+      elapsedMinutes: z.number(),
+    })),
+  }),
+  capacity: z.object({
+    humanReviewHoursPerWeek: z.number().nullable(),
+    agentConcurrencyObserved: z.number().nullable(),
+    agentExecutionHours: z.number().nullable(),
+    ciWaitHours: z.number().nullable(),
+    policy: z.string(),
+  }),
+  forecast: z.object({
+    status: z.string(),
+    technicalReadyDate: z.string().nullable(),
+    p50: z.number().nullable(),
+    p80: z.number().nullable(),
+    reason: z.string(),
+    scenarioRule: z.string(),
+  }),
+  packages: z.array(z.object({
+    id: z.string(),
+    title: z.string(),
+    roadmapTaskIds: z.array(z.string()),
+    predecessors: z.array(z.string()),
+    status: z.string(),
+    kind: z.string(),
+    evidence: z.array(z.string()),
+    note: z.string(),
+    remainingCalendarDays: z.number().nullable(),
+  })),
+});
+export type EmpiricalPlanning = z.infer<typeof EmpiricalPlanningSchema>;
+
 export const RoadmapSnapshotSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -61,5 +122,7 @@ export const RoadmapSnapshotSchema = z.object({
   epics: z.array(z.object({ id: z.string(), title: z.string(), url: z.string() })),
   planningState: PlanningStateSchema.optional(),
   planning: ProjectPlanningSchema.optional(),
+  empiricalPlanningState: PlanningStateSchema.optional(),
+  empiricalPlanning: EmpiricalPlanningSchema.optional(),
 }).openapi("RoadmapSnapshot");
 export type RoadmapSnapshot = z.infer<typeof RoadmapSnapshotSchema>;

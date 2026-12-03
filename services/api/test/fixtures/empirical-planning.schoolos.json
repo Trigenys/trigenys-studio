@@ -1,0 +1,599 @@
+{
+  "version": 1,
+  "model": "ai-assisted-empirical-delivery",
+  "projectId": "schoolos",
+  "asOf": "2026-12-03T09:59:18Z",
+  "status": "calibrating",
+  "canonicalForForecast": true,
+  "sourceCommit": "659cdc9e4ac80a824eaf788fab04c01d5bd84040",
+  "commercialTarget": "2027-09-01",
+  "legacyScenario": {
+    "path": ".appfactory/project-planning.json",
+    "originalBlob": "133aebd5257cc3208743efe6fbe5f9e072639d08",
+    "pertHours": 575.6666666667,
+    "referenceOnly": true
+  },
+  "observations": {
+    "commitSearchByUtcDate": {
+      "2026-12-01": 50,
+      "2026-12-02": 32,
+      "2026-12-03": 8
+    },
+    "mergedPRSearchCount": 34,
+    "qualifiedFoundationCriteria": 3,
+    "totalFoundationCriteria": 36,
+    "samples": [
+      {
+        "kind": "visible_commit_to_evidence",
+        "class": "compatibility",
+        "start": "2026-12-01T15:03:02Z",
+        "end": "2026-12-02T18:25:36Z",
+        "startRef": "9323d8a14138ba99d030aeb643b556a92c7fe256",
+        "endRef": "https://github.com/EagleFox31/CamerSchool/pull/34",
+        "scope": "POC-00 preflight visible → isolated acceptance",
+        "elapsedMinutes": 1642.5666666666666
+      },
+      {
+        "kind": "visible_commit_to_evidence",
+        "class": "database",
+        "start": "2026-12-01T18:10:57Z",
+        "end": "2026-12-02T19:59:34Z",
+        "startRef": "7e0c16829e57593cb43eb715a3f0429cdd1a5833",
+        "endRef": "https://github.com/EagleFox31/CamerSchool/pull/37",
+        "scope": "First institution SQL fixture → complete candidate migration execution (not full POC-01)",
+        "elapsedMinutes": 1548.6166666666666
+      },
+      {
+        "kind": "visible_commit_to_evidence",
+        "class": "storage",
+        "start": "2026-12-02T07:52:27Z",
+        "end": "2026-12-02T09:33:01Z",
+        "startRef": "88b71013a4bef6ce0376b52c5567ad2c23913396",
+        "endRef": "63b824ad456c99b484f66ad2ecb118b9122cd1da",
+        "scope": "ST-02 adapter commit → recorded hosted canary (not complete ST-02)",
+        "elapsedMinutes": 100.56666666666666
+      },
+      {
+        "kind": "pr_open_to_merge",
+        "class": "database",
+        "start": "2026-12-02T18:57:06Z",
+        "end": "2026-12-02T19:59:34Z",
+        "scope": "candidate migration execution",
+        "endRef": "https://github.com/EagleFox31/CamerSchool/pull/37",
+        "elapsedMinutes": 62.46666666666667
+      },
+      {
+        "kind": "pr_open_to_merge",
+        "class": "database",
+        "start": "2026-12-02T20:01:25Z",
+        "end": "2026-12-03T08:31:38Z",
+        "scope": "concurrency and recovery",
+        "endRef": "https://github.com/EagleFox31/CamerSchool/pull/40",
+        "elapsedMinutes": 750.2166666666667
+      },
+      {
+        "kind": "pr_open_to_merge",
+        "class": "database",
+        "start": "2026-12-03T08:35:08Z",
+        "end": "2026-12-03T08:38:09Z",
+        "scope": "inbox/outbox crash recovery",
+        "endRef": "https://github.com/EagleFox31/CamerSchool/pull/43",
+        "elapsedMinutes": 3.0166666666666666
+      },
+      {
+        "kind": "pr_open_to_merge",
+        "class": "database",
+        "start": "2026-12-03T08:41:04Z",
+        "end": "2026-12-03T08:53:13Z",
+        "scope": "ordered outbox retries",
+        "endRef": "https://github.com/EagleFox31/CamerSchool/pull/44",
+        "elapsedMinutes": 12.15
+      },
+      {
+        "kind": "pr_open_to_merge",
+        "class": "database",
+        "start": "2026-12-03T08:54:40Z",
+        "end": "2026-12-03T09:54:37Z",
+        "scope": "dictionary traceability",
+        "endRef": "https://github.com/EagleFox31/CamerSchool/pull/46",
+        "elapsedMinutes": 59.95
+      },
+      {
+        "kind": "pr_open_to_merge",
+        "class": "documentation",
+        "start": "2026-12-03T09:59:04Z",
+        "end": "2026-12-03T09:59:18Z",
+        "scope": "conditional MVP documentation",
+        "endRef": "https://github.com/EagleFox31/CamerSchool/pull/49",
+        "elapsedMinutes": 0.23333333333333334
+      }
+    ]
+  },
+  "capacity": {
+    "humanReviewHoursPerWeek": null,
+    "agentConcurrencyObserved": null,
+    "agentExecutionHours": null,
+    "ciWaitHours": null,
+    "policy": "Existing WIP one active functional slice; no arbitrary concurrency multiplier or policy change."
+  },
+  "forecast": {
+    "status": "insufficient_comparable_full_slice_samples",
+    "technicalReadyDate": null,
+    "p50": null,
+    "p80": null,
+    "reason": "No measured end-to-end comparable production slice durations or actual human/agent capacity. PR merge latency is not effort. No extrapolation from commits or isolated POCs.",
+    "scenarioRule": "Use qualified comparable work-package elapsed times; record first actual work and qualification, agent active intervals, human review, queue/CI and external blockers separately. Use empirical quantiles only when enough comparable samples; model blocked tasks, resource contention and DAG, conditional scope branches, no duplicated capacity."
+  },
+  "packages": [
+    {
+      "id": "TERRAIN",
+      "title": "Validation terrain et besoins",
+      "roadmapTaskIds": [
+        "01-01"
+      ],
+      "predecessors": [],
+      "status": "blocked_external",
+      "kind": "human",
+      "evidence": [],
+      "note": "3–5 établissements ; rendez-vous et preuves réels.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "SCOPE",
+      "title": "Ratification MVP et capacité",
+      "roadmapTaskIds": [
+        "01-02"
+      ],
+      "predecessors": [
+        "TERRAIN"
+      ],
+      "status": "blocked_external",
+      "kind": "human",
+      "evidence": [],
+      "note": "Accord conjoint ; la définition interne existe.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "GROUP_ADR",
+      "title": "Scénarios groupes et arbitrages ADR",
+      "roadmapTaskIds": [
+        "01-05",
+        "01-06"
+      ],
+      "predecessors": [
+        "TERRAIN"
+      ],
+      "status": "partial",
+      "kind": "mixed",
+      "evidence": [
+        "https://github.com/EagleFox31/CamerSchool/pull/45"
+      ],
+      "note": "Décisions humaines et preuves des choix concernés.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "POC00",
+      "title": "Compatibilité isolée de la stack",
+      "roadmapTaskIds": [
+        "02-01",
+        "02-07"
+      ],
+      "predecessors": [],
+      "status": "qualified_limited",
+      "kind": "agent",
+      "evidence": [
+        "https://github.com/EagleFox31/CamerSchool/pull/34"
+      ],
+      "note": "Sous-périmètre POC-00 seulement ; pas qualification 02-01/07.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "DB",
+      "title": "Qualification restante POC-01 et données",
+      "roadmapTaskIds": [
+        "03-01",
+        "03-02",
+        "03-03",
+        "03-04",
+        "03-05",
+        "03-06",
+        "03-07",
+        "03-08",
+        "03-09",
+        "03-10",
+        "03-11",
+        "03-12",
+        "03-13"
+      ],
+      "predecessors": [
+        "POC00"
+      ],
+      "status": "partial",
+      "kind": "mixed",
+      "evidence": [
+        "https://github.com/EagleFox31/CamerSchool/pull/37",
+        "https://github.com/EagleFox31/CamerSchool/pull/40",
+        "https://github.com/EagleFox31/CamerSchool/pull/42",
+        "https://github.com/EagleFox31/CamerSchool/pull/43",
+        "https://github.com/EagleFox31/CamerSchool/pull/44",
+        "https://github.com/EagleFox31/CamerSchool/pull/46"
+      ],
+      "note": "Réutiliser 03-03 qualifié et preuves existantes ; ne pas assimiler les PR à une qualification totale.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "STORAGE",
+      "title": "Qualification restante Storage",
+      "roadmapTaskIds": [
+        "04-01",
+        "04-02",
+        "04-03",
+        "04-04",
+        "04-05",
+        "04-06",
+        "04-07",
+        "04-08",
+        "04-09",
+        "04-10"
+      ],
+      "predecessors": [
+        "POC00"
+      ],
+      "status": "partial",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "ST-02 preuves isolées acquises ; activation autorisée, scope et cache edge restants.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "SEC",
+      "title": "Architecture et sécurité : critères restants",
+      "roadmapTaskIds": [
+        "02-01",
+        "02-02",
+        "02-03",
+        "02-04",
+        "02-05",
+        "02-06",
+        "02-07"
+      ],
+      "predecessors": [
+        "POC00",
+        "DB"
+      ],
+      "status": "partial",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "Contrats, ADR, ASVS, AppFactory, preuves techniques du socle ; pas de qualification production.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "GF04",
+      "title": "Revue de sortie des 36 critères",
+      "roadmapTaskIds": [],
+      "predecessors": [
+        "SCOPE",
+        "GROUP_ADR",
+        "DB",
+        "STORAGE",
+        "SEC"
+      ],
+      "status": "blocked_gate",
+      "kind": "human",
+      "evidence": [
+        "https://github.com/EagleFox31/CamerSchool/blob/main/docs/engineering/PHASE_01_04_QUALIFICATION_GATE.md"
+      ],
+      "note": "01-03/04 déjà qualifiés documentaire ; registre fait foi. Interdit de démarrer 05 avant sortie explicite.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "OPS",
+      "title": "Database Operations",
+      "roadmapTaskIds": [
+        "05-01",
+        "05-02",
+        "05-03",
+        "05-04",
+        "05-05",
+        "05-06",
+        "05-07",
+        "05-08"
+      ],
+      "predecessors": [
+        "GF04"
+      ],
+      "status": "planned",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "API",
+      "title": "Socle backend, droits, API et workers",
+      "roadmapTaskIds": [
+        "06-01",
+        "06-02",
+        "06-03",
+        "06-04",
+        "06-05",
+        "06-06",
+        "06-07",
+        "06-08",
+        "06-09",
+        "06-10",
+        "06-11",
+        "06-12",
+        "07-01",
+        "07-02",
+        "07-03",
+        "07-04",
+        "07-05",
+        "07-06",
+        "07-07",
+        "07-08",
+        "07-09",
+        "07-10"
+      ],
+      "predecessors": [
+        "OPS"
+      ],
+      "status": "planned",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "UI",
+      "title": "Shell UI, design system et contrats",
+      "roadmapTaskIds": [
+        "08-01",
+        "08-02",
+        "08-03",
+        "08-04",
+        "08-06",
+        "08-07",
+        "08-09"
+      ],
+      "predecessors": [
+        "GF04"
+      ],
+      "status": "planned",
+      "kind": "agent",
+      "evidence": [],
+      "note": "",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "GROUP",
+      "title": "Groupes et institutions E02",
+      "roadmapTaskIds": [
+        "09-01"
+      ],
+      "predecessors": [
+        "API",
+        "UI"
+      ],
+      "status": "planned",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "ENROLL",
+      "title": "Inscriptions et personnel E03",
+      "roadmapTaskIds": [
+        "09-02",
+        "09-03",
+        "09-12"
+      ],
+      "predecessors": [
+        "GROUP"
+      ],
+      "status": "planned",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "FIN",
+      "title": "Finance et reçus E04",
+      "roadmapTaskIds": [
+        "09-06",
+        "09-07",
+        "10-05"
+      ],
+      "predecessors": [
+        "ENROLL"
+      ],
+      "status": "planned",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "RESULT",
+      "title": "Notes, grille, offline, bulletins E05",
+      "roadmapTaskIds": [
+        "08-05",
+        "08-08",
+        "09-08",
+        "10-05"
+      ],
+      "predecessors": [
+        "ENROLL"
+      ],
+      "status": "planned",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "INTEROP",
+      "title": "Contrats et résultats Virtual Learn E06",
+      "roadmapTaskIds": [
+        "10-01",
+        "10-02",
+        "10-03"
+      ],
+      "predecessors": [
+        "RESULT"
+      ],
+      "status": "planned",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "Contrat bilatéral et POC-06 ; pas de dépendance runtime.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "ATTEND",
+      "title": "Extension conditionnelle : présences",
+      "roadmapTaskIds": [
+        "09-05"
+      ],
+      "predecessors": [
+        "ENROLL",
+        "FREEZE"
+      ],
+      "status": "planned_conditional",
+      "kind": "mixed",
+      "evidence": [
+        "https://github.com/EagleFox31/CamerSchool/commit/57e67d2b1e8251d3bb7a21b883513f70114a71a7"
+      ],
+      "note": "Modèle SQL candidat réutilisable ; API, UI, droits, recette restent.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "PARENT",
+      "title": "Extension conditionnelle : portail parents",
+      "roadmapTaskIds": [
+        "09-10"
+      ],
+      "predecessors": [
+        "FIN",
+        "RESULT",
+        "FREEZE"
+      ],
+      "status": "planned_conditional",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "Réutiliser relations responsables et Auth ; autorisation relationnelle, lecture seule, documents et cache à qualifier ; présences affichées seulement si disponibles.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "TRANSFER",
+      "title": "Extension conditionnelle : transfert interne",
+      "roadmapTaskIds": [
+        "09-02"
+      ],
+      "predecessors": [
+        "ENROLL",
+        "FREEZE"
+      ],
+      "status": "planned_conditional",
+      "kind": "mixed",
+      "evidence": [
+        "https://github.com/EagleFox31/CamerSchool/commit/7c7ea640a68a6b9a694292eb23671707d52ca93e"
+      ],
+      "note": "Réutiliser candidat transactionnel ; workflow UI/API, approbations et tests restants.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "FREEZE",
+      "title": "Décision de livraison des extensions",
+      "roadmapTaskIds": [
+        "01-02"
+      ],
+      "predecessors": [
+        "SCOPE"
+      ],
+      "status": "blocked_external",
+      "kind": "human",
+      "evidence": [],
+      "note": "Arbitrage avant lancement de leur implémentation ; selon terrain, capacité et preuves ; aucune exclusion implicite.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "QUALITY",
+      "title": "Qualité, sécurité, performance et release",
+      "roadmapTaskIds": [
+        "11-01",
+        "11-02",
+        "11-03",
+        "11-04",
+        "11-05",
+        "11-06",
+        "11-07",
+        "11-08",
+        "12-01",
+        "12-02",
+        "12-03",
+        "12-04"
+      ],
+      "predecessors": [
+        "FIN",
+        "RESULT",
+        "INTEROP",
+        "FREEZE"
+      ],
+      "status": "planned",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "Ajouter comme prédécesseurs les extensions retenues ; aucune livraison conditionnelle sans recette.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "PILOT",
+      "title": "Pilote terrain G3 et formation",
+      "roadmapTaskIds": [
+        "12-05",
+        "12-06",
+        "12-07"
+      ],
+      "predecessors": [
+        "QUALITY"
+      ],
+      "status": "planned",
+      "kind": "human",
+      "evidence": [],
+      "note": "Minimum historique proposé de trois semaines à confirmer ; accès écoles et données soumis aux autorisations.",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "STABILIZE",
+      "title": "Stabilisation et correction",
+      "roadmapTaskIds": [
+        "12-08"
+      ],
+      "predecessors": [
+        "PILOT"
+      ],
+      "status": "planned",
+      "kind": "mixed",
+      "evidence": [],
+      "note": "",
+      "remainingCalendarDays": null
+    },
+    {
+      "id": "GO",
+      "title": "Go/No-Go SchoolOS et lancement conjoint",
+      "roadmapTaskIds": [
+        "12-09",
+        "12-10"
+      ],
+      "predecessors": [
+        "STABILIZE"
+      ],
+      "status": "blocked_gate",
+      "kind": "human",
+      "evidence": [],
+      "note": "Go/No-Go des deux produits, validation conjointe ; septembre 2027 reste cible commerciale, non prédiction.",
+      "remainingCalendarDays": null
+    }
+  ]
+}

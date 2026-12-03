@@ -6485,6 +6485,68 @@ export interface components {
                     minimumWeeks?: number;
                 }[];
             };
+            /** @enum {string} */
+            empiricalPlanningState?: "missing" | "available" | "invalid" | "unavailable";
+            empiricalPlanning?: {
+                version: number;
+                model: string;
+                projectId: string;
+                asOf: string;
+                status: string;
+                canonicalForForecast: boolean;
+                sourceCommit: string;
+                commercialTarget: string;
+                legacyScenario: {
+                    path: string;
+                    originalBlob: string;
+                    pertHours: number;
+                    referenceOnly: boolean;
+                };
+                observations: {
+                    commitSearchByUtcDate: {
+                        [key: string]: number;
+                    };
+                    mergedPRSearchCount: number;
+                    qualifiedFoundationCriteria: number;
+                    totalFoundationCriteria: number;
+                    samples: {
+                        kind: string;
+                        class: string;
+                        start: string;
+                        end: string;
+                        startRef?: string;
+                        endRef: string;
+                        scope: string;
+                        elapsedMinutes: number;
+                    }[];
+                };
+                capacity: {
+                    humanReviewHoursPerWeek: number | null;
+                    agentConcurrencyObserved: number | null;
+                    agentExecutionHours: number | null;
+                    ciWaitHours: number | null;
+                    policy: string;
+                };
+                forecast: {
+                    status: string;
+                    technicalReadyDate: string | null;
+                    p50: number | null;
+                    p80: number | null;
+                    reason: string;
+                    scenarioRule: string;
+                };
+                packages: {
+                    id: string;
+                    title: string;
+                    roadmapTaskIds: string[];
+                    predecessors: string[];
+                    status: string;
+                    kind: string;
+                    evidence: string[];
+                    note: string;
+                    remainingCalendarDays: number | null;
+                }[];
+            };
         };
     };
     responses: never;
