@@ -1,7 +1,7 @@
 import type { Me, Task } from "@trigenys/studio-contracts";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { useDecide, useProducts, useTask, useTransition, useTransitionHistory } from "../api/queries";
+import { useDecide, useProducts, useTask, useTransition, useTransitionHistory, useUpdateTask } from "../api/queries";
 import { Assistant } from "../components/Assistant";
 import { Comments } from "../components/Comments";
 import { Dossier } from "../components/Dossier";
@@ -22,6 +22,8 @@ export function TaskPage({ me }: { me: Me }) {
   const products = useProducts();
   const transition = useTransition(id);
   const decide = useDecide(id);
+  const archive = useUpdateTask(id);
+  const [archiveReason, setArchiveReason] = useState("");
   const [comment, setComment] = useState("");
   const [pendingTo, setPendingTo] = useState<Task["state"] | null>(null);
   const [reason, setReason] = useState("");
@@ -31,7 +33,8 @@ export function TaskPage({ me }: { me: Me }) {
   const t = task.data;
   const busy = transition.isPending || decide.isPending;
   const actionError = transition.error ?? decide.error;
-  const writer = canWrite(me, t.productId);
+  const writer = !t.archivedAt && canWrite(me, t.productId);
+  const canArchive = writer && t.state === "qualifying" && !t.assigneeId && !t.latestVersion && !t.latestApproval && me.grants.some(g => g.role === "admin" && (g.productId === null || g.productId === t.productId));
   const reviewable = t.state === "awaiting_approval" && canReview(me, t.productId);
   const isAuthor = t.latestVersion?.authorId === me.userId;
   const frozen = FROZEN_STATES.has(t.state);
@@ -66,7 +69,7 @@ export function TaskPage({ me }: { me: Me }) {
         </p>
         <h1 id="task-title">{t.title}</h1>
         <p className="task-meta">
-          <span className={`chip chip-state state-${t.state}`}>{STATE_LABELS[t.state]}</span>
+          <span className={`chip chip-state state-${t.state}`}>{t.archivedAt ? "Archivée" : STATE_LABELS[t.state]}</span>
           {t.dueAt ? <time dateTime={t.dueAt}>Échéance {dateFmt.format(new Date(t.dueAt))}</time> : <span>Sans échéance</span>}
           <span>Priorité {t.priority}</span>
           {t.assigneeId === me.userId ? <span>Assignée à vous</span> : null}
@@ -76,6 +79,8 @@ export function TaskPage({ me }: { me: Me }) {
           <p><strong>Prochaine étape :</strong> {visualMission && t.state === "preparing" ? "Préparer le compte rendu des propositions de visuels" : visualMission && t.state === "approved" ? "Consulter la validation et suivre le brief ; aucune diffusion implicite" : NEXT_ACTION[t.state]}</p>
         </div>
         <p className="actions"><a className="btn" href="#content-title">{visualMission ? "Compte rendu" : "Rédiger ou corriger"}</a><a className="btn" href="#dossier-title">Sources</a><a className="btn" href="#visuals-title">Visuels</a><a className="btn btn-primary" href="#actions-title">Prochaine action</a></p>
+        {t.archivedAt ? <p role="status">Tâche archivée : historique conservé, lecture seule.</p> : null}
+        {canArchive ? <details className="card card-details"><summary>Archiver la tâche inutilisée</summary><form className="stack" onSubmit={e => { e.preventDefault(); archive.mutate({ version: t.version, archiveReason: archiveReason.trim() }); }}><p>Cette tâche disparaîtra des vues opérationnelles, sans supprimer son historique.</p><label htmlFor="archive-reason">Motif obligatoire</label><textarea id="archive-reason" required maxLength={2000} value={archiveReason} onChange={e => setArchiveReason(e.target.value)} />{archive.isError ? <ErrorState error={archive.error} /> : null}<button type="submit" className="btn btn-danger" disabled={!archiveReason.trim() || archive.isPending}>Confirmer l’archivage</button></form></details> : null}
         {writer ? (
           <details className="card card-details">
             <summary>Modifier la tâche</summary>
@@ -151,7 +156,7 @@ export function TaskPage({ me }: { me: Me }) {
 
       <section aria-labelledby="comments-title" className="card">
         <h2 id="comments-title">Commentaires</h2>
-        <Comments taskId={t.id} me={me} />
+        <Comments taskId={t.id} me={me} readOnly={Boolean(t.archivedAt)} />
       </section>
 
       <section aria-labelledby="actions-title" className="card">
