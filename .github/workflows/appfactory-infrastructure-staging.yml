@@ -4,6 +4,11 @@ name: AppFactory staging infrastructure
 # The exact workflow identity is allowed by AppFactory, only on main/dispatch.
 on:
   workflow_dispatch:
+    inputs:
+      prepare_hyperdrive:
+        description: Prepare the isolated staging Hyperdrive after Neon qualification
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -97,3 +102,45 @@ jobs:
             }
             await core.summary.addRaw('Staging Neon reconciliation: ' + p.status +
               '. Migration lease scope verified. No migration or deployment executed. Runtime secret metadata must be verified separately.\n').write();
+
+      - name: Prepare isolated staging Hyperdrive (no Worker deployment)
+        if: inputs.prepare_hyperdrive
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const repository = context.repo.owner + '/' + context.repo.repo;
+            const token = await core.getIDToken('appfactory-api');
+            core.setSecret(token);
+            let response;
+            try {
+              response = await fetch('https://appfactory-api.lawrynnjennifer.workers.dev/infrastructure/hyperdrive/studio-staging/prepare', {
+                method: 'POST',
+                headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+                body: JSON.stringify({repository, environment:'staging'}),
+                signal: AbortSignal.timeout(120000),
+                redirect:'error'
+              });
+            } catch { throw new Error('Hyperdrive preparation request failed; verify provider inventory before retrying.'); }
+            let payload;
+            try { payload = await response.json(); }
+            catch { throw new Error('Hyperdrive preparation returned invalid JSON (HTTP ' + response.status + ').'); }
+            const allowed = new Set([
+              'STUDIO_STAGING_HYPERDRIVE_FORBIDDEN', 'HYPERDRIVE_STAGING_PROFILE_NOT_QUALIFIED',
+              'HYPERDRIVE_STAGING_RECOVERY_REQUIRED', 'HYPERDRIVE_FREE_LIMIT_REACHED',
+              'HYPERDRIVE_NAME_AMBIGUOUS', 'HYPERDRIVE_MARKER_MISMATCH',
+              'CLOUDFLARE_TOKEN_PERMISSION_REQUIRED', 'HYPERDRIVE_STAGING_PREPARATION_FAILED',
+              'HYPERDRIVE_MARKER_INVALID', 'HYPERDRIVE_DATABASE_PROFILE_INVALID'
+            ]);
+            const result = payload?.infrastructure;
+            if (!response.ok || payload?.status !== 'PREPARED' ||
+                result?.repository !== repository || result?.worker !== 'trigenys-studio-staging-api' ||
+                result?.hyperdrive?.name !== 'trigenys-studio-staging' ||
+                !/^[a-f0-9]{32}$/.test(result?.hyperdrive?.id || '') ||
+                typeof result?.hyperdrive?.created !== 'boolean' ||
+                result?.hyperdrive?.updated !== false || result?.binding?.name !== 'HYPERDRIVE' ||
+                result?.binding?.configured !== false || result?.binding?.deferredToDeploy !== true ||
+                result?.marker?.path !== '.appfactory/hyperdrive.staging.json') {
+              const code = allowed.has(payload?.error) ? payload.error : 'UNEXPECTED_RESPONSE';
+              throw new Error('Staging Hyperdrive preparation blocked: ' + code + ' (HTTP ' + response.status + '). Inspect inventory before retry.');
+            }
+            await core.summary.addRaw('Isolated staging Hyperdrive prepared; binding deferred to deployment. No Worker release or migration.\n').write();
