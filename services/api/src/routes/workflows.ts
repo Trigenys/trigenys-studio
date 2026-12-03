@@ -22,6 +22,7 @@ const RunSchema = z.object({
   }),
 });
 export interface WorkflowBrokerBinding {
+  probeApprovedWorkflow?(contract: typeof workflowContract): Promise<unknown>;
   dispatchApprovedWorkflow(contract: typeof workflowContract, actorId: string): Promise<unknown>;
   getApprovedWorkflowRun(contract: typeof workflowContract): Promise<unknown>;
 }
