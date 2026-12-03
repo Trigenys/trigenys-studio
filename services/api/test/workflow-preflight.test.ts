@@ -45,3 +45,11 @@ it("rejects wrong contract, action scope and unavailable RPC",async()=>{
   const f=fixture(null);f.probe.mockRejectedValueOnce(Error("secret provider detail"));
   expect(await probeWorkflowBroker(f.env)).toEqual({enabled:true,passed:false,code:"WORKFLOW_PROBE_UNAVAILABLE"});
 });
+
+it("preserves allowlisted installation permission refusals without dispatch",async()=>{
+  for(const code of ["WORKFLOW_ACTIONS_WRITE_NOT_GRANTED","WORKFLOW_CONTENTS_READ_NOT_GRANTED","WORKFLOW_INSTALLATION_MISMATCH","WORKFLOW_INSTALLATION_HTTP_404"]){
+    const f=fixture({status:"BLOCKED",code});
+    expect(await probeWorkflowBroker(f.env)).toEqual({enabled:true,passed:false,code});
+    expect(f.dispatch).not.toHaveBeenCalled();
+  }
+});
