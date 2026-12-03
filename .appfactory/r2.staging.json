@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "provider": "cloudflare-r2",
+  "repository": "Trigenys/trigenys-studio",
+  "environment": "staging",
+  "accountId": "28007ba3301ed34cfeb04c2a19b68e9f",
+  "bucketName": "staging-trigenys-studio-media-isolated",
+  "creationDate": "2026-12-03T22:15:42.185Z"
+}
