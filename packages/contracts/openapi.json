@@ -7585,7 +7585,7 @@
             }
           },
           "422": {
-            "description": "Idempotency-Key reused for a different request",
+            "description": "Idempotency-Key reused for a different request, or assignee without access to the product",
             "content": {
               "application/problem+json": {
                 "schema": {

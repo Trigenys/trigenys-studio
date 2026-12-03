@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { and, desc, eq, notLike, sql, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
 import { audited } from "../auth/audit.ts";
+import { assertAssignable, notificationChannels, queueAssignmentNotice } from "../alerts/assignment.ts";
 import { authorize } from "../auth/middleware.ts";
 import type { Db } from "../db/client.ts";
 import { IMPORT_ORIGINS, IMPORT_STATUSES, importItem, product, task, taskSource, type ImportOrigin } from "../db/schema.ts";
@@ -245,7 +246,7 @@ const linkImport = createRoute({
     403: problemResponse("Not allowed on this product"),
     404: problemResponse("Unknown import or product"),
     409: problemResponse("Item already linked or ignored"),
-    422: problemResponse("Idempotency-Key reused for a different request"),
+    422: problemResponse("Idempotency-Key reused for a different request, or assignee without access to the product"),
   },
 });
 
@@ -356,6 +357,7 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
           details: { origin: item.origin, externalRef: item.externalRef, type: body.type },
         },
         async (tx) => {
+          if (body.assigneeId) await assertAssignable(tx, body.productId, body.assigneeId);
           const [created] = await tx
             .insert(task)
             .values({
@@ -382,6 +384,13 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
             .where(and(eq(importItem.id, id), eq(importItem.status, "new")))
             .returning();
           if (!linked) throw new ProblemError(409, "Item already decided");
+          await queueAssignmentNotice(tx, {
+            taskId: created!.id,
+            version: created!.version,
+            assigneeId: created!.assigneeId,
+            previousAssigneeId: null,
+            actorId: principal.userId,
+          }, notificationChannels(c.env, "task_assigned"));
           return linked;
         },
       );
