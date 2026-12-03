@@ -176,7 +176,8 @@ export async function refreshRoadmapEvent(request: Request, env: Bindings): Prom
   if(env.ROADMAP_EVENT_REFRESH_ENABLED!=="true" || env.ROADMAP_SYNC_ENABLED!=="true" ||
      !env.VISUALS || !env.ROADMAP_BROKER?.authorizeRoadmapRefresh) return reply(503,"unavailable");
   // No client-supplied project, commit, URL or payload. The signed claim chooses scope.
-  if(request.body!==null || new URL(request.url).search) return reply(400,"invalid-request");
+  const length=request.headers.get("content-length");
+  if(new URL(request.url).search || (length!==null && length!=="0")) return reply(400,"invalid-request");
   const authorization=request.headers.get("authorization");
   if(!authorization || !/^Bearer [A-Za-z0-9_.-]+$/.test(authorization) || authorization.length>16384) return reply(401,"unauthorized");
   try {
@@ -184,6 +185,23 @@ export async function refreshRoadmapEvent(request: Request, env: Bindings): Prom
     const grant=EventAuthorizationSchema.safeParse(await broker.authorizeRoadmapRefresh!(authorization));
     if(!grant.success || grant.data.status==="unavailable") return reply(503,"unavailable");
     if(grant.data.status==="denied") return reply(403,"forbidden");
+    // Workers may expose a non-null ReadableStream for a zero-byte HTTP POST.
+    // Inspect only after authentication; reject any payload, without buffering it.
+    if(request.body!==null){
+      const reader=request.body.getReader();
+      let empty=false;
+      try{
+        for(let i=0;i<4;i++){
+          const part=await reader.read();
+          if(part.done){empty=true;break;}
+          if(part.value.byteLength!==0)break;
+        }
+      }finally{
+        void reader.cancel().catch(()=>undefined);
+        reader.releaseLock();
+      }
+      if(!empty)return reply(400,"invalid-request");
+    }
     const {projectId:id,commit}=grant.data;
     const prior=await load(bucket);
     const old=prior.cache?.items.find(i=>i.id===id);
