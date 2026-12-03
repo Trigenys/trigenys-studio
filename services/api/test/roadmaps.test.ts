@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { product } from "../src/db/schema.ts";
 import { normalizeRoadmap, displayRoadmaps, probeRoadmaps, refreshRoadmaps } from "../src/roadmaps/sync.ts";
 import type { Bindings } from "../src/env.ts";
@@ -126,4 +127,59 @@ it("preflight rejects invalid registry without exposing source payloads",async()
  const env:Bindings={ROADMAP_SYNC_ENABLED:"probe",ROADMAP_BROKER:{listRoadmapProjects:async()=>["schoolos","schoolos"],readRoadmap:async()=>success}};
  await expect(probeRoadmaps(env)).rejects.toThrow("ROADMAP_REGISTRY_DUPLICATE");
  await expect(probeRoadmaps({...env,ROADMAP_BROKER:{...env.ROADMAP_BROKER!,listRoadmapProjects:async()=>[]}})).rejects.toThrow();
+});
+
+const empiricalPlan=JSON.parse(readFileSync(new URL("./fixtures/empirical-planning.schoolos.json",import.meta.url),"utf8"));
+const empiricalNow=Math.max(now,Date.parse(empiricalPlan.asOf)+1000);
+const empiricalSource={...success,observedAt:new Date(empiricalNow).toISOString(),manifest:{...success.manifest,
+ phases:[{id:"01",title:"Fixture",tasks:[...new Set<string>(empiricalPlan.packages.flatMap((p:{roadmapTaskIds:string[]})=>p.roadmapTaskIds))].map(id=>({id,title:id,status:"planned"}))},{id:"02",title:"Next",tasks:[]}]},
+ empiricalPlanningState:"available",empiricalPlanning:empiricalPlan};
+it("preserves actual empirical source fixture, dependencies and null forecast without inferring completion",()=>{
+ const r=normalizeRoadmap("schoolos",empiricalSource,empiricalNow);
+ expect(r.empiricalPlanningState).toBe("available");expect(r.empiricalPlanning).toEqual(empiricalPlan);
+ expect(r.empiricalPlanning?.packages).toHaveLength(24);
+ expect(r.empiricalPlanning?.forecast.technicalReadyDate).toBeNull();
+ expect(r.empiricalPlanning?.capacity.agentExecutionHours).toBeNull();
+ expect(r.planningState).toBe("unavailable");
+ expect(r.phases[0]?.tasks.every(t=>t.status==="planned")).toBe(true);
+});
+it("isolates invalid empirical plan from roadmap and rejects fabricated timing, unsafe references and cyclic dependencies",()=>{
+ const p=empiricalPlan, a=p.packages[0], b=p.packages[1], sample=p.observations.samples[0];
+ for(const empiricalPlanning of [
+  {...p,projectId:"other"}, {...p,version:2}, {...p,canonicalForForecast:false},
+  {...p,forecast:{...p.forecast,p50:5}}, {...p,asOf:"2026-02-31T00:00:00Z"},
+  {...p,capacity:{...p.capacity,agentConcurrencyObserved:-1}},
+  {...p,observations:{...p.observations,qualifiedFoundationCriteria:37}},
+  {...p,observations:{...p.observations,samples:[{...sample,elapsedMinutes:42}]}},
+  {...p,observations:{...p.observations,samples:[{...sample,endRef:"https://example.invalid/private"}]}},
+  {...p,packages:[{...a,roadmapTaskIds:["unknown"]}]},
+  {...p,packages:[{...a,remainingCalendarDays:0}]},
+  {...p,packages:[a,a]}, {...p,packages:[{...a,predecessors:[b.id]},{...b,predecessors:[a.id]}]},
+  {...p,packages:[{...a,predecessors:["missing"]}]},
+  {...p,packages:[{...a,evidence:["javascript:alert(1)"]}]}
+ ]){
+  const r=normalizeRoadmap("schoolos",{...empiricalSource,empiricalPlanning},empiricalNow);
+  expect(r.empiricalPlanningState).toBe("invalid");expect(r.empiricalPlanning).toBeUndefined();expect(r.phases).toHaveLength(2);
+ }
+ expect(normalizeRoadmap("schoolos",{...empiricalSource,empiricalPlanningState:"unknown"},empiricalNow).empiricalPlanningState).toBe("invalid");
+ for(const state of ["missing","unavailable"]){
+  const r=normalizeRoadmap("schoolos",{...empiricalSource,empiricalPlanningState:state},empiricalNow);
+  expect(r.empiricalPlanningState).toBe(state);expect(r.empiricalPlanning).toBeUndefined();
+ }
+ expect(normalizeRoadmap("schoolos",success,now).empiricalPlanningState).toBe("unavailable");
+});
+it("stores empirical source in private cache, clears it on successful missing response, omits denied source",async()=>{
+ const s=fakeStorage();let result:unknown={...empiricalSource,observedAt:new Date().toISOString()};
+ // A clock prior to this historical source cannot legitimately validate it.
+ const clock=Date.now();
+ if(clock< Date.parse(empiricalPlan.asOf)-60_000){
+  result={...empiricalSource,observedAt:new Date(clock).toISOString(),empiricalPlanning:{...empiricalPlan,asOf:new Date(clock).toISOString(),observations:{...empiricalPlan.observations,commitSearchByUtcDate:{},samples:[]}}};
+ }
+ const env:Bindings={VISUALS:s.bucket,ROADMAP_SYNC_ENABLED:"true",ROADMAP_BROKER:{listRoadmapProjects:async()=>["schoolos"],readRoadmap:async()=>result}};
+ await refreshRoadmaps(env,clock-1000);
+ expect(s.value()?.items[0].empiricalPlanningState).toBe("available");
+ result={...success,observedAt:new Date().toISOString(),empiricalPlanningState:"missing"};
+ await refreshRoadmaps(env,clock-999);
+ expect(s.value()?.items[0].empiricalPlanningState).toBe("missing");expect(s.value()?.items[0].empiricalPlanning).toBeUndefined();
+ result={status:"denied"};await refreshRoadmaps(env,clock-998);expect(s.value()?.items).toEqual([]);
 });
