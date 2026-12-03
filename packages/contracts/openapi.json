@@ -11332,6 +11332,289 @@
           }
         }
       }
+    },
+    "/workflows/dispatch": {
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Dispatch the explicitly approved staging R2 workflow once (global administrators only)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contract": {
+                    "type": "string",
+                    "enum": [
+                      "studio-staging-r2:v1"
+                    ]
+                  }
+                },
+                "required": [
+                  "contract"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded dispatch receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "DISPATCHED",
+                        "ALREADY_DISPATCHED"
+                      ]
+                    },
+                    "contract": {
+                      "type": "string",
+                      "enum": [
+                        "studio-staging-r2:v1"
+                      ]
+                    },
+                    "runId": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "contract",
+                    "runId"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Global administrator required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Workflow recovery required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Workflow broker unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/status": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read the exact recorded staging workflow run (global administrators only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "studio-staging-r2:v1"
+              ]
+            },
+            "required": true,
+            "name": "contract",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded workflow run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "AVAILABLE"
+                      ]
+                    },
+                    "contract": {
+                      "type": "string",
+                      "enum": [
+                        "studio-staging-r2:v1"
+                      ]
+                    },
+                    "run": {
+                      "type": "object",
+                      "properties": {
+                        "runId": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "queued",
+                            "in_progress",
+                            "completed",
+                            "waiting",
+                            "requested",
+                            "pending"
+                          ]
+                        },
+                        "conclusion": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "success",
+                            "failure",
+                            "cancelled",
+                            "skipped",
+                            "timed_out",
+                            "action_required",
+                            "neutral",
+                            "stale",
+                            "startup_failure",
+                            null
+                          ]
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "runId",
+                        "status",
+                        "conclusion",
+                        "url"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "contract",
+                    "run"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Global administrator required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Workflow recovery required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Workflow broker unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {}
