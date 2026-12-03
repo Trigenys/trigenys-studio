@@ -2,6 +2,7 @@ import { z } from "@hono/zod-openapi";
 import type { Bindings } from "../env.ts";
 import { PlanningStateSchema, RoadmapIssueSchema, RoadmapSnapshotSchema, type RoadmapSnapshot } from "./contract.ts";
 import { normalizePlanning } from "./planning.ts";
+import { normalizeEmpiricalPlanning } from "./empirical-planning.ts";
 
 // Only this server-controlled key is used, never exposed via the media API.
 // Existing Studio private R2 bucket, no PostgreSQL cache table or new cron trigger.
@@ -22,7 +23,7 @@ const ManifestSchema = RoadmapSnapshotSchema.pick({
 const BrokerResultSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("ok"), repository: repoName, commit: z.string().regex(/^[a-f0-9]{40}$/),
     observedAt: z.iso.datetime(), manifest: ManifestSchema, projectName: z.string().nullable(),
-    issues: z.array(RoadmapIssueSchema.omit({url:true})).max(300), planningState: PlanningStateSchema.optional(), planning: z.unknown().optional() }),
+    issues: z.array(RoadmapIssueSchema.omit({url:true})).max(300), planningState: PlanningStateSchema.optional(), planning: z.unknown().optional(), empiricalPlanningState: z.unknown().optional(), empiricalPlanning: z.unknown().optional() }),
   z.object({ status: z.literal("denied") }),
   z.object({ status: z.literal("unavailable") }),
   z.object({ status: z.literal("invalid") }),
@@ -57,12 +58,19 @@ export function normalizeRoadmap(id: string, payload: unknown, now: number): Roa
   const backlog = r.issues.map(i => ({...i, url: root + "/issues/" + i.number})).sort((a,b) => a.number-b.number);
   const planning = r.planningState === "available" ? normalizePlanning(r.planning,id,new Set(tasks.map(t=>t.id)),new Set(r.issues.map(i=>i.number))) : null;
   const planningState = r.planningState === "available" ? (planning ? "available" : "invalid") : r.planningState ?? "unavailable";
+  const empiricalState = PlanningStateSchema.safeParse(r.empiricalPlanningState);
+  const empiricalPlanning = empiricalState.success && empiricalState.data === "available"
+    ? normalizeEmpiricalPlanning(r.empiricalPlanning,id,new Set(tasks.map(t=>t.id)),now) : null;
+  const empiricalPlanningState = empiricalState.success
+    ? (empiricalState.data === "available" ? (empiricalPlanning ? "available" : "invalid") : empiricalState.data)
+    : r.empiricalPlanningState === undefined ? "unavailable" : "invalid";
   // Never convert issue closure or AppFactory metadata into an engineering status.
   const {schemaVersion: _version, roadmapPath, ...plan} = m;
   return RoadmapSnapshotSchema.parse({
     ...plan, sourceCommit: r.commit, sourceUrl: root + "/blob/" + r.commit + "/" + roadmapPath,
     repository: r.repository, projectName: r.projectName, syncedAt: r.observedAt, syncStatus: "synced",
     planningState, ...(planning ? {planning} : {}),
+    empiricalPlanningState, ...(empiricalPlanning ? {empiricalPlanning} : {}),
     backlog, epics: backlog.filter(i=>i.kind==="epic").map(i=>({id:String(i.number), title:i.title, url:i.url})),
   });
 }
