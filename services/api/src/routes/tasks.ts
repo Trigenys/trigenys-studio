@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { and, asc, desc, eq, inArray, lte, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lte, type SQL } from "drizzle-orm";
 import { assertAssignable, notificationChannels, queueAssignmentNotice } from "../alerts/assignment.ts";
 import { reconcileTaskAlerts } from "../alerts/reconcile.ts";
 import { audited, recordAudit } from "../auth/audit.ts";
@@ -12,6 +12,7 @@ import {
   approval,
   comment,
   contentVersion,
+  delivery,
   product,
   task,
   taskTransition,
@@ -58,6 +59,7 @@ export const TaskSchema = z
     createdBy: z.string().nullable(),
     createdAt: iso,
     updatedAt: iso,
+    archivedAt: iso.nullable().optional(),
   })
   .openapi("Task");
 
@@ -143,6 +145,7 @@ const UpdateTaskSchema = z
     priority: z.number().int().min(0).max(3).optional(),
     dueAt: iso.nullable().optional(),
     assigneeId: z.string().nullable().optional(),
+    archiveReason: z.string().trim().min(1).max(2000).optional(),
   })
   .openapi("UpdateTask");
 
@@ -201,6 +204,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const serialiseTask = (t: TaskRow) => ({
   ...t,
   dueAt: t.dueAt?.toISOString() ?? null,
+  archivedAt: t.archivedAt?.toISOString() ?? null,
   createdAt: t.createdAt.toISOString(),
   updatedAt: t.updatedAt.toISOString(),
 });
@@ -231,6 +235,7 @@ export const taskResource = async (c: { req: { param: (k: string) => string | un
 export const snapshotOr404 = async (db: Db, id: string, lock = false): Promise<TaskSnapshot> => {
   const s = await loadSnapshot(db, id, lock);
   if (!s) throw new ProblemError(404, "Unknown task");
+  if (lock && s.task.archivedAt) throw new ProblemError(409, "Archived task is read-only");
   return s;
 };
 
@@ -497,7 +502,7 @@ export const taskRoutes = new OpenAPIHono<AppEnv>()
     const q = c.req.valid("query");
     const principal = c.var.principal!;
     const scope = readableProducts(principal);
-    const where: SQL[] = [];
+    const where: SQL[] = [isNull(task.archivedAt)];
     if (scope) where.push(inArray(task.productId, scope.length ? scope : ["-"]));
     if (q.productId) where.push(eq(task.productId, q.productId));
     if (q.state) where.push(eq(task.state, q.state));
@@ -561,9 +566,32 @@ export const taskRoutes = new OpenAPIHono<AppEnv>()
 
   .openapi(updateTask, async (c) => {
     const { id } = c.req.valid("param");
-    const { version, ...patch } = c.req.valid("json");
+    const { version, archiveReason, ...patch } = c.req.valid("json");
     const principal = c.var.principal!;
     const db = c.var.db;
+    if (archiveReason !== undefined) {
+      if (Object.keys(patch).length) throw new ProblemError(400, "Archive cannot be combined with metadata edits");
+      const current = await snapshotOr404(db, id);
+      const resource = await resourceOf(current);
+      const decision = decide("task.archive", principal, resource);
+      if (!decision.allowed) {
+        await recordAudit(db, { actor: principal, action: "task.archive", resource, outcome: "denied", requestId: c.var.requestId, details: { reason: decision.reason } });
+        throw new ProblemError(403, "Forbidden", { detail: decision.reason });
+      }
+      await audited(db, { actor: principal, action: "task.archive", resource, requestId: c.var.requestId, details: { reason: archiveReason } }, async (tx) => {
+        const locked = await snapshotOr404(tx as unknown as Db, id, true);
+        if (locked.task.version !== version) throw new ProblemError(409, "Stale version");
+        const [existingDelivery] = await tx.select({ id: delivery.id }).from(delivery).where(eq(delivery.taskId, id)).limit(1);
+        if (locked.task.state !== "qualifying" || locked.task.assigneeId || locked.latestVersion || locked.latestApproval || locked.assets.length || existingDelivery) {
+          throw new ProblemError(409, "Only unused unassigned qualifying tasks can be archived");
+        }
+        const [row] = await tx.update(task).set({ archivedAt: new Date(), updatedAt: new Date(), version: version + 1 }).where(and(eq(task.id, id), eq(task.version, version), isNull(task.archivedAt))).returning();
+        if (!row) throw new ProblemError(409, "Stale version");
+        return row;
+      });
+      await reconcileTaskAlerts(db, id, principal, c.var.requestId);
+      return c.json(await detail(await snapshotOr404(db, id), principal), 200);
+    }
     const updated = await audited(
       db,
       {
@@ -585,7 +613,7 @@ export const taskRoutes = new OpenAPIHono<AppEnv>()
             version: version + 1,
             updatedAt: new Date(),
           })
-          .where(and(eq(task.id, id), eq(task.version, version)))
+          .where(and(eq(task.id, id), eq(task.version, version), isNull(task.archivedAt)))
           .returning();
         if (!row) throw new ProblemError(409, "Stale version", { detail: "Reload the task and apply the change again" });
         if (patch.assigneeId !== undefined) {
