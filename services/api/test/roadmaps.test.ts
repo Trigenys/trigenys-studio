@@ -183,3 +183,12 @@ it("stores empirical source in private cache, clears it on successful missing re
  expect(s.value()?.items[0].empiricalPlanningState).toBe("missing");expect(s.value()?.items[0].empiricalPlanning).toBeUndefined();
  result={status:"denied"};await refreshRoadmaps(env,clock-998);expect(s.value()?.items).toEqual([]);
 });
+
+it("reconciliation view is cache-only, disabled by default and restricted to global admin",async()=>{
+ expect((await h.request("/roadmaps/reconciliation")).status).toBe(401);
+ expect((await h.request("/roadmaps/reconciliation",{},scoped)).status).toBe(403);
+ expect((await h.request("/roadmaps/reconciliation",{},operator)).status).toBe(403);
+ const res=await h.request("/roadmaps/reconciliation",{},admin);
+ expect(res.status).toBe(200);expect(res.headers.get("cache-control")).toBe("private, no-store");
+ expect(await res.json()).toEqual({state:"disabled",repository:"Trigenys/trigenys-seo-monitor"});
+});
