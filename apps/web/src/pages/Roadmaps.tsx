@@ -6,6 +6,7 @@ import { api, unwrap } from "../api/client";
 import { ErrorState, Loading } from "../components/States";
 import { ProjectPlanning } from "../components/ProjectPlanning";
 import { PortfolioPlanning } from "../components/PortfolioPlanning";
+import { EmpiricalPlanning, isHistoricalPlanning } from "../components/EmpiricalPlanning";
 
 const labels = { planned: "À traiter", prepared: "Préparé", partial: "Partiel" } as const;
 function Roadmap({ roadmap }: { roadmap: RoadmapSnapshot }) {
@@ -25,7 +26,8 @@ function Roadmap({ roadmap }: { roadmap: RoadmapSnapshot }) {
       <summary><strong>{p.id} — {p.title}</strong> · {p.tasks.filter(t => t.status === "prepared").length}/{p.tasks.length} préparés {p.id === roadmap.currentPhase ? " · Phase actuelle" : p.id === roadmap.nextPhase ? " · Prochaine étape" : ""}</summary>
       <ul className="stack">{p.tasks.map(t => <li key={t.id}>{t.title} — <strong>{labels[t.status]}</strong></li>)}</ul>
     </details>)}
-    <ProjectPlanning key={roadmap.id+":"+roadmap.sourceCommit+":"+roadmap.planningState} roadmap={roadmap} />
+    <EmpiricalPlanning key={roadmap.sourceCommit+":"+roadmap.empiricalPlanningState} roadmap={roadmap}/>
+    {isHistoricalPlanning(roadmap)?<details className="card"><summary>Simulation PERT/Gantt historique — comparaison uniquement</summary><p>Ce scénario ne représente pas la prévision empirique du reste à faire.</p><ProjectPlanning key={roadmap.id+":"+roadmap.sourceCommit+":"+roadmap.planningState} roadmap={roadmap} /></details>:<ProjectPlanning key={roadmap.id+":"+roadmap.sourceCommit+":"+roadmap.planningState} roadmap={roadmap} />}
     <h3>Fenêtres prévisionnelles</h3>
     <ol className="stack">{roadmap.milestones.map(m => <li key={m.window}><strong>{m.window}</strong> — {m.goal}</li>)}</ol>
     <h3>Backlog GitHub</h3>
@@ -48,7 +50,7 @@ export function RoadmapsPage({ me }: { me: Me }) {
     {roadmaps.data?.length === 0 ? <p role="status">Aucune roadmap disponible. Vérifiez la synchronisation et les autorisations GitHub.</p> : null}
     {current && roadmaps.data ? <>
       <nav className="product-filter" aria-label="Projets">{roadmaps.data.map(r => <button key={r.id} className="chip-btn" type="button" aria-pressed={current.id === r.id} onClick={() => setSelected(r.id)}>{r.title}</button>)}</nav>
-      <PortfolioPlanning key={roadmaps.data.map(r=>r.id+":"+r.sourceCommit+":"+r.planningState).join("|")} roadmaps={roadmaps.data} />
+      {roadmaps.data.some(isHistoricalPlanning)?<details className="card"><summary>Simulation du portefeuille — scénarios historiques</summary><p>Au moins un plan source est historique. Les résultats ne sont pas une prévision empirique du lancement conjoint.</p><PortfolioPlanning key={roadmaps.data.map(r=>r.id+":"+r.sourceCommit+":"+r.planningState).join("|")} roadmaps={roadmaps.data} /></details>:<PortfolioPlanning key={roadmaps.data.map(r=>r.id+":"+r.sourceCommit+":"+r.planningState).join("|")} roadmaps={roadmaps.data} />}
       <Roadmap key={current.id} roadmap={current} />
     </> : null}
   </article>;
