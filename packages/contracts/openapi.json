@@ -514,6 +514,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "archivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
           }
         },
         "required": [
@@ -792,6 +797,11 @@
               "string",
               "null"
             ]
+          },
+          "archiveReason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
           }
         },
         "required": [
