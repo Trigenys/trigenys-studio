@@ -683,10 +683,11 @@ export const taskRoutes = new OpenAPIHono<AppEnv>()
     const body = c.req.valid("json");
     const principal = c.var.principal!;
     const result = await idempotent(c, { id, ...body }, async () => {
-      const [row] = await c.var.db
-        .insert(comment)
-        .values({ taskId: id, authorId: principal.userId, body: body.body })
-        .returning();
+      const row = await c.var.db.transaction(async (tx) => {
+        await snapshotOr404(tx as unknown as Db, id, true);
+        const [created] = await tx.insert(comment).values({ taskId: id, authorId: principal.userId, body: body.body }).returning();
+        return created!;
+      });
       return { status: 201 as const, body: serialiseComment(row!) };
     });
     return c.json(result.body, result.status);
