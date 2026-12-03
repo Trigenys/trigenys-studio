@@ -40,7 +40,8 @@ export default {
       jobs.push(refreshReconciliation(env,event.scheduledTime).then(report=>console.log("reconciliation",JSON.stringify(report))).catch(()=>console.error("reconciliation refresh failed")));
     }
     // Existing cron only. No workflow mutation is enabled in probe mode.
-    if (env.WORKFLOW_DISPATCH_ENABLED === "probe") {
+    // Permission configuration errors are not transient; bound the probe to one existing hourly slot.
+    if (env.WORKFLOW_DISPATCH_ENABLED === "probe" && new Date(event.scheduledTime).getUTCMinutes() === 0) {
       jobs.push(probeWorkflowBroker(env).then(report => console.log("workflow_rpc_preflight", JSON.stringify(report)))
         .catch(() => console.error("workflow_rpc_preflight failed")));
     }
