@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { product } from "../src/db/schema.ts";
-import { normalizeRoadmap, displayRoadmaps, probeRoadmaps, refreshRoadmaps } from "../src/roadmaps/sync.ts";
+import { normalizeRoadmap, displayRoadmaps, probeRoadmaps, refreshRoadmaps, refreshRoadmapEvent } from "../src/roadmaps/sync.ts";
 import type { Bindings } from "../src/env.ts";
 import { createHarness, type Harness } from "./support/harness.ts";
 
@@ -191,4 +191,57 @@ it("reconciliation view is cache-only, disabled by default and restricted to glo
  const res=await h.request("/roadmaps/reconciliation",{},admin);
  expect(res.status).toBe(200);expect(res.headers.get("cache-control")).toBe("private, no-store");
  expect(await res.json()).toEqual({state:"disabled",repository:"Trigenys/trigenys-seo-monitor"});
+});
+
+it("event refresh only updates authorized project, skips exact replay, leaves hourly slot intact",async()=>{
+ const s=fakeStorage(),slot=now-1000;
+ const vl={...success,repository:"Trigenys/Virtual-Learn",commit:"c".repeat(40),manifest:{...success.manifest,id:"virtual-learn",title:"Virtual Learn"}};
+ let latest=success,calls:string[]=[],grant:unknown={status:"ok",projectId:"schoolos",commit:"b".repeat(40)};
+ const env:Bindings={VISUALS:s.bucket,ROADMAP_SYNC_ENABLED:"true",ROADMAP_EVENT_REFRESH_ENABLED:"true",ROADMAP_BROKER:{
+  listRoadmapProjects:async()=>["schoolos","virtual-learn"],
+  readRoadmap:async id=>{calls.push(id);return id==="schoolos"?latest:vl;},
+  authorizeRoadmapRefresh:async token=>{expect(token).toBe("Bearer fixture.jwt.sig");return grant;}
+ }};
+ await refreshRoadmaps(env,slot); const original=s.value(); calls=[];
+ latest={...success,commit:"b".repeat(40),manifest:{...success.manifest,note:"New roadmap"}};
+ const request=()=>new Request("https://studio.example/internal/roadmaps/refresh",{method:"POST",headers:{authorization:"Bearer fixture.jwt.sig"}});
+ expect(await (await refreshRoadmapEvent(request(),env)).json()).toEqual({status:"refreshed"});
+ expect(calls).toEqual(["schoolos"]);
+ expect(s.value().attemptedAt).toBe(original.attemptedAt);
+ expect(s.value().items.find((i:{id:string})=>i.id==="virtual-learn")).toEqual(original.items.find((i:{id:string})=>i.id==="virtual-learn"));
+ expect(s.value().items.find((i:{id:string})=>i.id==="schoolos").note).toBe("New roadmap");
+ expect(await (await refreshRoadmapEvent(request(),env)).json()).toEqual({status:"already-current"});
+ expect(calls).toEqual(["schoolos"]);
+ // An older delivery reads current authoritative main, not the caller SHA.
+ grant={status:"ok",projectId:"schoolos",commit:"a".repeat(40)};
+ expect((await refreshRoadmapEvent(request(),env)).status).toBe(200);
+ expect(s.value().items.find((i:{id:string})=>i.id==="schoolos").sourceCommit).toBe(latest.commit);
+ grant={status:"denied"}; const previous=s.value();
+ expect((await refreshRoadmapEvent(request(),env)).status).toBe(403);
+ expect(s.value()).toEqual(previous);
+ expect((await refreshRoadmapEvent(request(),{...env,ROADMAP_EVENT_REFRESH_ENABLED:"false"})).status).toBe(503);
+ expect((await refreshRoadmapEvent(new Request(request().url,{method:"POST"}),env)).status).toBe(401);
+ expect((await refreshRoadmapEvent(new Request(request().url+"?project=virtual-learn",{method:"POST",headers:{authorization:"Bearer fixture.jwt.sig"}}),env)).status).toBe(400);
+ expect((await refreshRoadmapEvent(new Request(request().url,{method:"POST",body:"{}",headers:{authorization:"Bearer fixture.jwt.sig"}}),env)).status).toBe(400);
+ expect((await refreshRoadmapEvent(new Request(request().url),env)).status).toBe(405);
+ expect(s.value()).toEqual(previous);
+});
+it("event CAS conflict is retryable; transient failure marks stale and definitive denial removes only source",async()=>{
+ const s=fakeStorage(),slot=now-1000;
+ let payload:unknown=success;
+ const env:Bindings={VISUALS:s.bucket,ROADMAP_SYNC_ENABLED:"true",ROADMAP_EVENT_REFRESH_ENABLED:"true",ROADMAP_BROKER:{
+  listRoadmapProjects:async()=>["schoolos"],readRoadmap:async()=>payload,
+  authorizeRoadmapRefresh:async()=>({status:"ok",projectId:"schoolos",commit:"b".repeat(40)})
+ }};
+ await refreshRoadmaps(env,slot);
+ const request=()=>new Request("https://studio.example/internal/roadmaps/refresh",{method:"POST",headers:{authorization:"Bearer fixture.jwt.sig"}});
+ const previous=s.value();
+ const conflict={get:s.bucket.get.bind(s.bucket),put:async()=>null} as unknown as R2Bucket;
+ expect((await refreshRoadmapEvent(request(),{...env,VISUALS:conflict})).status).toBe(409);
+ expect(s.value()).toEqual(previous);
+ payload={status:"unavailable"};expect((await refreshRoadmapEvent(request(),env)).status).toBe(503);
+ expect(s.value().items[0].syncStatus).toBe("stale");
+ payload={status:"denied"};expect((await refreshRoadmapEvent(request(),env)).status).toBe(403);
+ expect(s.value().items).toEqual([]);
+ expect(s.value().attemptedAt).toBe(previous.attemptedAt);
 });
