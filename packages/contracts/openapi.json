@@ -516,8 +516,10 @@
             "format": "date-time"
           },
           "archivedAt": {
-            "type": "string",
-            "nullable": true,
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           }
         },
