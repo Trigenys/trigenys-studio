@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { auditEvent, importItem, product, taskSource } from "../src/db/schema.ts";
+import { auditEvent, importItem, notificationDispatch, product, task, taskSource } from "../src/db/schema.ts";
 import { createHarness, type Harness } from "./support/harness.ts";
 
 let h: Harness;
@@ -173,4 +173,37 @@ describe("decisions", () => {
     const replay = await post("/imports/sync", { origin: "cms", locale: "en" }, operator);
     expect((await parse(replay)).origins[0].created).toBe(0);
   });
+  it("refuses assignees without product access, then queues one assignment notice on replay", async () => {
+    const outsider = await h.signIn("outside-import-assignment@example.com");
+    const outsiderId = await h.userIdOf(outsider);
+    await h.grant(outsiderId, "operator", "other");
+    const assignee = await h.signIn("valid-import-assignment@example.com");
+    const assigneeId = await h.userIdOf(assignee);
+    await h.grant(assigneeId, "operator", "insight");
+    const [item] = await h.db.insert(importItem).values({
+      origin: "cms", externalRef: "assignment-regression:fr", title: "Assignment regression",
+      observedAt: new Date("2026-01-01T00:00:00Z"),
+    }).returning();
+    const path = `/imports/${item!.id}/task`;
+    const before = await h.db.select().from(task);
+    const refused = await post(path, { productId: "insight", assigneeId: outsiderId }, operator);
+    expect(refused.status).toBe(422);
+    expect(await h.db.select().from(task)).toHaveLength(before.length);
+    const unchanged = await parse(await h.request(`/imports/${item!.id}`, {}, operator));
+    expect(unchanged).toMatchObject({ status: "new", taskId: null });
+    const body = { productId: "insight", assigneeId };
+    const headers = { "idempotency-key": "import-assignment-regression" };
+    const first = await post(path, body, operator, headers);
+    expect(first.status).toBe(201);
+    const linked = await parse(first);
+    const replay = await post(path, body, operator, headers);
+    expect(replay.status).toBe(201);
+    expect((await parse(replay)).taskId).toBe(linked.taskId);
+    const saved = await parse(await h.request(`/tasks/${linked.taskId}`, {}, assignee));
+    expect(saved.assigneeId).toBe(assigneeId);
+    const notices = await h.db.select().from(notificationDispatch).where(eq(notificationDispatch.taskId, linked.taskId));
+    expect(notices.filter((n) => n.channel === "email")).toHaveLength(1);
+    expect(notices.every((n) => n.userId === assigneeId && n.kind === "task_assigned")).toBe(true);
+  });
+
 });
