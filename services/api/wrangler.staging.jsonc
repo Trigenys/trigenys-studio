@@ -1,0 +1,54 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "trigenys-studio-staging-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "upload_source_maps": true,
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "../../apps/web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/*",
+      "!/assets/*",
+      "!/favicon.svg"
+    ]
+  },
+  "vars": {
+    "SERVICE_NAME": "trigenys-studio-staging-api",
+    "ROADMAP_SYNC_ENABLED": "false",
+    "RECONCILIATION_SYNC_ENABLED": "false",
+    "INSIGHT_STUDIO_PUBLISHING_ENABLED": "false",
+    "ALLOW_DEMO_IMPORTS": "false",
+    "INTEGRATION_PUBLISHER_MODE": "mock",
+    "INTEGRATION_CMS_MODE": "mock",
+    "INTEGRATION_RADAR_MODE": "mock",
+    "INTEGRATION_METRICS_MODE": "mock",
+    "INTEGRATION_EMAIL_MODE": "mock",
+    "INTEGRATION_WHATSAPP_MODE": "mock",
+    "INTEGRATION_LLM_MODE": "mock",
+    "INTEGRATION_MEDIA_MODE": "mock",
+    "WHATSAPP_NOTIFY_EVENTS": "",
+    "PASSKEY_RP_NAME": "Trigenys Studio Staging"
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "appfactory-managed-hyperdrive"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "VISUALS",
+      "bucket_name": "staging-trigenys-studio-media-isolated"
+    }
+  ]
+}
