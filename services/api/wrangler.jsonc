@@ -22,7 +22,7 @@
     "PUBLISH_LEAD_MINUTES": "10",
     // live: INSIGHT_BASE_URL var + INSIGHT_STUDIO_INVENTORY_TOKEN secret (wrangler secret put).
     "INTEGRATION_CMS_MODE": "mock",
-    // live: EDITORIAL_OS_BASE_URL var + EDITORIAL_OS_TOKEN secret.
+    // live: EDITORIAL_OS_BASE_URL / EDITORIAL_OS_RADAR_VERTICAL vars + dedicated Access secrets.
     "INTEGRATION_RADAR_MODE": "mock",
     // live: METRICS_BASE_URL var + METRICS_TOKEN secret (wrangler secret put METRICS_TOKEN), generic
     // HTTP JSON contract (ADR 0010). METRICS_REFRESH_MINUTES / METRICS_BATCH tune the cron refresh.

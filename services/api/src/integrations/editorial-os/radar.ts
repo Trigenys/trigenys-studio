@@ -1,27 +1,27 @@
+import { z } from "zod";
 import type { ListQuery, Radar, RadarTopic } from "../types.ts";
-import { UpstreamError, upstreamJson, defaultFetch } from "../upstream.ts";
+import { UpstreamError, defaultFetch } from "../upstream.ts";
 
-// Editorial OS radar, read through the operator API
-// (`GET {base}/api/operator/runs`, bearer token). A proposal is a workflow
-// run whose topic decision is PROPOSE and which waits at the topic gate.
-
-type OperatorRunSummary = {
-  id: string;
-  vertical_key?: string | null;
-  topic_title?: string | null;
-  topic_decision?: string | null;
-  topic_proposed_angle?: string | null;
-  topic_proposed_format?: string | null;
-  topic_composite_score?: number | null;
-  topic_sources?: string[] | null;
-  pending_gate?: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
+const Run = z.object({
+  id: z.uuid(),
+  vertical_key: z.string(),
+  status: z.literal("CANDIDATE"),
+  topic_title: z.string().trim().min(1).max(2000),
+  topic_decision: z.literal("PROPOSE"),
+  topic_proposed_angle: z.string().nullish(),
+  topic_proposed_format: z.string().nullish(),
+  topic_composite_score: z.number().nullish(),
+  topic_source_urls: z.array(z.string()).max(1000),
+  pending_gate: z.literal("A"),
+  created_at: z.string().refine(v => Number.isFinite(Date.parse(v))),
+  updated_at: z.string().refine(v => Number.isFinite(Date.parse(v))),
+});
+const MAX_BYTES = 1024 * 1024;
 export type EditorialOsRadarOptions = {
   baseUrl: string;
-  token: string;
+  clientId: string;
+  clientSecret: string;
+  vertical: string;
   fetch?: typeof fetch;
 };
 
@@ -29,39 +29,73 @@ export class EditorialOsRadar implements Radar {
   readonly name = "editorial-os-radar";
   private readonly base: string;
   private readonly fetchImpl: typeof fetch;
-
-  private readonly token: string;
+  private readonly clientId: string;
+  private readonly clientSecret: string;
+  private readonly vertical: string;
 
   constructor(options: EditorialOsRadarOptions) {
-    this.token = options.token;
-    this.base = options.baseUrl.replace(/\/+$/, "");
+    const url = new URL(options.baseUrl);
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/") throw new UpstreamError(this.name, "Expected an HTTPS service origin");
+    if (!options.clientId.trim() || !options.clientSecret.trim() || !options.vertical.trim()) throw new UpstreamError(this.name, "Missing dedicated Access configuration");
+    this.base = url.origin;
+    this.clientId = options.clientId;
+    this.clientSecret = options.clientSecret;
+    this.vertical = options.vertical;
     this.fetchImpl = options.fetch ?? defaultFetch;
   }
 
   async listProposals(query: ListQuery): Promise<RadarTopic[]> {
-    const params = new URLSearchParams({ topic_decision: "PROPOSE", limit: String(Math.min(Math.max(query.limit, 1), 100)) });
+    const limit = Math.min(Math.max(query.limit, 1), 100);
+    const params = new URLSearchParams({vertical: this.vertical, limit: String(limit)});
     if (query.since) params.set("updated_after", query.since);
-    const runs = await upstreamJson<OperatorRunSummary[]>(this.name, this.fetchImpl, `${this.base}/api/operator/runs?${params}`, {
-      headers: { accept: "application/json", authorization: `Bearer ${this.token}` },
-      redirect: "manual",
-    });
-    if (!Array.isArray(runs)) throw new UpstreamError(this.name, "Unexpected runs response");
-    const since = query.since ? Date.parse(query.since) : Number.NEGATIVE_INFINITY;
-    return runs
-      .filter((r) => r && typeof r.id === "string" && r.id.length > 0 && typeof r.topic_title === "string" && r.topic_title.trim() && r.topic_decision === "PROPOSE" && r.pending_gate === "A" && Number.isFinite(Date.parse(r.created_at)) && Number.isFinite(Date.parse(r.updated_at)) && Date.parse(r.updated_at) >= since)
-      .map((r) => ({
-        externalRef: r.id,
-        title: r.topic_title!,
-        angle: r.topic_proposed_angle ?? null,
-        format: r.topic_proposed_format ?? null,
-        vertical: r.vertical_key ?? null,
-        score: typeof r.topic_composite_score === "number" ? r.topic_composite_score : null,
-        sources: (Array.isArray(r.topic_sources) ? r.topic_sources : []).filter((s): s is string => {
-          if (typeof s !== "string") return false;
-          try { return new URL(s).protocol === "https:" || new URL(s).protocol === "http:"; } catch { return false; }
-        }),
-        observedAt: r.created_at,
-        updatedAt: r.updated_at,
-      }));
+    let payload: unknown;
+    try {
+      const res = await this.fetchImpl(`${this.base}/api/operator/radar/proposals?${params}`, {
+        method: "GET",
+        headers: {accept:"application/json", "CF-Access-Client-Id":this.clientId, "CF-Access-Client-Secret":this.clientSecret},
+        redirect: "manual",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) throw new UpstreamError(this.name, `HTTP ${res.status}`, res.status);
+      if (!res.headers.get("content-type")?.toLowerCase().includes("application/json") || !res.body) throw new UpstreamError(this.name, "Expected JSON proposal inventory");
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8", {fatal:true, ignoreBOM:false});
+      let bytes = 0;
+      let raw = "";
+      try {
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          bytes += part.value.length;
+          if (bytes > MAX_BYTES) throw new UpstreamError(this.name, "Proposal response exceeds size limit");
+          raw += decoder.decode(part.value, {stream:true});
+        }
+        payload = JSON.parse(raw + decoder.decode());
+      } finally {
+        await reader.cancel().catch(()=>undefined);
+        reader.releaseLock();
+      }
+    } catch (e) {
+      if (e instanceof UpstreamError) throw e;
+      throw new UpstreamError(this.name, "Proposal read failed");
+    }
+    const parsed = z.array(Run).max(limit).safeParse(payload);
+    if (!parsed.success) throw new UpstreamError(this.name, "Unexpected proposal response");
+    const since = query.since ? Date.parse(query.since) : -Infinity;
+    if (parsed.data.some(r => r.vertical_key !== this.vertical || Date.parse(r.updated_at) < since)) throw new UpstreamError(this.name, "Proposal outside requested scope");
+    return [...new Map(parsed.data.map(r => [r.id, {
+      externalRef:r.id,
+      title:r.topic_title,
+      angle:r.topic_proposed_angle ?? null,
+      format:r.topic_proposed_format ?? null,
+      vertical:r.vertical_key,
+      score:r.topic_composite_score ?? null,
+      sources:[...new Set(r.topic_source_urls.filter(s => {
+        try { const u = new URL(s); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password; }
+        catch { return false; }
+      }))],
+      observedAt:r.created_at,
+      updatedAt:r.updated_at,
+    }])).values()];
   }
 }

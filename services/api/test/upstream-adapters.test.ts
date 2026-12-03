@@ -117,44 +117,54 @@ describe("InsightCms", () => {
 });
 
 describe("EditorialOsRadar", () => {
-  const runs = [
-    { id: "run-1", vertical_key: "insight", topic_title: "Les LLM en PME", topic_decision: "PROPOSE", topic_proposed_angle: "Coût réel", topic_proposed_format: "analysis", topic_composite_score: 81.5, topic_sources: ["https://a.example", 3], pending_gate: "A", created_at: "2026-02-01T00:00:00Z", updated_at: "2026-02-01T01:00:00Z" },
-    { id: "run-2", topic_title: "Déjà validé", topic_decision: "PROPOSE", pending_gate: "B", created_at: "2026-02-01T00:00:00Z", updated_at: "2026-02-01T01:00:00Z" },
-    { id: "run-3", topic_title: null, topic_decision: "PROPOSE", pending_gate: "A", created_at: "2026-02-01T00:00:00Z", updated_at: "2026-02-01T01:00:00Z" },
-  ];
+  const proposal = {
+    id: "13624834-42e5-46e7-bda9-f1a5da72cd44", vertical_key: "trigenys-insight", status: "CANDIDATE",
+    topic_title: "Les LLM en PME", topic_decision: "PROPOSE", topic_proposed_angle: "Coût réel",
+    topic_proposed_format: "analysis", topic_composite_score: 81,
+    topic_sources: ["Publisher name", "https://wrong.example"], topic_source_urls: ["https://a.example/article"],
+    pending_gate: "A", created_at: "2026-02-01T00:00:00Z", updated_at: "2026-02-01T01:00:00Z",
+  };
+  const opts = { baseUrl: "https://os.example", clientId: "studio.access", clientSecret: "dedicated-secret", vertical: "trigenys-insight" };
 
-  it("queries proposals waiting at the topic gate and maps them", async () => {
-    const f = fetchStub(200, runs);
-    const radar = new EditorialOsRadar({ baseUrl: "https://os.example", token: "tok", fetch: f });
-    const out = await radar.listProposals({ limit: 10, since: "2026-01-31T00:00:00Z" });
+  it("reads only the dedicated proposal route with Access credentials", async () => {
+    const f = fetchStub(200, [proposal]);
+    const out = await new EditorialOsRadar({ ...opts, fetch: f }).listProposals({ limit: 10, since: "2026-01-31T00:00:00Z" });
     const url = new URL(f.calls[0]!.url);
-    expect(url.pathname).toBe("/api/operator/runs");
-    expect(url.searchParams.get("topic_decision")).toBe("PROPOSE");
+    expect(url.pathname).toBe("/api/operator/radar/proposals");
+    expect(url.searchParams.get("vertical")).toBe("trigenys-insight");
     expect(url.searchParams.get("updated_after")).toBe("2026-01-31T00:00:00Z");
     expect(url.searchParams.get("limit")).toBe("10");
-    expect((f.calls[0]!.init.headers as Record<string, string>).authorization).toBe("Bearer tok");
-    expect(out).toEqual([
-      { externalRef: "run-1", title: "Les LLM en PME", angle: "Coût réel", format: "analysis", vertical: "insight", score: 81.5, sources: ["https://a.example"], observedAt: "2026-02-01T00:00:00Z", updatedAt: "2026-02-01T01:00:00Z" },
-    ]);
-  });
-
-  it("rejects stale or non-proposed records and unsafe links", async () => {
-    const f = fetchStub(200, [
-      { ...runs[0], topic_sources: ["https://valid.example", "javascript:alert(1)", "not a URL"] },
-      { ...runs[0], id: "rejected", topic_decision: "REJECT" },
-      { ...runs[0], id: "stale", updated_at: "2026-01-01T00:00:00Z" },
-      { ...runs[0], id: "bad-date", created_at: "not a date" },
-    ]);
-    const radar = new EditorialOsRadar({ baseUrl: "https://os.example", token: "tok", fetch: f });
-    const result = await radar.listProposals({ limit: 10, since: "2026-01-31T00:00:00Z" });
-    expect(result.map(r => r.externalRef)).toEqual(["run-1"]);
-    expect(result[0]!.sources).toEqual(["https://valid.example"]);
+    const headers = new Headers(f.calls[0]!.init.headers);
+    expect(headers.get("CF-Access-Client-Id")).toBe("studio.access");
+    expect(headers.get("CF-Access-Client-Secret")).toBe("dedicated-secret");
+    expect(headers.has("authorization")).toBe(false);
     expect(f.calls[0]!.init.redirect).toBe("manual");
+    expect(out).toEqual([{ externalRef: proposal.id, title: proposal.topic_title, angle: "Coût réel", format: "analysis", vertical: "trigenys-insight", score: 81, sources: ["https://a.example/article"], observedAt: proposal.created_at, updatedAt: proposal.updated_at }]);
   });
 
-  it("rejects an unexpected payload", async () => {
-    const radar = new EditorialOsRadar({ baseUrl: "https://os.example", token: "tok", fetch: fetchStub(200, { items: [] }) });
-    await expect(radar.listProposals({ limit: 10 })).rejects.toBeInstanceOf(UpstreamError);
+  it("refuses cross-vertical data and malformed responses", async () => {
+    for (const body of [{items: []}, [{ ...proposal, vertical_key: "other" }], [{ ...proposal, topic_source_urls: undefined }], [{ ...proposal, pending_gate: "B" }]]) {
+      await expect(new EditorialOsRadar({ ...opts, fetch: fetchStub(200, body) }).listProposals({limit: 10})).rejects.toBeInstanceOf(UpstreamError);
+    }
+  });
+
+  it("uses canonical links only, removes duplicates and rejects credential-bearing or unsafe URLs", async () => {
+    const out = await new EditorialOsRadar({ ...opts, fetch: fetchStub(200, [{ ...proposal, topic_source_urls: ["https://a.example/article", "https://a.example/article", "javascript:alert(1)", "https://user:secret@a.example", "not a URL"] }]) }).listProposals({limit: 10});
+    expect(out[0]!.sources).toEqual(["https://a.example/article"]);
+  });
+
+  it("fails closed on redirect and never includes the credential or body in errors", async () => {
+    const radar = new EditorialOsRadar({ ...opts, fetch: fetchStub(302, {error: "dedicated-secret"}) });
+    await expect(radar.listProposals({limit: 10})).rejects.toThrow(/HTTP 302/);
+    const err = await new EditorialOsRadar({ ...opts, fetch: fetchStub(403, {error: "dedicated-secret"}) }).listProposals({limit: 10}).catch((e: unknown) => e);
+    expect((err as Error).message).not.toContain("dedicated-secret");
+    expect(() => new EditorialOsRadar({ ...opts, baseUrl: "http://os.example" })).toThrow();
+  });
+
+  it("keeps mock default and refuses partial live configuration", () => {
+    expect(createIntegrations({}).radar.name).toBe("mock-radar");
+    expect(() => createIntegrations({INTEGRATION_RADAR_MODE: "live", EDITORIAL_OS_BASE_URL: opts.baseUrl})).toThrow(IntegrationNotAvailableError);
+    expect(createIntegrations({INTEGRATION_RADAR_MODE: "live", EDITORIAL_OS_BASE_URL: opts.baseUrl, EDITORIAL_OS_RADAR_VERTICAL: opts.vertical, EDITORIAL_OS_RADAR_ACCESS_CLIENT_ID: opts.clientId, EDITORIAL_OS_RADAR_ACCESS_CLIENT_SECRET: opts.clientSecret}).radar).toBeInstanceOf(EditorialOsRadar);
   });
 });
 
