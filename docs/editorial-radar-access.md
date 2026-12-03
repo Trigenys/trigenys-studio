@@ -1,0 +1,5 @@
+# Editorial OS scoped reader
+
+Depends on Editorial OS PR #97. Replaces the unused bearer-based operator adapter with the dedicated GET proposal route and independent Cloudflare Access client credentials. Validates HTTPS origin, gate/status, vertical, canonical source URLs, result count, response size, deadlines and redirect refusal. No operator bearer, fallback to generic operator endpoints, automatic task creation or publishing.
+
+Keep INTEGRATION_RADAR_MODE=mock in production until a production Editorial OS source is qualified. Never import staging records into production or reuse the Insight VPS service token. Deploy and test server-side deny rules before granting the dedicated identity access. Confirm credential configuration without exposing values and perform read-only qualification in staging. Existing import upsert retains operator decisions. Historical candidates are not current verified stories; review freshness and overlapping CMS/automation coverage before enabling. This PR does not change existing automations, Cloudflare configuration, credentials, or live data.

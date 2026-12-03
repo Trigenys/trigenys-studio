@@ -70,9 +70,11 @@ export type Bindings = {
   // Explicit opt-in only after existing Insight distribution is reconciled and stopped.
   INSIGHT_STUDIO_PUBLISHING_ENABLED?: string;
   PUBLISH_MAX_ATTEMPTS?: string;
-  // Live radar adapter (Editorial OS operator API): same split.
+  // Scoped Editorial OS reader: dedicated Access identity, never operator bearer.
   EDITORIAL_OS_BASE_URL?: string;
-  EDITORIAL_OS_TOKEN?: string;
+  EDITORIAL_OS_RADAR_VERTICAL?: string;
+  EDITORIAL_OS_RADAR_ACCESS_CLIENT_ID?: string;
+  EDITORIAL_OS_RADAR_ACCESS_CLIENT_SECRET?: string;
   // Live metrics adapter (INTEGRATION_METRICS_MODE=live): generic HTTP JSON
   // contract (ADR 0010). METRICS_TOKEN is a Worker secret. Refresh tuning:
   // minutes before a target is measured again, targets per cron run.

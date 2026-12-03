@@ -52,10 +52,15 @@ const live: Partial<{ [K in keyof Integrations]: (env: Bindings) => Integrations
     return new HttpJsonMetrics({ baseUrl: env.METRICS_BASE_URL, token: env.METRICS_TOKEN });
   },
   radar: (env) => {
-    if (!env.EDITORIAL_OS_BASE_URL || !env.EDITORIAL_OS_TOKEN) {
-      throw new IntegrationNotAvailableError("radar", "live", "INTEGRATION_RADAR_MODE=live requires EDITORIAL_OS_BASE_URL and the EDITORIAL_OS_TOKEN secret");
+    if (!env.EDITORIAL_OS_BASE_URL || !env.EDITORIAL_OS_RADAR_ACCESS_CLIENT_ID || !env.EDITORIAL_OS_RADAR_ACCESS_CLIENT_SECRET || !env.EDITORIAL_OS_RADAR_VERTICAL) {
+      throw new IntegrationNotAvailableError("radar", "live", "INTEGRATION_RADAR_MODE=live requires EDITORIAL_OS_BASE_URL, EDITORIAL_OS_RADAR_VERTICAL and dedicated EDITORIAL_OS_RADAR_ACCESS_CLIENT_ID / EDITORIAL_OS_RADAR_ACCESS_CLIENT_SECRET secrets");
     }
-    return new EditorialOsRadar({ baseUrl: env.EDITORIAL_OS_BASE_URL, token: env.EDITORIAL_OS_TOKEN });
+    return new EditorialOsRadar({
+      baseUrl: env.EDITORIAL_OS_BASE_URL,
+      clientId: env.EDITORIAL_OS_RADAR_ACCESS_CLIENT_ID,
+      clientSecret: env.EDITORIAL_OS_RADAR_ACCESS_CLIENT_SECRET,
+      vertical: env.EDITORIAL_OS_RADAR_VERTICAL,
+    });
   },
   email: (env) => {
     if (!env.NOTIFY_EMAIL_BASE_URL || !env.NOTIFY_EMAIL_INGEST_KEY) {
