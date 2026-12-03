@@ -1,4 +1,5 @@
 import { probeRoadmaps, refreshRoadmaps } from "./roadmaps/sync.ts";
+import { probeReconciliation, refreshReconciliation } from "./roadmaps/reconciliation.ts";
 import { createApp } from "./app.ts";
 import type { Bindings } from "./env.ts";
 import { withWebApp } from "./web/spa.ts";
@@ -25,6 +26,12 @@ export default {
     } else if (new Date(event.scheduledTime).getUTCMinutes() === 0) {
       jobs.push(refreshRoadmaps(env, event.scheduledTime).then(report => console.log("roadmaps", JSON.stringify(report)))
         .catch(() => console.error("roadmap refresh failed")));
+    }
+    // Independent feature flag, same existing hourly slot; no additional cron.
+    if (env.RECONCILIATION_SYNC_ENABLED === "probe") {
+      jobs.push(probeReconciliation(env).then(report=>console.log("reconciliation_preflight",JSON.stringify(report))).catch(()=>console.error("reconciliation preflight failed")));
+    } else if (env.RECONCILIATION_SYNC_ENABLED === "true" && new Date(event.scheduledTime).getUTCMinutes() === 0) {
+      jobs.push(refreshReconciliation(env,event.scheduledTime).then(report=>console.log("reconciliation",JSON.stringify(report))).catch(()=>console.error("reconciliation refresh failed")));
     }
     ctx.waitUntil(Promise.allSettled(jobs));
   },
