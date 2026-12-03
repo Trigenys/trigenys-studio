@@ -2345,7 +2345,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Idempotency-Key reused for a different request */
+                /** @description Idempotency-Key reused for a different request, or assignee without access to the product */
                 422: {
                     headers: {
                         [name: string]: unknown;
