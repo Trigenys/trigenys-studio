@@ -1,6 +1,7 @@
 import { probeRoadmaps, refreshRoadmaps, refreshRoadmapEvent } from "./roadmaps/sync.ts";
 import { probeReconciliation, refreshReconciliation } from "./roadmaps/reconciliation.ts";
 import { createApp } from "./app.ts";
+import { probeWorkflowBroker } from "./workflows/preflight.ts";
 import type { Bindings } from "./env.ts";
 import { withWebApp } from "./web/spa.ts";
 import { runScheduledAlerts, runScheduledDirectory, runScheduledDispatch, runScheduledMetrics } from "./publishing/scheduled.ts";
@@ -37,6 +38,11 @@ export default {
       jobs.push(probeReconciliation(env).then(report=>console.log("reconciliation_preflight",JSON.stringify(report))).catch(()=>console.error("reconciliation preflight failed")));
     } else if (env.RECONCILIATION_SYNC_ENABLED === "true" && new Date(event.scheduledTime).getUTCMinutes() === 0) {
       jobs.push(refreshReconciliation(env,event.scheduledTime).then(report=>console.log("reconciliation",JSON.stringify(report))).catch(()=>console.error("reconciliation refresh failed")));
+    }
+    // Existing cron only. No workflow mutation is enabled in probe mode.
+    if (env.WORKFLOW_DISPATCH_ENABLED === "probe") {
+      jobs.push(probeWorkflowBroker(env).then(report => console.log("workflow_rpc_preflight", JSON.stringify(report)))
+        .catch(() => console.error("workflow_rpc_preflight failed")));
     }
     ctx.waitUntil(Promise.allSettled(jobs));
   },
