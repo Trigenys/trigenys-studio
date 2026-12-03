@@ -82,7 +82,14 @@ jobs:
       - run: npm run typecheck --workspace services/api
       - run: npm test --workspace services/api
       - name: openapi.json matches the routes
-        run: npm run openapi:check --workspace services/api
+        run: |
+          if ! npm run openapi:check --workspace services/api; then
+            # Emit only generated public API contract diffs, never env or credentials.
+            npm run openapi:export --workspace services/api
+            npm run generate --workspace packages/contracts
+            git --no-pager diff --no-ext-diff -- packages/contracts/openapi.json packages/contracts/src/schema.d.ts
+            exit 1
+          fi
       - name: Worker bundles (dry run, no deploy)
         run: npm run build --workspace services/api
 
