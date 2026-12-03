@@ -37,6 +37,7 @@ type Cache = z.infer<typeof CacheSchema>;
 export interface RoadmapBrokerBinding {
   listRoadmapProjects(): Promise<unknown>;
   readRoadmap(projectId: string): Promise<unknown>;
+  readReconciliationPilot?(): Promise<unknown>;
 }
 
 export function normalizeRoadmap(id: string, payload: unknown, now: number): RoadmapSnapshot {
