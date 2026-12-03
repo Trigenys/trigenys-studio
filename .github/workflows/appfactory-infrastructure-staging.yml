@@ -9,6 +9,10 @@ on:
         description: Prepare the isolated staging Hyperdrive after Neon qualification
         type: boolean
         default: false
+      prepare_r2:
+        description: Prepare the dedicated private staging R2 bucket after Hyperdrive qualification
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,7 +26,7 @@ jobs:
   qualify-neon:
     if: github.ref == 'refs/heads/main' && github.repository == 'Trigenys/trigenys-studio'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Reconcile the isolated staging credentials
         uses: actions/github-script@v8
@@ -104,7 +108,7 @@ jobs:
               '. Migration lease scope verified. No migration or deployment executed. Runtime secret metadata must be verified separately.\n').write();
 
       - name: Prepare isolated staging Hyperdrive (no Worker deployment)
-        if: inputs.prepare_hyperdrive
+        if: inputs.prepare_hyperdrive || inputs.prepare_r2
         uses: actions/github-script@v8
         with:
           script: |
@@ -144,3 +148,47 @@ jobs:
               throw new Error('Staging Hyperdrive preparation blocked: ' + code + ' (HTTP ' + response.status + '). Inspect inventory before retry.');
             }
             await core.summary.addRaw('Isolated staging Hyperdrive prepared; binding deferred to deployment. No Worker release or migration.\n').write();
+
+      - name: Prepare isolated private staging R2 (no Worker deployment)
+        if: inputs.prepare_r2
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const repository = context.repo.owner + '/' + context.repo.repo;
+            const token = await core.getIDToken('appfactory-api');
+            core.setSecret(token);
+            let response;
+            try {
+              response = await fetch('https://appfactory-api.lawrynnjennifer.workers.dev/infrastructure/r2/studio-staging/prepare', {
+                method: 'POST',
+                headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+                body: JSON.stringify({repository, environment:'staging'}),
+                signal: AbortSignal.timeout(120000),
+                redirect:'error'
+              });
+            } catch { throw new Error('R2 preparation request failed; verify provider inventory before retrying.'); }
+            let payload;
+            try { payload = await response.json(); }
+            catch { throw new Error('R2 preparation returned invalid JSON (HTTP ' + response.status + ').'); }
+            const allowed = new Set([
+              'STUDIO_STAGING_R2_FORBIDDEN', 'R2_STAGING_RECOVERY_REQUIRED',
+              'R2_STAGING_PUBLIC_ACCESS_UNQUALIFIED', 'R2_STAGING_OWNERSHIP_REQUIRED',
+              'R2_STAGING_BUCKET_NOT_QUALIFIED', 'R2_STAGING_PREPARATION_FAILED',
+              'CLOUDFLARE_R2_ACCESS_DENIED', 'CLOUDFLARE_R2_REQUEST_FAILED',
+              'CLOUDFLARE_R2_API_ERROR', 'CLOUDFLARE_R2_RESPONSE_INVALID',
+              'CLOUDFLARE_R2_TOKEN_REQUIRED', 'CLOUDFLARE_ACCOUNT_ID_REQUIRED'
+            ]);
+            const result = payload?.infrastructure;
+            const name = 'staging-trigenys-studio-media-isolated';
+            if (!response.ok || payload?.status !== 'PREPARED' ||
+                result?.repository !== repository || result?.environment !== 'staging' ||
+                result?.bucket?.name !== name || typeof result?.bucket?.created !== 'boolean' ||
+                result?.bucket?.publicManagedDomainEnabled !== false || result?.bucket?.customDomains !== 0 ||
+                result?.workerBinding?.binding !== 'VISUALS' || result?.workerBinding?.bucketName !== name ||
+                result?.workerBinding?.deferredToDeploy !== true ||
+                result?.marker?.path !== '.appfactory/r2.staging.json' ||
+                result?.marker?.updated !== result?.bucket?.created) {
+              const code = allowed.has(payload?.error) ? payload.error : 'UNEXPECTED_RESPONSE';
+              throw new Error('Staging R2 preparation blocked: ' + code + ' (HTTP ' + response.status + '). Inspect inventory before retry.');
+            }
+            await core.summary.addRaw('Isolated private staging R2 prepared; managed domain disabled, no custom domains, binding deferred. No Worker release or migration.\n').write();
