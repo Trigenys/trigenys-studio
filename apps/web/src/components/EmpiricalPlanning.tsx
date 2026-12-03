@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { RoadmapSnapshot } from "@trigenys/studio-contracts";
 import "./project-planning.css";
+import { EmpiricalVisuals } from "./EmpiricalVisuals";
 
 const statuses:Record<string,string>={
  blocked_external:"Bloqué — décision externe",blocked_gate:"Bloqué — gate",partial:"Partiel",
@@ -63,6 +64,7 @@ export function EmpiricalPlanning({roadmap}:{roadmap:RoadmapSnapshot}){
    <thead><tr>{["Périmètre","Type de mesure","Début UTC","Fin UTC","Durée calendaire","Preuves"].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
    <tbody>{obs.samples.map((s,i)=><tr key={i}><th scope="row">{s.scope}</th><td>{s.kind==="pr_open_to_merge"?"Ouverture → fusion PR":"Commit visible → preuve"}</td><td>{utc(s.start)}</td><td>{utc(s.end)}</td><td>{fmt(s.elapsedMinutes)} min</td><td>{s.startRef&&<><Evidence value={s.startRef} repository={roadmap.repository}/>{" · "}</>}<Evidence value={s.endRef} repository={roadmap.repository}/></td></tr>)}</tbody></table></div>
   </details>
+  <EmpiricalVisuals plan={p}/>
   <h4>Lots et dépendances</h4>
   <p>États et preuves déclarés dans le manifeste, sans validation indépendante. Les durées inconnues ne valent pas zéro. Les branches conditionnelles ne sont pas des engagements.</p>
   <div className="planning-actions"><label>Filtrer par état <select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Tous</option>{Object.entries(statuses).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label><label>Rechercher un lot <input value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
