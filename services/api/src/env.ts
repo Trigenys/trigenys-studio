@@ -1,3 +1,4 @@
+import type { WorkflowBrokerBinding } from "./routes/workflows.ts";
 import type { RoadmapBrokerBinding } from "./roadmaps/sync.ts";
 import type { Auth } from "./auth/auth.ts";
 import type { OidcVerifier } from "./auth/oidc.ts";
@@ -11,6 +12,8 @@ export type Bindings = {
   SERVICE_NAME?: string;
   HYPERDRIVE?: Hyperdrive;
   ROADMAP_BROKER?: RoadmapBrokerBinding;
+  WORKFLOW_BROKER?: WorkflowBrokerBinding;
+  WORKFLOW_DISPATCH_ENABLED?: string;
   ROADMAP_SYNC_ENABLED?: string;
   ROADMAP_EVENT_REFRESH_ENABLED?: string;
   RECONCILIATION_SYNC_ENABLED?: string;
