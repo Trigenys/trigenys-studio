@@ -1,0 +1,82 @@
+name: AppFactory staging infrastructure
+
+# Initial qualification only. No migration, deployment or public endpoint.
+# The exact workflow identity is allowed by AppFactory, only on main/dispatch.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: appfactory-infrastructure-staging
+  cancel-in-progress: false
+
+jobs:
+  qualify-neon:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Trigenys/trigenys-studio'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Reconcile the isolated staging credentials
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const repository = context.repo.owner + '/' + context.repo.repo;
+            const base = 'https://appfactory-api.lawrynnjennifer.workers.dev';
+            async function call(path) {
+              const token = await core.getIDToken('appfactory-api');
+              core.setSecret(token);
+              let response;
+              try {
+                response = await fetch(base + path, {
+                  method: 'POST',
+                  headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ repository, environment: 'staging' }),
+                  signal: AbortSignal.timeout(60000),
+                  redirect: 'error'
+                });
+              } catch {
+                throw new Error('AppFactory staging request failed.');
+              }
+              let payload;
+              try { payload = await response.json(); }
+              catch { throw new Error('Invalid AppFactory staging response (HTTP ' + response.status + ').'); }
+              if (typeof payload?.databaseUrl === 'string') core.setSecret(payload.databaseUrl);
+              return { ok: response.ok, status: response.status, payload };
+            }
+            const result = await call('/infrastructure/neon');
+            const p = result.payload;
+            if (!result.ok || !['PROVISIONED', 'ALREADY_CONFIGURED'].includes(p?.status) ||
+                p.repository !== repository || p.database !== 'trigenys_studio_staging' ||
+                p.worker !== 'appfactory-api' ||
+                p.secretName !== 'HYPERDRIVE_DATABASE_URL__TRIGENYS_STUDIO_STAGING' ||
+                p.createdRole !== false || p.createdDatabase !== false) {
+              throw new Error('Staging reconciliation failed or returned unexpected scope (HTTP ' + result.status + ').');
+            }
+            // Lease validation only: do not export the URL, log it or pass it to another step.
+            let lease;
+            for (let attempt = 0; attempt < 8; attempt++) {
+              lease = await call('/infrastructure/database-lease');
+              if (lease.ok || lease.payload?.error !== 'DATABASE_LEASE_NOT_CONFIGURED') break;
+              if (attempt < 7) await new Promise(resolve => setTimeout(resolve, 3000));
+            }
+            if (!lease?.ok || lease.payload?.status !== 'READY' ||
+                lease.payload.repository !== repository ||
+                lease.payload.database !== 'trigenys_studio_staging' ||
+                typeof lease.payload.databaseUrl !== 'string') {
+              throw new Error('Staging migration lease unavailable.');
+            }
+            let url;
+            try { url = new URL(lease.payload.databaseUrl); }
+            catch { throw new Error('Staging lease URI invalid.'); }
+            if (url.protocol !== 'postgresql:' ||
+                url.hostname !== 'ep-dark-base-bhbt4h5i.c-10.eu-central-1.aws.neon.tech' ||
+                url.username !== 'trigenys_studio_staging_owner' ||
+                url.pathname !== '/trigenys_studio_staging' || !url.password ||
+                (url.port && url.port !== '5432') || url.hash) {
+              throw new Error('Staging migration lease target mismatch.');
+            }
+            await core.summary.addRaw('Staging Neon reconciliation: ' + p.status +
+              '. Migration lease scope verified. No migration or deployment executed. Runtime secret metadata must be verified separately.\n').write();
