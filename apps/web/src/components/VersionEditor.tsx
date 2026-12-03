@@ -17,10 +17,10 @@ function readDraft(key: string): WorkingDraft | null {
   } catch { return null; }
 }
 
-export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBody }: { taskId: string; userId: string; lastVersionId: string | null; lastChannel: string | null; lastBody?: string }) {
+export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBody, visualMission = false }: { taskId: string; userId: string; lastVersionId: string | null; lastChannel: string | null; lastBody?: string; visualMission?: boolean }) {
   const add = useAddVersion(taskId);
   const key = draftPrefix + userId + ":" + taskId;
-  const fresh = (): WorkingDraft => ({ body: "", channel: lastChannel ?? CHANNELS[0], aiAssisted: false, baseVersionId: lastVersionId });
+  const fresh = (): WorkingDraft => ({ body: "", channel: lastChannel ?? (visualMission ? "blog" : CHANNELS[0]), aiAssisted: false, baseVersionId: lastVersionId });
   const [draft, setDraft] = useState<WorkingDraft>(() => readDraft(key) ?? fresh());
   const [storageError, setStorageError] = useState(false);
   const [saved, setSaved] = useState<ContentVersion | null>(null);
@@ -51,7 +51,8 @@ export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBo
 
   return (
     <form className="stack" onSubmit={submit} aria-busy={add.isPending} aria-labelledby="version-form-title">
-      <h3 id="version-form-title">Nouvelle version</h3>
+      <h3 id="version-form-title">{visualMission ? "Nouveau compte rendu" : "Nouvelle version"}</h3>
+      {visualMission ? <p className="muted">Pour une revue de couvertures CMS, le canal blog est proposé par défaut comme référence documentaire. Enregistrer ce compte rendu ne publie aucun contenu.</p> : null}
       <p className="muted">Le brouillon de travail reste dans cet onglet, même après actualisation. Seul l’enregistrement crée une version officielle.</p>
       {add.isError ? <ErrorState error={add.error} /> : null}
       {storageError ? <p role="alert">La sauvegarde locale est indisponible. Enregistrez votre version avant de quitter.</p> : null}
@@ -72,7 +73,7 @@ export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBo
         {draft.body ? <button type="button" className="btn btn-ghost" disabled={add.isPending} onClick={() => { if (window.confirm("Abandonner ce brouillon local ?")) change(fresh()); }}>Abandonner le brouillon</button> : null}
       </div>
       <label htmlFor="body">Texte</label>
-      <textarea id="body" name="body" rows={8} value={draft.body} onChange={(e) => change({ ...draft, body: e.target.value, baseVersionId: draft.body ? draft.baseVersionId : lastVersionId })} disabled={add.isPending} maxLength={100000} required />
+      <textarea id="body" name="body" rows={8} value={draft.body} onChange={(e) => change({ ...draft, body: e.target.value, baseVersionId: draft.body ? draft.baseVersionId : lastVersionId })} disabled={add.isPending} maxLength={100000} placeholder={visualMission ? "Référence du contenu :\nVisuel proposé :\nSource et droits :\nTexte alternatif :\nBlocage éventuel :" : undefined} required />
       <p className="muted">{draft.body.length.toLocaleString("fr-FR")} caractères</p>
       {draft.body && ["linkedin", "facebook", "threads", "x", "instagram"].includes(draft.channel) ? (
         <details className="card card-details"><summary>Aperçu du texte social — {draft.channel}</summary><pre className="prose">{draft.body}</pre><p className="muted">Aperçu textuel uniquement : le rendu réel dépend du réseau et des médias.</p></details>

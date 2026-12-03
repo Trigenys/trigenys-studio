@@ -1,0 +1,5 @@
+# Visual mission UX qualification
+
+The real Tiffany mission is a `visuel` task, not a social post. The generic task form previously defaulted to LinkedIn and used editorial copy instructions, despite a brief to review four CMS covers. Add the existing free-text task type to suggestions, a visual-specific evidence guide and source/CMS shortcuts, a blog reference default for a fresh visual review report, and explicit no-publication guidance. Existing drafts and existing channels are preserved. No workflow, server permissions, data, approval rules, notification, or publisher activation changes. Do not treat a brand-kit render as a CMS image; attaching external artwork and writing back to CMS remain separate capability gaps. Browser regression test uses a mock operator and not Tiffany's real session. Do not duplicate or advance her actual task.
+
+This PR is independent of #77 (separate UI files and test), based on current main. CI and production qualification required before claiming delivered.
