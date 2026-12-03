@@ -4441,6 +4441,287 @@
               "resources",
               "activities"
             ]
+          },
+          "empiricalPlanningState": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "available",
+              "invalid",
+              "unavailable"
+            ]
+          },
+          "empiricalPlanning": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "number"
+              },
+              "model": {
+                "type": "string"
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "asOf": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "canonicalForForecast": {
+                "type": "boolean"
+              },
+              "sourceCommit": {
+                "type": "string"
+              },
+              "commercialTarget": {
+                "type": "string"
+              },
+              "legacyScenario": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "originalBlob": {
+                    "type": "string"
+                  },
+                  "pertHours": {
+                    "type": "number"
+                  },
+                  "referenceOnly": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "path",
+                  "originalBlob",
+                  "pertHours",
+                  "referenceOnly"
+                ]
+              },
+              "observations": {
+                "type": "object",
+                "properties": {
+                  "commitSearchByUtcDate": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "number"
+                    }
+                  },
+                  "mergedPRSearchCount": {
+                    "type": "number"
+                  },
+                  "qualifiedFoundationCriteria": {
+                    "type": "number"
+                  },
+                  "totalFoundationCriteria": {
+                    "type": "number"
+                  },
+                  "samples": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "class": {
+                          "type": "string"
+                        },
+                        "start": {
+                          "type": "string"
+                        },
+                        "end": {
+                          "type": "string"
+                        },
+                        "startRef": {
+                          "type": "string"
+                        },
+                        "endRef": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "elapsedMinutes": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "class",
+                        "start",
+                        "end",
+                        "endRef",
+                        "scope",
+                        "elapsedMinutes"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "commitSearchByUtcDate",
+                  "mergedPRSearchCount",
+                  "qualifiedFoundationCriteria",
+                  "totalFoundationCriteria",
+                  "samples"
+                ]
+              },
+              "capacity": {
+                "type": "object",
+                "properties": {
+                  "humanReviewHoursPerWeek": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "agentConcurrencyObserved": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "agentExecutionHours": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "ciWaitHours": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "policy": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "humanReviewHoursPerWeek",
+                  "agentConcurrencyObserved",
+                  "agentExecutionHours",
+                  "ciWaitHours",
+                  "policy"
+                ]
+              },
+              "forecast": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  },
+                  "technicalReadyDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "p50": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "p80": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "scenarioRule": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "status",
+                  "technicalReadyDate",
+                  "p50",
+                  "p80",
+                  "reason",
+                  "scenarioRule"
+                ]
+              },
+              "packages": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "roadmapTaskIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "predecessors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "remainingCalendarDays": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "roadmapTaskIds",
+                    "predecessors",
+                    "status",
+                    "kind",
+                    "evidence",
+                    "note",
+                    "remainingCalendarDays"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "version",
+              "model",
+              "projectId",
+              "asOf",
+              "status",
+              "canonicalForForecast",
+              "sourceCommit",
+              "commercialTarget",
+              "legacyScenario",
+              "observations",
+              "capacity",
+              "forecast",
+              "packages"
+            ]
           }
         },
         "required": [
