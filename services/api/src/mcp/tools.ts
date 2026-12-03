@@ -8,6 +8,7 @@ import {
   TASK_STATES,
   WATCH_ACTION_STATUSES,
 } from "../db/schema.ts";
+import { workflowContract } from "../routes/workflows.ts";
 import { WatchReportInputSchema } from "../watch/contract.ts";
 import { CreateSocialAccountSchema, UpdateSocialAccountSchema } from "../routes/social-accounts.ts";
 
@@ -54,6 +55,20 @@ function define<S extends z.ZodRawShape>(spec: ToolSpec<S>): ToolSpec {
 }
 
 export const TOOLS: ReadonlyArray<ToolSpec> = [
+  define({
+    name: "dispatch_approved_workflow",
+    description: "Déclenche uniquement le contrat approuvé de préparation R2 Studio staging, une seule fois. Réservé aux administrateurs globaux. Demander une intention explicite de l’utilisateur avant tout déclenchement. Aucun déploiement applicatif ni migration.",
+    input: { contract: z.literal(workflowContract) },
+    annotations: WRITE_IDEMPOTENT,
+    toRequest: (a) => ({ method: "POST", path: "/workflows/dispatch", body: a }),
+  }),
+  define({
+    name: "get_approved_workflow_run",
+    description: "Consulte le run GitHub enregistré pour le contrat approuvé Studio staging. Administrateurs globaux seulement, sans déclenchement.",
+    input: { contract: z.literal(workflowContract) },
+    annotations: READ,
+    toRequest: (a) => ({ method: "GET", path: "/workflows/status", query: a }),
+  }),
   define({
     name: "list_roadmaps",
     description: "Roadmaps techniques synchronisées via AppFactory : phases, tâches, état GitHub, source et fraîcheur. Lecture cache seulement, admins globaux ; aucun changement de backlog.",
