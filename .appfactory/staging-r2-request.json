@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "contract": "studio-staging-r2:v1",
+  "repository": "Trigenys/trigenys-studio",
+  "environment": "staging",
+  "bucket": "staging-trigenys-studio-media-isolated",
+  "publicAccess": false
+}
