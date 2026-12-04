@@ -17,3 +17,8 @@ Cloudflare inventory identified `trigenys-studio-api`, `trigenys-studio-producti
 5. Run a controlled runtime acceptance test with synthetic data, then qualify the dedicated read-only Radar identity separately: restriction on Editorial OS before Access grant, positive and negative route tests, no editorial effects.
 
 The existing Studio CI tests the candidate configuration, not live cloud behavior. Do not claim runtime qualification based on these tests. Production Radar remains mock; no publication or scheduling changes.
+
+
+## Point de contrôle documentaire — 2026-12-04
+
+L'inventaire du 3 décembre ci-dessus est historique. Le [registre AppFactory](https://github.com/Trigenys/appfactory#infrastructure-capability-registry--reuse-before-implementing) documente désormais les trois ressources isolées (Neon, Hyperdrive, R2) et le pilote GitOps R2 qualifié. La configuration versionnée reste une candidate, pas une preuve de Worker déployé. Les migrations réelles ont rencontré un échec CONNECT ; [Studio #114](https://github.com/Trigenys/trigenys-studio/pull/114) corrige le diagnostic TLS sans affaiblir la validation du certificat. Ne pas cocher les migrations, les droits après migration ou la recette de déploiement tant que les preuves réelles ne figurent pas dans #66. L'étape suivante demeure la validation du correctif par la CI, suivie de la qualification réelle dans le périmètre staging. Ne pas changer le mode Radar production.
