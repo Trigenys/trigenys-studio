@@ -1,5 +1,6 @@
 import type { GroupMessage, GroupMessenger } from "../types.ts";
-import { UpstreamError, defaultFetch } from "../upstream.ts";
+import { defaultFetch } from "../upstream.ts";
+import { assertNotifyReceipt, NotifyDispatchError } from "./receipt.ts";
 
 // Live group messenger backed by Trigenys Notify (generic WhatsApp route,
 // contract v1): `POST {base}/v1/dispatch/{project}/whatsapp` with the
@@ -57,16 +58,10 @@ export class NotifyWhatsApp implements GroupMessenger {
         headers: { "content-type": "application/json", accept: "application/json", "x-notify-auth": this.ingestKey },
         body: JSON.stringify(body),
       });
-    } catch (e) {
-      throw new UpstreamError(this.name, `unreachable (${e instanceof Error ? e.message : String(e)})`);
+    } catch {
+      throw new NotifyDispatchError(this.name, "transport unavailable; remise incertaine", "uncertain");
     }
-    // Only the status and Notify's error code cross this boundary, never the body.
-    if (res.status !== 202) {
-      const code = await errorCode(res);
-      throw new UpstreamError(this.name, `HTTP ${res.status}${code ? ` ${code}` : ""}`, res.status);
-    }
-    const payload = (await res.json().catch(() => null)) as { accepted?: unknown } | null;
-    if (payload?.accepted !== true) throw new UpstreamError(this.name, "event not accepted", res.status);
+    await assertNotifyReceipt(res, this.name, { project: this.project, eventId: body.id, channel: "whatsapp_waha" });
   }
 }
 
@@ -92,12 +87,6 @@ function singleLine(value: string): string {
 
 function truncate(value: string, max: number): string {
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;
-}
-
-// Notify's error bodies are `{ error: "CODE" }`; only a well-formed code is kept.
-async function errorCode(res: Response): Promise<string | null> {
-  const payload = (await res.json().catch(() => null)) as { error?: unknown } | null;
-  return typeof payload?.error === "string" && /^[A-Z_]{1,64}$/.test(payload.error) ? payload.error : null;
 }
 
 async function sha256Hex(input: string): Promise<string> {
