@@ -1,5 +1,6 @@
 import type { Mail, Mailer } from "../types.ts";
-import { UpstreamError, defaultFetch } from "../upstream.ts";
+import { defaultFetch } from "../upstream.ts";
+import { assertNotifyReceipt, NotifyDispatchError } from "./receipt.ts";
 
 // Live mailer backed by Trigenys Notify (generic e-mail route, contract v1):
 // `POST {base}/v1/dispatch/{project}/email` with the product-scoped key in
@@ -59,13 +60,10 @@ export class NotifyMailer implements Mailer {
         headers: { "content-type": "application/json", accept: "application/json", "x-notify-auth": this.ingestKey },
         body: JSON.stringify(body),
       });
-    } catch (e) {
-      throw new UpstreamError(this.name, `unreachable (${e instanceof Error ? e.message : String(e)})`);
+    } catch {
+      throw new NotifyDispatchError(this.name, "transport unavailable; remise incertaine", "uncertain");
     }
-    // Only the status crosses this boundary: Notify's body may echo the recipient.
-    if (res.status !== 202) throw new UpstreamError(this.name, `HTTP ${res.status}`, res.status);
-    const payload = (await res.json().catch(() => null)) as { accepted?: unknown } | null;
-    if (payload?.accepted !== true) throw new UpstreamError(this.name, "event not accepted", res.status);
+    await assertNotifyReceipt(res, this.name, { project: this.project, eventId: body.id, channel: "email" });
   }
 }
 
