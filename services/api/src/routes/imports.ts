@@ -162,6 +162,14 @@ async function upsertAll(db: Db, rows: Incoming[]) {
           observedAt: sql`excluded.observed_at`,
           syncedAt: sql`excluded.synced_at`,
         },
+        // A slow concurrent Radar response must not replace a newer proposal.
+        // Compare timestamps in PostgreSQL (including microseconds), not JS Date.
+        // Legacy rows without an upstream timestamp can be initialized.
+        // CMS behavior is deliberately unchanged.
+        setWhere: sql`excluded.origin <> 'radar'
+          OR ${importItem.payload}->>'updatedAt' IS NULL
+          OR (excluded.payload->>'updatedAt')::timestamptz >=
+             (${importItem.payload}->>'updatedAt')::timestamptz`,
       })
       .returning({ inserted: sql<boolean>`(xmax = 0)` });
     for (const res of results) {
