@@ -2,13 +2,16 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import postgres from "postgres";
+import { migrationCredentials } from "../src/db/migration-credentials.ts";
 import { stagingMigrationTarget, STAGING_DATABASE as database, STAGING_OWNER as owner, STAGING_RUNTIME as runtime } from "../src/db/staging-migration-target.ts";
 
 // Independent guard before opening any database connection. No URL or provider
 // error may be printed. This is not a general-purpose migration entry point.
 let phase = "TARGET";
 async function run() {
-  const { databaseUrl: raw, credentials } = stagingMigrationTarget(process.env.DATABASE_URL);
+  const raw = stagingMigrationTarget(process.env.DATABASE_URL);
+  const credentials = migrationCredentials(raw);
+  if (credentials.ssl !== "verify-full") throw Error("STAGING_TLS_REQUIRED");
   phase = "JOURNAL_LOCAL";
   const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json","utf8")) as {entries:{tag:string;when:number}[]};
   const expected = journal.entries.map(entry => ({
