@@ -478,3 +478,8 @@ Journal de passation en ajout seul. Chaque session ajoute une entrée datée à 
 - README Studio : point d'entrée pour roadmap, contrats réutilisables et limites de qualification. Runbook et inventaire staging réconciliés ; pas de changement runtime.
 - Priorité : terminer le jalon migrations/permissions/Worker staging avant la recette Radar ; garder les automatismes de publication inchangés. Consulter les preuves exactes dans GitHub avant de déclarer un jalon terminé.
 - Services candidats : Auth, Storage, Engineering OS, TholosVault. Ne pas assimiler leur disponibilité à une intégration autorisée ou qualifiée.
+
+## 2026-12-04 — Qualification réelle des migrations staging
+
+- #114 et #115 fusionnées. Workflow [47304506026](https://github.com/Trigenys/trigenys-studio/actions/runs/47304506026) réussi ; 15 migrations et 30 tables confirmées indépendamment via Neon. Rôle runtime connecté et lecture réussie ; création de base/schéma et accès au schéma Drizzle refusés selon les métadonnées. Audit append-only : trigger actif ; ACL UPDATE/DELETE encore accordées, à durcir/qualifier séparément.
+- Next : raccordement du qualificateur AppFactory #245 au déploiement staging isolé, preuve Hyperdrive et smoke tests sans ingress public. Aucun changement de production ni activation Radar.
