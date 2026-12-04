@@ -1,0 +1,117 @@
+name: Studio staging build evidence
+
+# Build-only pilot: no cloud credentials, OIDC, publish step or environment grant.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/staging-build-evidence.yml'
+      - 'services/api/**'
+      - 'apps/web/**'
+      - 'packages/contracts/**'
+      - 'package*.json'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/staging-build-evidence.yml'
+      - 'services/api/**'
+      - 'apps/web/**'
+      - 'packages/contracts/**'
+      - 'package*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-build-evidence-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build isolated staging candidate (no deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      VITE_API_URL: ''
+      WRANGLER_SEND_METRICS: 'false'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Confirm checked-out source
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validate committed isolation contract
+        run: npm exec --no --workspace services/api -- vitest run test/staging-config.test.ts
+      - name: Validate API and build same-origin web assets
+        run: |
+          npm run typecheck --workspace services/api
+          npm run openapi:check --workspace services/api
+          npm run build --workspace apps/web
+      - name: Bundle staging Worker locally with a synthetic binding
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/studio-staging-build"
+          mkdir -p "$out/worker"
+          config="services/api/.appfactory-staging-dry-run.json"
+          trap 'rm -f "$config"' EXIT
+          node --input-type=module - <<'NODE'
+          import {readFileSync,writeFileSync} from "node:fs";
+          const source=JSON.parse(readFileSync("services/api/wrangler.staging.jsonc","utf8"));
+          if(source.name!=="trigenys-studio-staging-api" || source.workers_dev!==false || source.preview_urls!==false ||
+             source.hyperdrive?.length!==1 || source.hyperdrive[0].binding!=="HYPERDRIVE" ||
+             source.hyperdrive[0].id!=="appfactory-managed-hyperdrive") throw Error("Unexpected staging candidate");
+          // Synthetic binding for an offline build only. Never deploy this file.
+          source.hyperdrive[0].id="1".repeat(32);
+          writeFileSync("services/api/.appfactory-staging-dry-run.json",JSON.stringify(source,null,2),{flag:"wx"});
+          NODE
+          (cd services/api && npm exec --no -- wrangler deploy --dry-run --config .appfactory-staging-dry-run.json --outdir "$out/worker")
+          test -n "$(find "$out/worker" -type f -print -quit)"
+          test -f apps/web/dist/index.html
+          # Include only explicit build outputs, not the source tree, env files or dry-run config.
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - \
+            -C "$out" worker -C "$GITHUB_WORKSPACE" apps/web/dist | gzip -n > "$out/staging-build.tar.gz"
+          node --input-type=module - <<'NODE'
+          import {createHash} from "node:crypto";
+          import {readFileSync,writeFileSync} from "node:fs";
+          import {join} from "node:path";
+          const dir=join(process.env.RUNNER_TEMP,"studio-staging-build");
+          const digest=path=>createHash("sha256").update(readFileSync(path)).digest("hex");
+          const manifest={
+            schemaVersion:1,kind:"OFFLINE_STAGING_BUILD_ONLY",repository:process.env.GITHUB_REPOSITORY,
+            revision:process.env.GITHUB_SHA,event:process.env.GITHUB_EVENT_NAME,
+            runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT,
+            nodeVersion:process.version,worker:"trigenys-studio-staging-api",
+            sourceConfigSha256:digest("services/api/wrangler.staging.jsonc"),
+            lockfileSha256:digest("package-lock.json"),
+            archiveSha256:digest(join(dir,"staging-build.tar.gz")),
+            syntheticHyperdrive:true,liveBindingsVerified:false,deployed:false
+          };
+          writeFileSync(join(dir,"manifest.json"),JSON.stringify(manifest,null,2)+"\n",{flag:"wx"});
+          NODE
+          git diff --exit-code -- .
+      - name: Retain isolated build evidence
+        id: artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: studio-staging-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/studio-staging-build/staging-build.tar.gz
+            ${{ runner.temp }}/studio-staging-build/manifest.json
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Record artifact identity
+        env:
+          ARTIFACT_ID: ${{ steps.artifact.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.artifact.outputs.artifact-digest }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          printf 'Offline staging build artifact: %s\nArchive wrapper SHA-256: %s\nNo provider mutation or deployment.\n' "$ARTIFACT_ID" "$ARTIFACT_DIGEST" >> "$GITHUB_STEP_SUMMARY"
