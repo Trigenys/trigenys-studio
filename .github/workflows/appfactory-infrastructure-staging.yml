@@ -274,13 +274,13 @@ jobs:
             });
             // Do not emit child process stderr/stdout: provider errors may carry credentials.
             if(result.status!==0){
-              const phases=new Set(['TARGET','JOURNAL_LOCAL','CONNECT','JOURNAL_BEFORE','DRIZZLE','JOURNAL_AFTER','RUNTIME_GRANTS']);
+              const phases=new Set(['TARGET','JOURNAL_LOCAL','CONNECT','CONNECT_IDENTITY','JOURNAL_BEFORE','DRIZZLE','JOURNAL_AFTER','RUNTIME_GRANTS']);
               let failure;
               try{failure=JSON.parse(result.stdout.trim());}catch{}
               const phase=failure?.status==='FAILED'&&phases.has(failure.phase)?failure.phase:'PROCESS';
               throw new Error('Staging migration failed at '+phase+'; inspect journal before retrying.');
             }
             const receipt=JSON.parse(result.stdout.trim());
-            if(receipt.status!=='VERIFIED'||!Number.isSafeInteger(receipt.migrations)||receipt.migrations<1||receipt.runtimeGrants!==true)
+            if(receipt.status!=='VERIFIED'||!Number.isSafeInteger(receipt.migrations)||receipt.migrations<1||receipt.runtimeGrants!==true||receipt.clientTlsPolicy!=='verify-full'||![true,false,null].includes(receipt.backendTls))
               throw new Error('Staging migration receipt invalid.');
             await core.summary.addRaw('Staging migrations verified: '+receipt.migrations+'. Runtime catalog grants qualified; real runtime login still requires independent qualification. No Worker deployment.\n').write();
