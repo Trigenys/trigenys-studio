@@ -1,3 +1,4 @@
+import { NotifyMailer } from "../src/integrations/notify/mailer.ts";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dispatchNotifications } from "../src/alerts/notify.ts";
@@ -297,6 +298,22 @@ describe("notifications", () => {
     expect(trail).toEqual(["retry", "retry", "failed"]);
     const listed = await parse(await h.request(`/alerts?state=open`, {}, admin));
     expect(listed.find((x: { id: string }) => x.id === a!.id)).toMatchObject({ emailStatus: "failed" });
+  });
+
+  it("never resends an ambiguous Notify acknowledgement under a new event ID", async () => {
+    const [a] = await alertsOf((await h.db.select().from(task).where(eq(task.title, "Correction voulue")))[0]!.id);
+    const [d] = await h.db.insert(notificationDispatch).values({
+      alertId: a!.id, userId: adminId, dedupKey: `${a!.id}:uncertain-notify-receipt`, priority: a!.priority, nextRetryAt: now,
+    }).returning();
+    let calls = 0;
+    const mailer = new NotifyMailer({ baseUrl: "https://notify.example", ingestKey: "test",
+      fetch: async () => { calls++; return Response.json({ accepted: true }, { status: 202 }); }, now: () => now });
+    expect(await notify({ mailer })).toMatchObject({ claimed: 1, failed: 1, retried: 0 });
+    const [row] = await h.db.select().from(notificationDispatch).where(eq(notificationDispatch.id, d!.id));
+    expect(row).toMatchObject({ status: "failed", attempts: 1, lastError: expect.stringContaining("incertaine") });
+    expect((await audits("notification.send")).find(e => e.details?.dispatchId === d!.id)?.details?.result).toBe("uncertain");
+    await notify({ mailer, now: () => new Date(now.getTime() + 86400000) });
+    expect(calls).toBe(1);
   });
 
   it("skips e-mails for alerts acknowledged or resolved before sending, and without WEB_APP_URL", async () => {
