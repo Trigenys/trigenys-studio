@@ -235,7 +235,7 @@ jobs:
     needs: classify-push
     if: github.event_name == 'push' && needs.classify-push.outputs.migration == 'true' && needs.classify-push.outputs.r2 != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
@@ -269,6 +269,9 @@ jobs:
               const allowed=new Set(['STUDIO_STAGING_MIGRATION_REVISION_STALE','STUDIO_STAGING_MIGRATION_INTENT_INVALID','STUDIO_STAGING_MIGRATION_FORBIDDEN','DATABASE_LEASE_NOT_CONFIGURED','DATABASE_LEASE_INVALID_PROFILE']);
               throw new Error('Migration lease refused: '+(allowed.has(payload?.error)?payload.error:'UNEXPECTED_RESPONSE')+' (HTTP '+response.status+').');
             }
+            const {execFileSync}=require('node:child_process');
+            if(execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()!==context.sha)
+              throw Error('Staging migration checkout revision mismatch.');
             const result=spawnSync(process.execPath,['scripts/migrate-staging.ts'],{
               cwd:'services/api',env:{...process.env,DATABASE_URL:payload.databaseUrl},encoding:'utf8',timeout:8*60*1000,maxBuffer:16384
             });
@@ -284,3 +287,43 @@ jobs:
             if(receipt.status!=='VERIFIED'||!Number.isSafeInteger(receipt.migrations)||receipt.migrations<1||receipt.runtimeGrants!==true||receipt.auditAcl!==true||receipt.clientTlsPolicy!=='verify-full'||![true,false,null].includes(receipt.backendTls))
               throw new Error('Staging migration receipt invalid.');
             await core.summary.addRaw('Staging migrations verified: '+receipt.migrations+'. Client TLS policy: verify-full; backend TLS telemetry: '+String(receipt.backendTls)+'. Runtime catalog grants and effective audit ACL qualified; independent runtime qualification still required. No Worker deployment.\n').write();
+            // Fresh verification uses the already approved staging lease in the same step.
+            // No credential is exported to a subsequent step or artifact.
+            const check=spawnSync(process.execPath,['scripts/verify-staging-db.ts'],{
+              cwd:'services/api',env:{...process.env,DATABASE_URL:payload.databaseUrl},encoding:'utf8',timeout:90000,maxBuffer:16384
+            });
+            if(check.status!==0){
+              const phases=new Set(['TARGET','JOURNAL_LOCAL','CONNECT','CONNECT_IDENTITY','JOURNAL','AUDIT_ACL','RUNTIME_GRANTS']);
+              let failure;
+              try{failure=JSON.parse(check.stdout.trim());}catch{}
+              throw Error('Fresh staging database verification failed at '+(failure?.status==='FAILED'&&phases.has(failure.phase)?failure.phase:'PROCESS')+'.');
+            }
+            const p=JSON.parse(check.stdout.trim());
+            const positiveId=n=>Number.isSafeInteger(n)&&n>0;
+            const checked=Date.parse(p.checkedAt);
+            if(p.schemaVersion!==1||p.status!=='VERIFIED_STAGING_DB_READ_ONLY'||
+              p.repository!==repository||p.database!=='trigenys_studio_staging'||p.revision!==context.sha||
+              !positiveId(p.migrations)||p.migrations!==receipt.migrations||!positiveId(p.tables)||
+              !/^[a-f0-9]{64}$/.test(p.journalSha256)||!Number.isFinite(checked)||
+              checked<Date.now()-120000||checked>Date.now()+30000||
+              p.readOnly!==true||p.isolation!=='repeatable read'||p.clientTlsPolicy!=='verify-full'||
+              p.runtimeGrants!==true||p.auditAcl!==true||p.deploymentAuthorized!==false)
+              throw Error('Invalid fresh staging database receipt.');
+            // Project the known safe fields instead of copying child output.
+            const safe={schemaVersion:1,kind:'STUDIO_STAGING_DB_READ_ONLY',repository,database:p.database,
+              revision:context.sha,runId:String(context.runId),runAttempt:String(process.env.GITHUB_RUN_ATTEMPT),
+              migrations:p.migrations,tables:p.tables,journalSha256:p.journalSha256,checkedAt:p.checkedAt,
+              readOnly:true,isolation:'repeatable read',clientTlsPolicy:'verify-full',runtimeGrants:true,auditAcl:true,
+              deploymentAuthorized:false};
+            const {writeFileSync}=require('node:fs');
+            const {join}=require('node:path');
+            writeFileSync(join(process.env.RUNNER_TEMP,'studio-staging-db-receipt.json'),JSON.stringify(safe)+'\n',{flag:'wx',mode:0o600});
+            await core.summary.addRaw('Fresh staging DB snapshot verified: '+safe.migrations+' migrations, '+safe.tables+' tables. Journal SHA-256: '+safe.journalSha256+'. Read-only repeatable read; no deployment authorization.\n').write();
+      - name: Publish bounded database qualification receipt
+        uses: actions/upload-artifact@v6
+        with:
+          name: studio-staging-db-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/studio-staging-db-receipt.json
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
