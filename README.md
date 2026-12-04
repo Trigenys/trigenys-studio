@@ -147,6 +147,26 @@ table dans `services/api/src/mcp/tools.ts`) :
 
 Le premier admin d'un environnement ne passe pas par l'API : voir « Premier admin et produits » plus haut.
 
+## Roadmap opérationnelle et réutilisation — 2026-12-04
+
+Le suivi canonique de la mise en service Tiffany est [Studio #66](https://github.com/Trigenys/trigenys-studio/issues/66) (P0–P2). Le chantier infrastructure est suivi avec [AppFactory #211](https://github.com/Trigenys/appfactory/issues/211) ; ne pas confondre son avancement avec celui de la recette métier globale.
+
+- **Production** : Worker web/API/MCP existant ; ne pas déduire la qualification de toutes les intégrations de son existence.
+- **Staging** : base Neon isolée, Hyperdrive dédié et R2 privé qualifiés pour le pilote selon le [registre AppFactory](https://github.com/Trigenys/appfactory#infrastructure-capability-registry--reuse-before-implementing). La qualification des 15 migrations réelles reste ouverte ; [#114](https://github.com/Trigenys/trigenys-studio/pull/114) corrige le diagnostic TLS. Le déploiement du Worker staging et la recette Radar ne sont pas acquis. Voir [staging qualification](docs/staging-qualification.md) et [exploitation](docs/operations.md).
+- **Planification des projets** : [ADR 0019](docs/adr/0019-project-roadmaps.md), [planification et recherche opérationnelle](docs/architecture/project-planning.md). Les manifestes sources des projets restent canoniques ; ne pas assimiler estimations, PR fusionnées et preuves de livraison.
+
+### Contrats et composants Trigenys à consulter avant de réimplémenter
+
+- [AppFactory](https://github.com/Trigenys/appfactory) : provisioning, CI, roadmaps et contrats d'infrastructure. Réutiliser uniquement la capacité approuvée pour le périmètre concerné.
+- [Editorial OS](https://github.com/Trigenys/trigenys-editorial-os/blob/main/docs/integrations/studio-radar-read.md) : propositions Radar distinctes des brouillons CMS ; [contrat Studio](docs/editorial-radar-access.md). Qualification en staging avant toute activation ; ne pas dupliquer les automations Insight.
+- [Insight](docs/insight-inventory-rollout.md) : inventaire CMS et historique Buffer ; distinguer lecture, import et publication. [SEO Monitor](https://github.com/Trigenys/trigenys-seo-monitor) : snapshots et résumé, voir [recette SEO](docs/seo-inventory-rollout.md). Les preuves de bout en bout restent à vérifier selon #66.
+- [Notify](https://github.com/Trigenys/trigenys-notify) : notifications email/WhatsApp selon le contrat existant Studio ; contrôler la destination, les reçus et la maturité de livraison, sans introduire de second transport.
+- [Auth](https://github.com/Trigenys/trigenys-auth) : candidat pour une identité centralisée à qualifier séparément ; Studio conserve son authentification actuelle. [Storage](https://github.com/Trigenys/trigenys-storage) : candidat pour les flux médias multi-produits ; ne pas remplacer le R2 privé Studio sans équivalence des droits et des tests.
+- [Engineering OS](https://github.com/Trigenys/trigenys-engineering-os) : règles et compétences RAIDER réutilisables, pas un orchestrateur de production.
+- [TholosVault](https://github.com/Trigenys/tholosvault) : candidat pour des archives de preuves/export vérifiables, hors chemin critique P0 ; qualifier les besoins et le format avant adoption.
+
+Toute session qui livre un bloc partagé met à jour ce point d'entrée, le registre AppFactory si concerné, les preuves dans l'issue canonique et le [journal de passation](PASSATION.md). Les liens ci-dessus décrivent des contrats ou candidats, pas des intégrations automatiquement autorisées.
+
 ## CI / automatisation
 
 - **CI change-scoped** : `.github/appfactory-impact.json` décrit les surfaces ; seuls les gates impactés s'exécutent (`reusable-impact-analysis`).
