@@ -171,6 +171,8 @@ export const socialAccounts: SocialAccount[] = [
 export const providerChannels = [
   { externalRef: "ch-insight-linkedin", service: "linkedin", name: "Trigenys Insight" },
   { externalRef: "ch-insight-x", service: "x", name: "Trigenys X" },
+  { externalRef: "ch-insight-facebook", service: "facebook", name: "Trigenys Facebook" },
+  { externalRef: "ch-insight-threads", service: "threads", name: "Trigenys Threads" },
 ];
 
 const seedVersion = (t: Task): ContentVersion | null =>

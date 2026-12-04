@@ -109,12 +109,17 @@ function AccountForm({ productId }: { productId: string }) {
 
   const pick = (ref: string) => {
     const found = channels.data?.find((c) => c.externalRef === ref);
-    setForm((f) => ({
-      ...f,
-      externalRef: ref,
-      displayName: f.displayName || found?.name || "",
-      channel: found && CHANNELS.includes(found.service as SocialAccount["channel"]) ? (found.service as SocialAccount["channel"]) : f.channel,
-    }));
+    setForm((f) => {
+      const previous = channels.data?.find((c) => c.externalRef === f.externalRef);
+      // Replace a previous provider suggestion, not an operator's custom label.
+      const suggestedName = !f.displayName || (previous !== undefined && f.displayName === previous.name);
+      return {
+        ...f,
+        externalRef: ref,
+        displayName: suggestedName ? found?.name ?? "" : f.displayName,
+        channel: found && CHANNELS.includes(found.service as SocialAccount["channel"]) ? (found.service as SocialAccount["channel"]) : f.channel,
+      };
+    });
   };
 
   const submit = (e: React.FormEvent) => {
