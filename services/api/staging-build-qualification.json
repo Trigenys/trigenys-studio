@@ -4,5 +4,6 @@
   "repository": "Trigenys/trigenys-studio",
   "environment": "staging",
   "deploymentAuthorized": false,
-  "releaseReadiness": true
+  "releaseReadiness": true,
+  "freshDatabaseEvidence": true
 }
