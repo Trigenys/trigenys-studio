@@ -1,0 +1,86 @@
+name: Studio AppFactory build qualification
+
+# Qualification only, no deployment, DB lease or Cloudflare credentials.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'services/api/staging-build-qualification.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: studio-appfactory-build-qualification
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    if: github.repository == 'Trigenys/trigenys-studio' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Require offline evidence for this exact revision
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const revision = context.sha;
+            const repository = context.repo.owner + '/' + context.repo.repo;
+            if (repository !== 'Trigenys/trigenys-studio' || !/^[a-f0-9]{40}$/.test(revision))
+              throw Error('Invalid qualification identity.');
+            for (let attempt = 0; attempt < 30; attempt++) {
+              const {data: ref} = await github.rest.git.getRef({...context.repo, ref:'heads/main'});
+              if (ref.object.sha !== revision) throw Error('Qualification revision is stale.');
+              const {data: runs} = await github.rest.actions.listWorkflowRuns({
+                ...context.repo, workflow_id:'staging-build-evidence.yml', branch:'main',
+                head_sha:revision, per_page:10
+              });
+              if (runs.total_count !== runs.workflow_runs.length || runs.total_count > 10)
+                throw Error('Build evidence listing is incomplete.');
+              const candidates = runs.workflow_runs.filter(r =>
+                r.head_sha === revision && r.head_branch === 'main' &&
+                ['push','workflow_dispatch'].includes(r.event) &&
+                r.repository?.full_name === repository && r.head_repository?.full_name === repository);
+              candidates.sort((a,b) => b.id-a.id);
+              const run = candidates[0];
+              if (run?.status === 'completed') {
+                if (run.conclusion !== 'success') throw Error('Offline build did not succeed.');
+                return;
+              }
+              if (attempt < 29) await new Promise(resolve=>setTimeout(resolve,10000));
+            }
+            throw Error('No completed offline evidence for this revision.');
+      - name: Verify evidence under the AppFactory runtime identity
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const token = await core.getIDToken('appfactory-studio-build-qualification');
+            core.setSecret(token);
+            let response;
+            try {
+              response = await fetch('https://appfactory-api.lawrynnjennifer.workers.dev/qualification/studio-staging/build', {
+                method:'POST', headers:{Authorization:'Bearer '+token},
+                redirect:'error', signal:AbortSignal.timeout(90000)
+              });
+            } catch { throw Error('AppFactory qualification request failed.'); }
+            let p;
+            try { p = await response.json(); } catch { throw Error('AppFactory returned invalid JSON (HTTP '+response.status+').'); }
+            const known = new Set(['STUDIO_BUILD_QUALIFICATION_FORBIDDEN','STUDIO_BUILD_QUALIFICATION_BODY_FORBIDDEN',
+              'STUDIO_BUILD_AUTHORITY_INVALID','STUDIO_BUILD_RUN_UNQUALIFIED','STUDIO_BUILD_ARTIFACT_UNQUALIFIED',
+              'STUDIO_BUILD_WRAPPER_MISMATCH','STUDIO_BUILD_MANIFEST_MISMATCH','STUDIO_BUILD_ARCHIVE_MISMATCH',
+              'STUDIO_BUILD_EVIDENCE_INVALID','ROADMAP_DENIED','ROADMAP_INVALID','ROADMAP_UNAVAILABLE',
+              'STUDIO_BUILD_QUALIFICATION_UNAVAILABLE']);
+            const positiveId = value => Number.isSafeInteger(value) && value > 0;
+            if (!response.ok || p.status !== 'VERIFIED_OFFLINE_BUILD_ONLY' ||
+                p.repository !== 'Trigenys/trigenys-studio' || p.revision !== context.sha ||
+                p.liveBindingsVerified !== false || p.deploymentAuthorized !== false ||
+                !positiveId(p.runId) || !positiveId(p.runAttempt) || !positiveId(p.artifactId) ||
+                !/^sha256:[a-f0-9]{64}$/.test(p.wrapperDigest) || !/^[a-f0-9]{64}$/.test(p.archiveSha256))
+              throw Error('AppFactory qualification blocked: '+(known.has(p?.error)?p.error:'UNEXPECTED_RESPONSE')+' (HTTP '+response.status+').');
+            await core.summary.addRaw('AppFactory runtime verified offline build only.\n\n'+
+              'Revision: '+p.revision+'\n\nRun: '+p.runId+' / attempt '+p.runAttempt+'\n\nArtifact: '+p.artifactId+
+              '\n\nWrapper digest: '+p.wrapperDigest+'\n\nBuild SHA-256: '+p.archiveSha256+
+              '\n\nNo live binding verification or deployment authorization.\n').write();
