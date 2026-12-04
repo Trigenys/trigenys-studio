@@ -470,3 +470,11 @@ Journal de passation en ajout seul. Chaque session ajoute une entrée datée à 
 
 - PR : https://github.com/Trigenys/trigenys-studio/pull/65 (branche `feat/veille-reports`).
 - Ni merge ni déploiement sans accord ; au déploiement, appliquer la migration 0012.
+
+
+## 2026-12-04 — Reprise AppFactory / Studio et documentation transverse
+
+- Lecture du registre AppFactory (#246), de Studio #66, AppFactory #211, Studio #114, du plan de qualification staging et des contrats Editorial OS/Insight/SEO.
+- README Studio : point d'entrée pour roadmap, contrats réutilisables et limites de qualification. Runbook et inventaire staging réconciliés ; pas de changement runtime.
+- Priorité : terminer le jalon migrations/permissions/Worker staging avant la recette Radar ; garder les automatismes de publication inchangés. Consulter les preuves exactes dans GitHub avant de déclarer un jalon terminé.
+- Services candidats : Auth, Storage, Engineering OS, TholosVault. Ne pas assimiler leur disponibilité à une intégration autorisée ou qualifiée.
