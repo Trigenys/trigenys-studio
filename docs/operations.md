@@ -9,15 +9,12 @@ explicite**, et **aucune release sans revue**.
 | Environnement | Web | API | Base | Qui déclenche |
 |---|---|---|---|---|
 | `local` | Vite `localhost:5173` | `wrangler dev` `localhost:8787` | branche Neon de dev (`.dev.vars`) | chaque développeur |
-| `staging` | Cloudflare Pages (preview) | Worker `trigenys-studio-api-staging` | branche Neon `staging` | CI après merge sur `main`, **non activé** |
+| `staging` | cible : web servi par le Worker | cible `trigenys-studio-staging-api` | projet Neon isolé, rôles séparés | GitOps AppFactory après revue ; déploiement non qualifié |
 | `production` | servie par le Worker (ADR 0016) | Worker `trigenys-studio-api` | base `trigenys_studio` (AppFactory) | workflow `appfactory-infrastructure.yml` |
 
-État : seuls `local` et la CI existent. La base de production est provisionnée par AppFactory
-(U1, `appfactory#185` / PR `appfactory#192`) : le workflow `appfactory-infrastructure.yml`
-(push sur `main` touchant les migrations, ou lancement manuel) réconcilie la base Neon
-`trigenys_studio` puis applique les migrations Drizzle avec une URL louée par OIDC, sans aucun
-secret dans GitHub. Le Worker attend encore le profil Hyperdrive (U3) et la release. Tant que ces prérequis manquent, le pipeline s'arrête au build (`wrangler deploy
---dry-run`, `vite build`, `assembleDebug`) : rien n'est publié.
+État documentaire au 2026-12-04 : la production existe (voir README). Le pilote staging dispose d'une base Neon isolée, d'un Hyperdrive dédié et d'un bucket R2 privé selon le [registre de capacités AppFactory](https://github.com/Trigenys/appfactory#infrastructure-capability-registry--reuse-before-implementing). Les migrations réelles, les permissions après migration, le déploiement du Worker et la recette Radar restent soumis aux preuves de [qualification staging](staging-qualification.md) et à [#66](https://github.com/Trigenys/trigenys-studio/issues/66). La PR #114 traite le diagnostic TLS ; aucune réussite de migration n'est déduite de la CI.
+
+Le provisionnement et les migrations utilisent les contrats AppFactory existants. Ne pas substituer une ressource de production au staging. Les intégrations de production ne sont pas toutes qualifiées.
 
 Règle **staging avant tout déploiement** : un changement n'atteint `production` qu'après avoir
 tourné sur `staging` avec la même révision (`GITHUB_SHA`) et le même artefact. Les deux cibles
