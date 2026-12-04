@@ -69,7 +69,8 @@ describe("branded e-mail templates", () => {
     const bodies: { message: { html: string } }[] = [];
     const fetchImpl = (async (_url: string, init: RequestInit) => {
       bodies.push(JSON.parse(String(init.body)));
-      return new Response(JSON.stringify({ accepted: true }), { status: 202 });
+      const event = JSON.parse(String(init.body));
+      return new Response(JSON.stringify({ accepted: true, project: event.project, channel: "email", eventId: event.id }), { status: 202 });
     }) as typeof fetch;
     const mailer = new NotifyMailer({ baseUrl: "https://n", ingestKey: "k", fetch: fetchImpl });
     const login = magicLinkEmail("https://s/verify?token=t", "a@b.co");
