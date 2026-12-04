@@ -4,8 +4,10 @@ import { UpstreamError } from "../upstream.ts";
 // A new Studio attempt has a new event ID: only confirmed pre-send rejection
 // can be retried automatically. Do not retain response bodies or transport errors.
 export class NotifyDispatchError extends UpstreamError {
-  constructor(upstream: string, detail: string, readonly disposition: "retry" | "failed" | "uncertain", status?: number) {
+  readonly disposition: "retry" | "failed" | "uncertain";
+  constructor(upstream: string, detail: string, disposition: "retry" | "failed" | "uncertain", status?: number) {
     super(upstream, detail, status);
+    this.disposition = disposition;
     this.name = "NotifyDispatchError";
   }
 }
