@@ -51,3 +51,7 @@ vers des groupes approuvés.
 - **ChatGPT et claude.ai (connecteurs distants)** exigent OAuth 2.1 sur le serveur MCP ; le
   bearer actuel suffit pour Claude Code / Claude Desktop. À traiter avec le plugin MCP/OIDC de
   Better Auth une fois le studio déployé.
+
+## Qualification des reçus et des remises incertaines — 2026-12-04
+
+Contrat relu dans Notify (`src/core/email-dispatch.ts`, `src/core/whatsapp-dispatch.ts`, documentation transactionnelle). Studio ne considère plus un HTTP 202 avec le seul champ `accepted:true` comme suffisant. Le projet, le canal et l'identifiant exact de l'événement doivent correspondre ; WhatsApp exige également l'acceptation de tous les groupes déclarés dans le reçu (1 à 8). Une réponse ambiguë, une erreur réseau, un reçu divergent, une acceptation partielle ou un état fournisseur inconnu sont des remises incertaines, auditées et non renvoyées automatiquement sous un nouvel identifiant. Seuls les refus confirmés avant envoi et les rejets SMTP explicitement qualifiés peuvent être retentés ; une erreur WAHA potentiellement postérieure à un envoi partiel ne l'est pas. Les erreurs ne conservent ni corps fournisseur ni détail réseau. Les statuts d'acceptation restent distincts de la réception effective par le destinataire. Aucun nouveau destinataire, secret, changement de route ou envoi réel.

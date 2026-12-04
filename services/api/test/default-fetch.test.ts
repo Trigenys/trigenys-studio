@@ -11,7 +11,8 @@ function workersLikeFetch(status: number, body: unknown) {
     if (this !== undefined && this !== globalThis) {
       throw new TypeError("Illegal invocation: function called with incorrect `this` reference.");
     }
-    return Promise.resolve(Response.json(body, { status }));
+    const response = typeof body === "function" ? body(..._args) : body;
+    return Promise.resolve(Response.json(response, { status }));
   };
 }
 
@@ -26,7 +27,10 @@ describe("default fetch of the HTTP adapters", () => {
   });
 
   it("NotifyMailer sends without an injected fetch", async () => {
-    vi.stubGlobal("fetch", workersLikeFetch(202, { accepted: true }));
+    vi.stubGlobal("fetch", workersLikeFetch(202, (_input: RequestInfo | URL, init?: RequestInit) => {
+      const event = JSON.parse(String(init?.body));
+      return { accepted: true, project: event.project, channel: "email", eventId: event.id };
+    }));
     const mailer = new NotifyMailer({ baseUrl: "https://notify.example.test", ingestKey: "k" });
     await expect(
       mailer.send({ to: "someone@example.test", template: "magic-link", subject: "Lien", text: "https://studio.example.test/x" }),
@@ -34,7 +38,10 @@ describe("default fetch of the HTTP adapters", () => {
   });
 
   it("NotifyWhatsApp sends without an injected fetch", async () => {
-    vi.stubGlobal("fetch", workersLikeFetch(202, { accepted: true }));
+    vi.stubGlobal("fetch", workersLikeFetch(202, (_input: RequestInfo | URL, init?: RequestInit) => {
+      const event = JSON.parse(String(init?.body));
+      return { accepted: true, project: event.project, channel: "whatsapp_waha", eventId: event.id, recipients: 1, acceptedRecipients: 1 };
+    }));
     const wa = new NotifyWhatsApp({ baseUrl: "https://notify.example.test", ingestKey: "k" });
     await expect(wa.send({ text: "Nouvelle tâche", key: "t1" })).resolves.toBeUndefined();
   });
