@@ -6,11 +6,11 @@ import { InsightCms } from "../src/integrations/insight/cms.ts";
 import { UpstreamError } from "../src/integrations/upstream.ts";
 
 type Call = { url: string; init: RequestInit };
-const fetchStub = (status: number, body: unknown, calls: Call[] = []) =>
+const fetchStub = (status: number, body: unknown, calls: Call[] = [], extraHeaders: Record<string, string> = {}) =>
   Object.assign(
     async (url: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(url), init: init ?? {} });
-      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...extraHeaders } });
     },
     { calls },
   ) as unknown as typeof fetch & { calls: Call[] };
@@ -124,10 +124,11 @@ describe("EditorialOsRadar", () => {
     topic_sources: ["Publisher name", "https://wrong.example"], topic_source_urls: ["https://a.example/article"],
     pending_gate: "A", created_at: "2026-02-01T00:00:00Z", updated_at: "2026-02-01T01:00:00Z",
   };
+  const radarStub = (status: number, body: unknown, more = "false") => fetchStub(status, body, [], { "x-radar-has-more": more });
   const opts = { baseUrl: "https://os.example", clientId: "studio.access", clientSecret: "dedicated-secret", vertical: "trigenys-insight" };
 
   it("reads only the dedicated proposal route with Access credentials", async () => {
-    const f = fetchStub(200, [proposal]);
+    const f = radarStub(200, [proposal]);
     const out = await new EditorialOsRadar({ ...opts, fetch: f }).listProposals({ limit: 10, since: "2026-01-31T00:00:00Z" });
     const url = new URL(f.calls[0]!.url);
     expect(url.pathname).toBe("/api/operator/radar/proposals");
@@ -144,21 +145,53 @@ describe("EditorialOsRadar", () => {
 
   it("refuses cross-vertical data and malformed responses", async () => {
     for (const body of [{items: []}, [{ ...proposal, vertical_key: "other" }], [{ ...proposal, topic_source_urls: undefined }], [{ ...proposal, pending_gate: "B" }]]) {
-      await expect(new EditorialOsRadar({ ...opts, fetch: fetchStub(200, body) }).listProposals({limit: 10})).rejects.toBeInstanceOf(UpstreamError);
+      await expect(new EditorialOsRadar({ ...opts, fetch: radarStub(200, body) }).listProposals({limit: 10})).rejects.toBeInstanceOf(UpstreamError);
     }
   });
 
   it("uses canonical links only, removes duplicates and rejects credential-bearing or unsafe URLs", async () => {
-    const out = await new EditorialOsRadar({ ...opts, fetch: fetchStub(200, [{ ...proposal, topic_source_urls: ["https://a.example/article", "https://a.example/article", "javascript:alert(1)", "https://user:secret@a.example", "not a URL"] }]) }).listProposals({limit: 10});
+    const out = await new EditorialOsRadar({ ...opts, fetch: radarStub(200, [{ ...proposal, topic_source_urls: ["https://a.example/article", "https://a.example/article", "javascript:alert(1)", "https://user:secret@a.example", "not a URL"] }]) }).listProposals({limit: 10});
     expect(out[0]!.sources).toEqual(["https://a.example/article"]);
   });
 
   it("fails closed on redirect and never includes the credential or body in errors", async () => {
-    const radar = new EditorialOsRadar({ ...opts, fetch: fetchStub(302, {error: "dedicated-secret"}) });
+    const radar = new EditorialOsRadar({ ...opts, fetch: radarStub(302, {error: "dedicated-secret"}) });
     await expect(radar.listProposals({limit: 10})).rejects.toThrow(/HTTP 302/);
-    const err = await new EditorialOsRadar({ ...opts, fetch: fetchStub(403, {error: "dedicated-secret"}) }).listProposals({limit: 10}).catch((e: unknown) => e);
+    const err = await new EditorialOsRadar({ ...opts, fetch: radarStub(403, {error: "dedicated-secret"}) }).listProposals({limit: 10}).catch((e: unknown) => e);
     expect((err as Error).message).not.toContain("dedicated-secret");
     expect(() => new EditorialOsRadar({ ...opts, baseUrl: "http://os.example" })).toThrow();
+  });
+
+  it("reads beyond 100 with exact microsecond cursor and a single bounded inventory", async () => {
+    const first = Array.from({ length: 100 }, (_, i) => ({
+      ...proposal, id: `13624834-42e5-46e7-bda9-${String(200 - i).padStart(12, "0")}`,
+      updated_at: "2026-02-01T01:00:00.123456Z",
+    }));
+    const last = { ...proposal, id: "13624834-42e5-46e7-bda9-000000000100", updated_at: first[99]!.updated_at };
+    const calls: string[] = [];
+    const fetchImpl: typeof fetch = async input => {
+      calls.push(String(input));
+      return Response.json(calls.length === 1 ? first : [last], {
+        headers: { "x-radar-has-more": calls.length === 1 ? "true" : "false" },
+      });
+    };
+    const result = await new EditorialOsRadar({ ...opts, fetch: fetchImpl }).listProposals({ limit: 200 });
+    expect(result).toHaveLength(101);
+    expect(new URL(calls[1]!).searchParams.get("before_updated_at")).toBe(first[99]!.updated_at);
+    expect(new URL(calls[1]!).searchParams.get("before_id")).toBe(first[99]!.id);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("refuses missing continuation, truncation and duplicate rows", async () => {
+    for (const fetchImpl of [
+      fetchStub(200, [proposal]),
+      radarStub(200, [proposal], "true"),
+      radarStub(200, [proposal, proposal]),
+      radarStub(200, [], "true"),
+    ]) {
+      await expect(new EditorialOsRadar({ ...opts, fetch: fetchImpl }).listProposals({ limit: 1 })).rejects.toBeInstanceOf(UpstreamError);
+    }
+    await expect(new EditorialOsRadar({ ...opts, fetch: radarStub(200, [proposal, proposal]) }).listProposals({ limit: 2 })).rejects.toThrow("identity changed");
   });
 
   it("keeps mock default and refuses partial live configuration", () => {
