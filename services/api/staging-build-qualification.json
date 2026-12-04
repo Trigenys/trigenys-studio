@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "contract": "studio-offline-build-qualification:v1",
+  "repository": "Trigenys/trigenys-studio",
+  "environment": "staging",
+  "deploymentAuthorized": false
+}
