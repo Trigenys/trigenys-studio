@@ -1,4 +1,3 @@
-import { migrationCredentials } from "./migration-credentials.ts";
 export const STAGING_DATABASE = "trigenys_studio_staging";
 export const STAGING_OWNER = "trigenys_studio_staging_owner";
 export const STAGING_RUNTIME = "trigenys_studio_staging_runtime";
@@ -24,8 +23,5 @@ export function stagingMigrationTarget(raw: string | undefined) {
   // Use the existing migration TLS policy, never forward provider options
   // to the driver or CLI. No claim that SCRAM channel binding is enforced.
   url.search = "";
-  const databaseUrl = url.toString();
-  const credentials = migrationCredentials(databaseUrl);
-  if (credentials.ssl !== "verify-full") throw Error("STAGING_TLS_REQUIRED");
-  return { databaseUrl, credentials };
+  return url.toString();
 }
