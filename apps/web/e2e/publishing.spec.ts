@@ -139,3 +139,30 @@ test("the calendar lists the month's deliveries and due dates and filters by pro
   await page.getByRole("button", { name: "Mois précédent" }).click();
   await expect(page.getByRole("status")).toContainText("Rien de planifié ce mois-ci");
 });
+
+test("Facebook and Threads mappings retain the selected channel and correct provider name", async ({ page }) => {
+  await mockApi(page, { admin: true });
+  await page.goto("/today");
+  await openSettings(page);
+  await page.getByRole("link", { name: "Comptes sociaux" }).click();
+  await page.getByRole("button", { name: "Charger les canaux du fournisseur" }).click();
+  const channels = page.getByRole("list", { name: "Canaux du fournisseur" });
+  await channels.getByRole("button", { name: "Trigenys Facebook · facebook" }).click();
+  await expect(page.getByLabel("Nom affiché")).toHaveValue("Trigenys Facebook");
+  await channels.getByRole("button", { name: "Trigenys Threads · threads" }).click();
+  await expect(page.getByLabel("Nom affiché")).toHaveValue("Trigenys Threads");
+  await expect(page.getByLabel("Réseau")).toHaveValue("threads");
+  await expect(page.getByLabel("Identifiant fournisseur")).toHaveValue("ch-insight-threads");
+  await page.getByLabel("Identifiant public").fill("@trigenys-threads");
+  await page.getByRole("button", { name: "Relier le compte" }).click();
+  const accounts = page.getByRole("list", { name: "Comptes", exact: true });
+  await expect(accounts.getByText("@trigenys-threads · Trigenys Threads")).toBeVisible();
+  await channels.getByRole("button", { name: "Trigenys Facebook · facebook" }).click();
+  await expect(page.getByLabel("Réseau")).toHaveValue("facebook");
+  await expect(page.getByLabel("Identifiant fournisseur")).toHaveValue("ch-insight-facebook");
+  await expect(page.getByLabel("Nom affiché")).toHaveValue("Trigenys Facebook");
+  await page.getByLabel("Identifiant public").fill("@trigenys-facebook");
+  await page.getByRole("button", { name: "Relier le compte" }).click();
+  await expect(accounts.getByText("@trigenys-facebook · Trigenys Facebook")).toBeVisible();
+  await expect(accounts.locator(":scope > li")).toHaveCount(3);
+});
