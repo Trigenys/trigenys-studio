@@ -29,7 +29,7 @@ describe("staging audit least privilege", () => {
     } finally { await db.close(); }
   });
 
-  it("fails closed on remaining column-level grants", async () => {
+  it("revokes direct column grants as PostgreSQL specifies", async () => {
     const db = new PGlite();
     try {
       await db.exec(`
@@ -38,8 +38,30 @@ describe("staging audit least privilege", () => {
         GRANT SELECT, INSERT ON public.audit_event TO trigenys_studio_staging_runtime;
         GRANT UPDATE(payload) ON public.audit_event TO trigenys_studio_staging_runtime;
       `);
+      const check = () => db.query<{qualified:boolean}>(STAGING_AUDIT_ACL_CHECK_SQL);
+      expect((await check()).rows[0]?.qualified).toBe(false);
       await db.exec(STAGING_AUDIT_ACL_SQL);
-      expect((await db.query<{qualified:boolean}>(STAGING_AUDIT_ACL_CHECK_SQL)).rows[0]?.qualified).toBe(false);
+      expect((await check()).rows[0]?.qualified).toBe(true);
+    } finally { await db.close(); }
+  });
+
+  it("fails closed when inherited permissions remain after direct revocation", async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(`
+        CREATE ROLE audit_fixture_group;
+        CREATE ROLE trigenys_studio_staging_runtime INHERIT;
+        GRANT audit_fixture_group TO trigenys_studio_staging_runtime;
+        CREATE TABLE public.audit_event (id integer primary key, payload text);
+        GRANT SELECT, INSERT ON public.audit_event TO trigenys_studio_staging_runtime;
+        GRANT UPDATE(payload) ON public.audit_event TO audit_fixture_group;
+      `);
+      const check = () => db.query<{qualified:boolean}>(STAGING_AUDIT_ACL_CHECK_SQL);
+      expect((await check()).rows[0]?.qualified).toBe(false);
+      await db.exec(STAGING_AUDIT_ACL_SQL);
+      expect((await check()).rows[0]?.qualified).toBe(false);
+      await db.exec("REVOKE UPDATE(payload) ON public.audit_event FROM audit_fixture_group");
+      expect((await check()).rows[0]?.qualified).toBe(true);
     } finally { await db.close(); }
   });
 });
