@@ -3,6 +3,7 @@ import { recordAudit } from "../auth/audit.ts";
 import type { Db, Tx } from "../db/client.ts";
 import { alert, notificationDispatch, product, task, user, type AlertKind, type AlertPriority } from "../db/schema.ts";
 import type { GroupMessenger, Mail, Mailer } from "../integrations/types.ts";
+import { NotifyDispatchError } from "../integrations/notify/receipt.ts";
 import { alertEmail, taskAssignedEmail, type RenderedMail } from "../email/templates.ts";
 import { backoffSeconds } from "../publishing/dispatch.ts";
 import { PRIORITY_LABELS } from "./rules.ts";
@@ -78,14 +79,16 @@ export async function dispatchNotifications(options: NotifyOptions): Promise<Not
     const d = claimed.delivery;
     const provider = d.channel === "whatsapp" ? whatsapp!.name : mailer.name;
     let error: string | null = null;
+    let disposition: "retry" | "failed" | "uncertain" = "retry";
     try {
       if (d.channel === "whatsapp") await whatsapp!.send({ text: d.text, link: d.link, linkLabel: d.linkLabel, key });
       else await mailer.send({ to: d.to, template: d.template, subject: d.subject, text: d.text, html: d.html, key });
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
+      if (e instanceof NotifyDispatchError) disposition = e.disposition;
     }
 
-    await db.transaction((tx) => record(tx, claimed.row, error, provider, now(), report));
+    await db.transaction((tx) => record(tx, claimed.row, error, provider, now(), report, disposition));
   }
   return report;
 }
@@ -187,7 +190,7 @@ async function assignmentMessage(tx: Tx, row: DispatchRow): Promise<Message> {
   };
 }
 
-async function record(tx: Tx, row: DispatchRow, error: string | null, provider: string, now: Date, report: NotifyReport): Promise<void> {
+async function record(tx: Tx, row: DispatchRow, error: string | null, provider: string, now: Date, report: NotifyReport, disposition: "retry" | "failed" | "uncertain"): Promise<void> {
   const [locked] = await tx.select().from(notificationDispatch).where(eq(notificationDispatch.id, row.id)).for("update");
   if (!locked || locked.status !== "sending") return;
   if (error === null) {
@@ -199,12 +202,12 @@ async function record(tx: Tx, row: DispatchRow, error: string | null, provider: 
     report.sent += 1;
     return;
   }
-  if (row.attempts >= row.maxAttempts) {
+  if (disposition !== "retry" || row.attempts >= row.maxAttempts) {
     await tx
       .update(notificationDispatch)
       .set({ status: "failed", provider, claimedUntil: null, lastError: error })
       .where(eq(notificationDispatch.id, row.id));
-    await audit(tx, row, "failed", { provider, error });
+    await audit(tx, row, disposition === "uncertain" ? "uncertain" : "failed", { provider, error });
     report.failed += 1;
     return;
   }
