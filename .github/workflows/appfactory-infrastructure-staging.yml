@@ -1,12 +1,13 @@
 name: AppFactory staging infrastructure
 
-# Initial qualification only. No migration, deployment or public endpoint.
+# Isolated infrastructure and reviewed schema migrations; no Worker deployment or public endpoint.
 # Exact OIDC identity: manual qualification, or reviewed R2 declaration on main.
 on:
   push:
     branches: [main]
     paths:
       - '.appfactory/staging-r2-request.json'
+      - '.appfactory/staging-migration-request.json'
   workflow_dispatch:
     inputs:
       prepare_hyperdrive:
@@ -27,6 +28,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  classify-push:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Trigenys/trigenys-studio'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      r2: ${{ steps.paths.outputs.r2 }}
+      migration: ${{ steps.paths.outputs.migration }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: paths
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const {execFileSync}=require('node:child_process');
+            const before=context.payload.before, after=context.sha;
+            if (![before,after].every(x=>typeof x==='string' && /^[a-f0-9]{40}$/.test(x)) || /^0+$/.test(before))
+              throw new Error('Unqualified push range.');
+            const paths=execFileSync('git',['diff','--name-only','-z',before,after,'--'],{encoding:'utf8'}).split('\0');
+            core.setOutput('r2',String(paths.includes('.appfactory/staging-r2-request.json')));
+            core.setOutput('migration',String(paths.includes('.appfactory/staging-migration-request.json')));
+
   qualify-neon:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'Trigenys/trigenys-studio'
     runs-on: ubuntu-latest
@@ -155,8 +182,8 @@ jobs:
 
   prepare-r2:
     name: Reconcile isolated private staging R2
-    needs: qualify-neon
-    if: always() && !cancelled() && github.ref == 'refs/heads/main' && github.repository == 'Trigenys/trigenys-studio' && ((github.event_name == 'push' && needs.qualify-neon.result == 'skipped') || (github.event_name == 'workflow_dispatch' && inputs.prepare_r2 && needs.qualify-neon.result == 'success'))
+    needs: [qualify-neon, classify-push]
+    if: always() && !cancelled() && github.ref == 'refs/heads/main' && github.repository == 'Trigenys/trigenys-studio' && ((github.event_name == 'push' && needs.classify-push.result == 'success' && needs.classify-push.outputs.r2 == 'true' && needs.qualify-neon.result == 'skipped') || (github.event_name == 'workflow_dispatch' && inputs.prepare_r2 && needs.qualify-neon.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -202,3 +229,52 @@ jobs:
               throw new Error('Staging R2 preparation blocked: ' + code + ' (HTTP ' + response.status + '). Inspect inventory before retry.');
             }
             await core.summary.addRaw('Isolated private staging R2 prepared; managed domain disabled, no custom domains, binding deferred. No Worker release or migration.\n').write();
+
+  migrate-staging:
+    name: Apply reviewed staging-only schema migrations
+    needs: classify-push
+    if: github.event_name == 'push' && needs.classify-push.outputs.migration == 'true' && needs.classify-push.outputs.r2 != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Lease, validate, migrate, verify journal and runtime grant metadata
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const {spawnSync}=require('node:child_process');
+            const repository=context.repo.owner+'/'+context.repo.repo;
+            const token=await core.getIDToken('appfactory-studio-staging-migration');
+            core.setSecret(token);
+            let response;
+            try {
+              response=await fetch('https://appfactory-api.lawrynnjennifer.workers.dev/infrastructure/database-lease/studio-staging/migrate',{
+                method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+                body:JSON.stringify({repository,environment:'staging'}),signal:AbortSignal.timeout(60000),redirect:'error'
+              });
+            }catch{throw new Error('Staging migration lease unavailable.');}
+            let payload;
+            try{payload=await response.json();}catch{throw new Error('Invalid migration lease response.');}
+            if(typeof payload?.databaseUrl==='string')core.setSecret(payload.databaseUrl);
+            if(!response.ok||payload?.status!=='READY'||payload.repository!==repository||payload.database!=='trigenys_studio_staging'||typeof payload.databaseUrl!=='string'){
+              const allowed=new Set(['STUDIO_STAGING_MIGRATION_REVISION_STALE','STUDIO_STAGING_MIGRATION_INTENT_INVALID','STUDIO_STAGING_MIGRATION_FORBIDDEN','DATABASE_LEASE_NOT_CONFIGURED','DATABASE_LEASE_INVALID_PROFILE']);
+              throw new Error('Migration lease refused: '+(allowed.has(payload?.error)?payload.error:'UNEXPECTED_RESPONSE')+' (HTTP '+response.status+').');
+            }
+            const result=spawnSync(process.execPath,['scripts/migrate-staging.ts'],{
+              cwd:'services/api',env:{...process.env,DATABASE_URL:payload.databaseUrl},encoding:'utf8',timeout:8*60*1000,maxBuffer:16384
+            });
+            // Do not emit child process stderr/stdout: provider errors may carry credentials.
+            if(result.status!==0)throw new Error('Staging migration failed; inspect journal before retrying.');
+            const receipt=JSON.parse(result.stdout.trim());
+            if(receipt.status!=='VERIFIED'||!Number.isSafeInteger(receipt.migrations)||receipt.migrations<1||receipt.runtimeGrants!==true)
+              throw new Error('Staging migration receipt invalid.');
+            await core.summary.addRaw('Staging migrations verified: '+receipt.migrations+'. Runtime catalog grants qualified; real runtime login still requires independent qualification. No Worker deployment.\n').write();
