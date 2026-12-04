@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import postgres from "postgres";
+import { STAGING_AUDIT_ACL_SQL, STAGING_AUDIT_ACL_CHECK_SQL } from "../src/db/staging-audit-acl.ts";
 import { migrationCredentials } from "../src/db/migration-credentials.ts";
 import { stagingMigrationTarget, assertStagingMigrationTls, assertStagingMigrationIdentity, STAGING_RUNTIME as runtime } from "../src/db/staging-migration-target.ts";
 
@@ -42,6 +43,14 @@ async function run() {
     const after=await client`select created_at::text as created_at,hash from drizzle.drizzle_migrations order by created_at`;
     if(after.length!==expected.length||after.some((row,i)=>row.created_at!==expected[i]?.created_at||row.hash!==expected[i]?.hash))
       throw Error("migration verification failed");
+    phase = "AUDIT_ACL";
+    // Fixed staging owner and database already verified; keep historical migrations immutable.
+    // Roll back the ACL reconciliation if inherited or column grants remain.
+    await client.begin(async tx => {
+      await tx.unsafe(STAGING_AUDIT_ACL_SQL);
+      const [audit] = await tx.unsafe(STAGING_AUDIT_ACL_CHECK_SQL);
+      if (audit?.qualified !== true) throw Error("staging audit ACL mismatch");
+    });
     phase = "RUNTIME_GRANTS";
     const [grants]=await client`
       select not (r.rolsuper or r.rolcreatedb or r.rolcreaterole or r.rolbypassrls or r.rolreplication)
@@ -59,7 +68,7 @@ async function run() {
         as qualified
       from pg_roles r where r.rolname=${runtime}`;
     if(grants?.qualified!==true)throw Error("runtime grant metadata mismatch");
-    return {status:"VERIFIED",migrations:after.length,runtimeGrants:true,clientTlsPolicy:"verify-full",backendTls};
+    return {status:"VERIFIED",migrations:after.length,runtimeGrants:true,auditAcl:true,clientTlsPolicy:"verify-full",backendTls};
   } finally { await client.end({timeout:5}); }
 }
 try { const receipt=await run(); console.log(JSON.stringify(receipt)); }
