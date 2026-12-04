@@ -21,7 +21,7 @@ jobs:
   qualify:
     if: github.repository == 'Trigenys/trigenys-studio' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 18
     steps:
       - name: Require offline evidence for this exact revision
         uses: actions/github-script@v8
@@ -53,52 +53,39 @@ jobs:
               if (attempt < 29) await new Promise(resolve=>setTimeout(resolve,10000));
             }
             throw Error('No completed offline evidence for this revision.');
-      - name: Verify evidence under the AppFactory runtime identity
+      - name: Require fresh database evidence for this exact revision
         uses: actions/github-script@v8
         with:
           script: |
-            const token = await core.getIDToken('appfactory-studio-build-qualification');
-            core.setSecret(token);
-            let response;
-            try {
-              response = await fetch('https://appfactory-api.lawrynnjennifer.workers.dev/qualification/studio-staging/build', {
-                method:'POST', headers:{Authorization:'Bearer '+token},
-                redirect:'error', signal:AbortSignal.timeout(90000)
-              });
-            } catch { throw Error('AppFactory qualification request failed.'); }
-            let p;
-            try { p = await response.json(); } catch { throw Error('AppFactory returned invalid JSON (HTTP '+response.status+').'); }
-            const known = new Set(['STUDIO_BUILD_QUALIFICATION_FORBIDDEN','STUDIO_BUILD_QUALIFICATION_BODY_FORBIDDEN',
-              'STUDIO_BUILD_AUTHORITY_INVALID','STUDIO_BUILD_RUN_UNQUALIFIED','STUDIO_BUILD_ARTIFACT_UNQUALIFIED',
-              'STUDIO_BUILD_WRAPPER_MISMATCH','STUDIO_BUILD_MANIFEST_MISMATCH','STUDIO_BUILD_ARCHIVE_MISMATCH',
-              'STUDIO_BUILD_EVIDENCE_INVALID','ROADMAP_DENIED','ROADMAP_INVALID','ROADMAP_UNAVAILABLE',
-              'STUDIO_BUILD_QUALIFICATION_UNAVAILABLE']);
-            const positiveId = value => Number.isSafeInteger(value) && value > 0;
-            if (!response.ok || p.status !== 'VERIFIED_OFFLINE_BUILD_ONLY' ||
-                p.repository !== 'Trigenys/trigenys-studio' || p.revision !== context.sha ||
-                p.liveBindingsVerified !== false || p.deploymentAuthorized !== false ||
-                !positiveId(p.runId) || !positiveId(p.runAttempt) || !positiveId(p.artifactId) ||
-                !/^sha256:[a-f0-9]{64}$/.test(p.wrapperDigest) || !/^[a-f0-9]{64}$/.test(p.archiveSha256))
-              throw Error('AppFactory qualification blocked: '+(known.has(p?.error)?p.error:'UNEXPECTED_RESPONSE')+' (HTTP '+response.status+').');
-            await core.summary.addRaw('AppFactory runtime verified offline build only.\n\n'+
-              'Revision: '+p.revision+'\n\nRun: '+p.runId+' / attempt '+p.runAttempt+'\n\nArtifact: '+p.artifactId+
-              '\n\nWrapper digest: '+p.wrapperDigest+'\n\nBuild SHA-256: '+p.archiveSha256+
-              '\n\nNo live binding verification or deployment authorization.\n').write();
-      - name: Qualify joined release readiness without deployment
+            const revision=context.sha;
+            const repository=context.repo.owner+'/'+context.repo.repo;
+            for(let attempt=0;attempt<36;attempt++){
+              const {data:ref}=await github.rest.git.getRef({...context.repo,ref:'heads/main'});
+              if(ref.object.sha!==revision)throw Error('Qualification revision is stale.');
+              const {data:runs}=await github.rest.actions.listWorkflowRuns({...context.repo,
+                workflow_id:'appfactory-infrastructure-staging.yml',branch:'main',event:'push',
+                head_sha:revision,per_page:5});
+              if(runs.total_count!==runs.workflow_runs.length||runs.total_count>5)
+                throw Error('Database evidence listing is incomplete.');
+              if(runs.workflow_runs.some(r=>r.head_sha!==revision||r.head_branch!=='main'||r.event!=='push'||
+                r.repository?.full_name!==repository||r.head_repository?.full_name!==repository))
+                throw Error('Database evidence identity mismatch.');
+              const run=runs.workflow_runs.sort((a,b)=>b.id-a.id)[0];
+              if(run?.status==='completed'){
+                if(run.conclusion!=='success')throw Error('Database verification did not succeed.');
+                const {data:artifacts}=await github.rest.actions.listWorkflowRunArtifacts({...context.repo,
+                  run_id:run.id,name:'studio-staging-db-'+run.id+'-'+run.run_attempt,per_page:5});
+                if(artifacts.total_count!==artifacts.artifacts.length||artifacts.total_count>1)
+                  throw Error('Database evidence listing is ambiguous.');
+                if(artifacts.total_count===1&&artifacts.artifacts[0].expired===false)return;
+              }
+              if(attempt<35)await new Promise(resolve=>setTimeout(resolve,10000));
+            }
+            throw Error('No completed fresh database evidence for this revision.');
+      - name: Qualify all release evidence without deploying
         uses: actions/github-script@v8
         with:
           script: |
-            const token = await core.getIDToken('appfactory-studio-build-qualification');
-            core.setSecret(token);
-            let response;
-            try {
-              response = await fetch('https://appfactory-api.lawrynnjennifer.workers.dev/qualification/studio-staging/readiness', {
-                method:'POST', headers:{Authorization:'Bearer '+token},
-                redirect:'error', signal:AbortSignal.timeout(180000)
-              });
-            } catch { throw Error('AppFactory readiness request failed.'); }
-            let p;
-            try { p = await response.json(); } catch { throw Error('AppFactory returned invalid readiness JSON (HTTP '+response.status+').'); }
             const known=new Set(['STUDIO_BUILD_QUALIFICATION_FORBIDDEN','STUDIO_BUILD_QUALIFICATION_BODY_FORBIDDEN',
               'STUDIO_BUILD_AUTHORITY_INVALID','STUDIO_BUILD_RUN_UNQUALIFIED','STUDIO_BUILD_ARTIFACT_UNQUALIFIED',
               'STUDIO_BUILD_WRAPPER_MISMATCH','STUDIO_BUILD_MANIFEST_MISMATCH','STUDIO_BUILD_ARCHIVE_MISMATCH',
@@ -106,20 +93,38 @@ jobs:
               'STUDIO_RELEASE_REVISION_INVALID','STUDIO_RELEASE_BUILD_MISMATCH','STUDIO_RELEASE_MIGRATION_MISMATCH',
               'STUDIO_RELEASE_CONFIG_MISMATCH','STUDIO_MIGRATION_SOURCE_CHANGED','STUDIO_STAGING_FILE_UNQUALIFIED',
               'STUDIO_STAGING_REVISION_INVALID','STUDIO_STAGING_REVISION_STALE','STUDIO_STAGING_REPOSITORY_INVALID',
-              'STUDIO_STAGING_R2_MARKER_INVALID','STAGING_CONFIG_NOT_ISOLATED','STUDIO_BUILD_QUALIFICATION_UNAVAILABLE']);
-            const digest=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+              'STUDIO_STAGING_R2_MARKER_INVALID','STAGING_CONFIG_NOT_ISOLATED','STUDIO_BUILD_QUALIFICATION_UNAVAILABLE',
+              'STUDIO_DB_RECEIPT_UNQUALIFIED','STUDIO_RELEASE_INPUTS_MISMATCH']);
+            let response,p;
+            for(let attempt=0;attempt<3;attempt++){
+              const token=await core.getIDToken('appfactory-studio-build-qualification');
+              core.setSecret(token);
+              try{
+                response=await fetch('https://appfactory-api.lawrynnjennifer.workers.dev/qualification/studio-staging/release-evidence',{
+                  method:'POST',headers:{Authorization:'Bearer '+token},
+                  redirect:'error',signal:AbortSignal.timeout(180000)});
+                p=await response.json();
+              }catch{throw Error('AppFactory evidence request failed.');}
+              if(response.ok||response.status!==503||p?.error!=='ROADMAP_UNAVAILABLE'||attempt===2)break;
+              await new Promise(resolve=>setTimeout(resolve,5000*(attempt+1)));
+            }
             const id=v=>Number.isSafeInteger(v)&&v>0;
-            if(!response.ok||p?.status!=='RELEASE_INPUTS_QUALIFIED_ONLY'||
+            const digest=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+            const checked=Date.parse(p?.database?.checkedAt);
+            if(!response?.ok||p?.status!=='STUDIO_RELEASE_EVIDENCE_QUALIFIED_ONLY'||
               p.revision!==context.sha||p.repository!=='Trigenys/trigenys-studio'||
               p.environment!=='staging'||p.worker!=='trigenys-studio-staging-api'||
-              p.resourceReadbackVerified!==true||p.liveBindingsVerified!==false||p.liveDatabaseVerified!==false||
-              p.deploymentAuthorized!==false||p.migration?.status!=='MIGRATION_SOURCE_CONTINUITY_ONLY'||
-              p.migration.revision!==context.sha||p.migration.liveDatabaseVerified!==false||
-              !id(p.build?.runId)||!id(p.build?.runAttempt)||!id(p.build?.artifactId)||!digest(p.build?.archiveSha256)||
-              !id(p.migration.runId)||!id(p.migration.jobId)||!digest(p.configSha256)||!digest(p.sourceConfigSha256))
-              throw Error('AppFactory readiness blocked: '+(known.has(p?.error)?p.error:'UNEXPECTED_RESPONSE')+' (HTTP '+response.status+').');
-            await core.summary.addRaw('Joined release inputs qualified for '+p.revision+'.\n\n'+
-              'Build run: '+p.build.runId+' / artifact '+p.build.artifactId+'\n\n'+
-              'Migration continuity run: '+p.migration.runId+' / job '+p.migration.jobId+'\n\n'+
-              'Qualified config SHA-256: '+p.configSha256+'\n\n'+
-              'Isolated resources read back. No live database or bindings qualification, no deployment authorization.\n').write();
+              p.resourceReadbackVerified!==true||p.liveBindingsVerified!==false||p.deploymentAuthorized!==false||
+              p.database?.status!=='VERIFIED_FRESH_STAGING_DB_RECEIPT'||p.database.revision!==context.sha||
+              p.database.liveDatabaseVerifiedAtReceipt!==true||p.database.deploymentAuthorized!==false||
+              !Number.isFinite(checked)||checked>Date.now()||Date.now()-checked>900000||
+              !id(p.database.runId)||!id(p.database.runAttempt)||!id(p.database.jobId)||!id(p.database.artifactId)||
+              !id(p.database.migrations)||!id(p.database.tables)||!digest(p.database.journalSha256)||
+              !id(p.build?.runId)||!id(p.build?.artifactId)||!digest(p.build?.archiveSha256)||
+              !digest(p.configSha256)||!digest(p.sourceConfigSha256))
+              throw Error('Release evidence blocked: '+(known.has(p?.error)?p.error:'UNEXPECTED_RESPONSE')+' (HTTP '+response?.status+').');
+            await core.summary.addRaw('Release evidence qualified for '+p.revision+'.\n\n'+
+              'Build '+p.build.runId+' / artifact '+p.build.artifactId+'\n\n'+
+              'DB '+p.database.runId+' / attempt '+p.database.runAttempt+' / artifact '+p.database.artifactId+'\n\n'+
+              'Database observation: '+p.database.checkedAt+'; journal SHA-256: '+p.database.journalSha256+'\n\n'+
+              'No deployment authorization or live Worker binding verification.\n').write();
