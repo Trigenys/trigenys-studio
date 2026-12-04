@@ -283,4 +283,4 @@ jobs:
             const receipt=JSON.parse(result.stdout.trim());
             if(receipt.status!=='VERIFIED'||!Number.isSafeInteger(receipt.migrations)||receipt.migrations<1||receipt.runtimeGrants!==true||receipt.clientTlsPolicy!=='verify-full'||![true,false,null].includes(receipt.backendTls))
               throw new Error('Staging migration receipt invalid.');
-            await core.summary.addRaw('Staging migrations verified: '+receipt.migrations+'. Runtime catalog grants qualified; real runtime login still requires independent qualification. No Worker deployment.\n').write();
+            await core.summary.addRaw('Staging migrations verified: '+receipt.migrations+'. Client TLS policy: verify-full; backend TLS telemetry: '+String(receipt.backendTls)+'. Runtime catalog grants qualified; real runtime login still requires independent qualification. No Worker deployment.\n').write();
