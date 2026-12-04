@@ -121,11 +121,12 @@ describe("task assignment notifications", () => {
 
 describe("NotifyMailer (Trigenys Notify generic e-mail route)", () => {
   const now = () => new Date("2026-11-09T10:00:00.000Z");
-  const recorder = (status = 202, body: unknown = { accepted: true }) => {
+  const recorder = (status = 202, body?: unknown) => {
     const calls: { url: string; init: RequestInit }[] = [];
     const fetchImpl = (async (url: string, init: RequestInit) => {
       calls.push({ url, init });
-      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      const event = JSON.parse(String(init.body));
+      return new Response(JSON.stringify(body ?? { accepted: true, project: event.project, channel: "email", eventId: event.id }), { status, headers: { "content-type": "application/json" } });
     }) as unknown as typeof fetch;
     return { calls, fetchImpl };
   };
