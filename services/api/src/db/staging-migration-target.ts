@@ -25,3 +25,14 @@ export function stagingMigrationTarget(raw: string | undefined) {
   url.search = "";
   return url.toString();
 }
+
+/** The TLS boundary is client-to-provider, not proxy-to-PostgreSQL. */
+export function assertStagingMigrationTls(ssl: unknown, nodeTlsOverride: string | undefined): void {
+  if (ssl !== "verify-full" || nodeTlsOverride === "0") throw Error("STAGING_TLS_REQUIRED");
+}
+
+/** A successful verified-TLS driver query must also identify the exact target. */
+export function assertStagingMigrationIdentity(identity: { db?: unknown; role?: unknown } | undefined): void {
+  if (identity?.db !== STAGING_DATABASE || identity?.role !== STAGING_OWNER)
+    throw Error("STAGING_CONNECTED_TARGET_MISMATCH");
+}
