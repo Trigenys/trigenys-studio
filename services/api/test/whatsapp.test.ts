@@ -88,18 +88,19 @@ describe("group notifications for assignments", () => {
 describe("NotifyWhatsApp adapter", () => {
   const now = new Date("2026-11-19T10:00:00.000Z");
   type Call = { url: string; headers: Headers; body: Record<string, unknown> };
-  const recorder = (status: number, payload: unknown) => {
+  const recorder = (status: number, payload?: unknown) => {
     const calls: Call[] = [];
     const fetchImpl = (async (url: string, init: RequestInit) => {
       calls.push({ url, headers: new Headers(init.headers), body: JSON.parse(String(init.body)) });
-      return new Response(JSON.stringify(payload), { status, headers: json });
+      const event = JSON.parse(String(init.body));
+      return new Response(JSON.stringify(payload ?? { accepted: true, project: event.project, channel: "whatsapp_waha", eventId: event.id, recipients: 1, acceptedRecipients: 1 }), { status, headers: json });
     }) as unknown as typeof fetch;
     return { calls, fetchImpl };
   };
   const adapter = (fetchImpl: typeof fetch) => new NotifyWhatsApp({ baseUrl: "https://notify.example/", ingestKey: "k".repeat(40), fetch: fetchImpl, now: () => now });
 
   it("posts a contract v1 event to the project route with the WhatsApp key", async () => {
-    const { calls, fetchImpl } = recorder(202, { accepted: true });
+    const { calls, fetchImpl } = recorder(202);
     const wa = adapter(fetchImpl);
     await wa.send({ text: "Bonjour", link: "https://studio.example/tasks/1", linkLabel: "Ouvrir", key: "d1:1" });
     await wa.send({ text: "Bonjour", link: "https://studio.example/tasks/1", linkLabel: "Ouvrir", key: "d1:1" });
