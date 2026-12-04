@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 1,
   "contract": "studio-staging-migration:v1",
+  "schemaVersion": 1,
   "repository": "Trigenys/trigenys-studio",
   "environment": "staging",
   "database": "trigenys_studio_staging",
