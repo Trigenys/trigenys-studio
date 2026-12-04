@@ -84,3 +84,42 @@ jobs:
               'Revision: '+p.revision+'\n\nRun: '+p.runId+' / attempt '+p.runAttempt+'\n\nArtifact: '+p.artifactId+
               '\n\nWrapper digest: '+p.wrapperDigest+'\n\nBuild SHA-256: '+p.archiveSha256+
               '\n\nNo live binding verification or deployment authorization.\n').write();
+      - name: Qualify joined release readiness without deployment
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const token = await core.getIDToken('appfactory-studio-build-qualification');
+            core.setSecret(token);
+            let response;
+            try {
+              response = await fetch('https://appfactory-api.lawrynnjennifer.workers.dev/qualification/studio-staging/readiness', {
+                method:'POST', headers:{Authorization:'Bearer '+token},
+                redirect:'error', signal:AbortSignal.timeout(180000)
+              });
+            } catch { throw Error('AppFactory readiness request failed.'); }
+            let p;
+            try { p = await response.json(); } catch { throw Error('AppFactory returned invalid readiness JSON (HTTP '+response.status+').'); }
+            const known=new Set(['STUDIO_BUILD_QUALIFICATION_FORBIDDEN','STUDIO_BUILD_QUALIFICATION_BODY_FORBIDDEN',
+              'STUDIO_BUILD_AUTHORITY_INVALID','STUDIO_BUILD_RUN_UNQUALIFIED','STUDIO_BUILD_ARTIFACT_UNQUALIFIED',
+              'STUDIO_BUILD_WRAPPER_MISMATCH','STUDIO_BUILD_MANIFEST_MISMATCH','STUDIO_BUILD_ARCHIVE_MISMATCH',
+              'STUDIO_BUILD_EVIDENCE_INVALID','ROADMAP_DENIED','ROADMAP_INVALID','ROADMAP_UNAVAILABLE',
+              'STUDIO_RELEASE_REVISION_INVALID','STUDIO_RELEASE_BUILD_MISMATCH','STUDIO_RELEASE_MIGRATION_MISMATCH',
+              'STUDIO_RELEASE_CONFIG_MISMATCH','STUDIO_MIGRATION_SOURCE_CHANGED','STUDIO_STAGING_FILE_UNQUALIFIED',
+              'STUDIO_STAGING_REVISION_INVALID','STUDIO_STAGING_REVISION_STALE','STUDIO_STAGING_REPOSITORY_INVALID',
+              'STUDIO_STAGING_R2_MARKER_INVALID','STAGING_CONFIG_NOT_ISOLATED','STUDIO_BUILD_QUALIFICATION_UNAVAILABLE']);
+            const digest=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+            const id=v=>Number.isSafeInteger(v)&&v>0;
+            if(!response.ok||p?.status!=='RELEASE_INPUTS_QUALIFIED_ONLY'||
+              p.revision!==context.sha||p.repository!=='Trigenys/trigenys-studio'||
+              p.environment!=='staging'||p.worker!=='trigenys-studio-staging-api'||
+              p.resourceReadbackVerified!==true||p.liveBindingsVerified!==false||p.liveDatabaseVerified!==false||
+              p.deploymentAuthorized!==false||p.migration?.status!=='MIGRATION_SOURCE_CONTINUITY_ONLY'||
+              p.migration.revision!==context.sha||p.migration.liveDatabaseVerified!==false||
+              !id(p.build?.runId)||!id(p.build?.runAttempt)||!id(p.build?.artifactId)||!digest(p.build?.archiveSha256)||
+              !id(p.migration.runId)||!id(p.migration.jobId)||!digest(p.configSha256)||!digest(p.sourceConfigSha256))
+              throw Error('AppFactory readiness blocked: '+(known.has(p?.error)?p.error:'UNEXPECTED_RESPONSE')+' (HTTP '+response.status+').');
+            await core.summary.addRaw('Joined release inputs qualified for '+p.revision+'.\n\n'+
+              'Build run: '+p.build.runId+' / artifact '+p.build.artifactId+'\n\n'+
+              'Migration continuity run: '+p.migration.runId+' / job '+p.migration.jobId+'\n\n'+
+              'Qualified config SHA-256: '+p.configSha256+'\n\n'+
+              'Isolated resources read back. No live database or bindings qualification, no deployment authorization.\n').write();
