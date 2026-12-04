@@ -273,7 +273,13 @@ jobs:
               cwd:'services/api',env:{...process.env,DATABASE_URL:payload.databaseUrl},encoding:'utf8',timeout:8*60*1000,maxBuffer:16384
             });
             // Do not emit child process stderr/stdout: provider errors may carry credentials.
-            if(result.status!==0)throw new Error('Staging migration failed; inspect journal before retrying.');
+            if(result.status!==0){
+              const phases=new Set(['TARGET','JOURNAL_LOCAL','CONNECT','JOURNAL_BEFORE','DRIZZLE','JOURNAL_AFTER','RUNTIME_GRANTS']);
+              let failure;
+              try{failure=JSON.parse(result.stdout.trim());}catch{}
+              const phase=failure?.status==='FAILED'&&phases.has(failure.phase)?failure.phase:'PROCESS';
+              throw new Error('Staging migration failed at '+phase+'; inspect journal before retrying.');
+            }
             const receipt=JSON.parse(result.stdout.trim());
             if(receipt.status!=='VERIFIED'||!Number.isSafeInteger(receipt.migrations)||receipt.migrations<1||receipt.runtimeGrants!==true)
               throw new Error('Staging migration receipt invalid.');
