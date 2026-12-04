@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { stagingMigrationTarget } from "../src/db/staging-migration-target.ts";
+const base="postgresql://trigenys_studio_staging_owner:fixture-only@ep-dark-base-bhbt4h5i.c-10.eu-central-1.aws.neon.tech/trigenys_studio_staging";
+describe("staging migration lease target",()=>{
+  it("normalizes the provider hint under the existing verified TLS policy",()=>{
+    for(const url of [base,base+"?channel_binding=require"]){
+      const target=stagingMigrationTarget(url);
+      expect(target.databaseUrl).toBe(base);
+      expect(target.credentials.ssl).toBe("verify-full");
+      expect(target.credentials.database).toBe("trigenys_studio_staging");
+    }
+  });
+  it("rejects TLS overrides, arbitrary options, duplicates and other identities",()=>{
+    for(const url of [
+      base+"?sslmode=disable",base+"?sslmode=require",base+"?channel_binding=disable",
+      base+"?channel_binding=require&channel_binding=require",
+      base+"?channel_binding=require&options=anything",base+"?host=other",base+"#fragment",
+      base.replace("staging_owner","owner"),base.replace("/trigenys_studio_staging","/trigenys_studio"),
+      base.replace("ep-dark-base-bhbt4h5i","ep-other"),base.replace(".tech/",".tech:5433/"),
+      undefined
+    ]) expect(()=>stagingMigrationTarget(url)).toThrow(/^STAGING_/);
+  });
+});
