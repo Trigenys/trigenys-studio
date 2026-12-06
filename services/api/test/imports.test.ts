@@ -79,6 +79,54 @@ describe("operational import safety", () => {
   });
 });
 
+describe("Radar reconciliation", () => {
+  it("preserves newer proposal descriptions and human decisions after an older response or omission", async () => {
+    const topic = {
+      externalRef: "13624834-42e5-46e7-bda9-f1a5da72cd44",
+      title: "Current proposal", angle: "Current angle", format: "analysis",
+      vertical: "trigenys-insight", score: 80, sources: ["https://example.invalid/source"],
+      observedAt: "2026-02-01T00:00:00Z", updatedAt: "2026-02-01T01:00:00.123456Z",
+    };
+    let inventory = [topic];
+    const staging = await createHarness({
+      env: { ALLOW_DEMO_IMPORTS: "false" },
+      integrations: { radar: { name: "editorial-os-radar", listProposals: async () => inventory } },
+    });
+    try {
+      const token = await staging.signIn("radar-reconciliation@example.com");
+      await staging.grant(await staging.userIdOf(token), "operator", "insight");
+      await staging.db.insert(product).values({ id: "insight", name: "Trigenys Insight" });
+      const sync = () => staging.request("/imports/sync", {
+        method: "POST", headers: json, body: JSON.stringify({ origin: "radar", limit: 200 }),
+      }, token);
+      expect((await sync()).status).toBe(200);
+      const [first] = await staging.db.select().from(importItem);
+      expect(first!.title).toBe(topic.title);
+      expect((await staging.request(`/imports/${first!.id}/ignore`, {
+        method: "POST", headers: json,
+      }, token)).status).toBe(200);
+      inventory = [{ ...topic, title: "Old proposal", updatedAt: "2026-02-01T01:00:00.123455Z" }];
+      const old = await sync();
+      expect(old.status).toBe(200);
+      expect((await parse(old)).origins[0]).toMatchObject({ fetched: 1, created: 0, updated: 0 });
+      const [unchanged] = await staging.db.select().from(importItem);
+      expect(unchanged).toMatchObject({ id: first!.id, title: topic.title, status: "ignored" });
+      expect(unchanged!.syncedAt).toEqual(first!.syncedAt);
+      inventory = [];
+      expect((await sync()).status).toBe(200);
+      expect(await staging.db.select().from(importItem)).toHaveLength(1);
+      inventory = [{ ...topic, title: "Newer proposal", updatedAt: "2026-02-01T01:00:00.123457Z" }];
+      expect((await sync()).status).toBe(200);
+      const [latest] = await staging.db.select().from(importItem);
+      expect(latest).toMatchObject({ id: first!.id, title: "Newer proposal", status: "ignored" });
+      expect(latest!.decidedAt).toEqual(unchanged!.decidedAt);
+      expect(latest!.decidedBy).toEqual(unchanged!.decidedBy);
+    } finally {
+      await staging.close();
+    }
+  });
+});
+
 describe("decisions", () => {
   it("creates a task with provenance sources and marks the item linked; a second link is a conflict", async () => {
     const [topic] = await list("?origin=radar");

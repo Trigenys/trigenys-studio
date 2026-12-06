@@ -33,3 +33,7 @@ par jeton de service (`POST /api/editorial-os` opération `list-posts` ; `GET /a
 - Les évolutions des API amont sont confinées aux adaptateurs, testés avec un `fetch` injecté.
 - Non couvert : locale EN du CMS (un seul `locale` par adaptateur, `fr` par défaut) et
   synchronisation planifiée (cron) — à décider quand le volume le justifiera.
+
+## Réconciliation Radar — 2026-12-04
+
+La route dédiée GET /api/operator/radar/proposals remplace la lecture générique des runs pour le Radar live. La description importée ne doit pas régresser si deux synchronisations se terminent dans un ordre différent : le upsert Radar compare les timestamps upstream en PostgreSQL, à leur précision microseconde. Une réponse plus ancienne ne modifie ni description ni date de synchronisation ; elle reste comptée dans fetched, pas updated. Les lignes legacy sans updatedAt sont initialisables. Les timestamps invalides ne doivent pas être inventés ; un échec SQL annule la transaction. La décision humaine et les tâches restent inchangées. Aucune suppression, réactivation ou invalidation n'est déduite d'une omission dans un inventaire : le flux ne contient pas de tombstones et la pagination n'est pas un snapshot transactionnel. Le prochain contrat devra exposer explicitement l'éligibilité courante d'une proposition, distincte du statut humain local, avant de qualifier le retrait réel. Tests de non-régression sur un décalage d'une microseconde, omission, reprise et conservation de décision. Aucun nouveau droit, migration ou appel de publication.
