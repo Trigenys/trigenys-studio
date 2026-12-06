@@ -35,13 +35,12 @@ class ScriptedPublisher implements Publisher {
   }
 }
 
-// Shift the complete scripted timeline relative to the real wall clock, so
-// readiness checks do not expire and the mock provider keeps its intervals.
-const anchor = Date.now() + 60 * 60 * 1000;
-const reference = Date.parse("2026-12-05T10:00:00Z");
-const fixtureDate = (iso: string) => new Date(anchor + Date.parse(iso) - reference).toISOString();
-
-const clock = { now: new Date(fixtureDate("2026-12-05T10:00:00Z")) };
+// Keep the scenario's intervals and ordering, but anchor all fixture dates
+// to the next UTC day. The real API clock and authentication stay untouched.
+const DAY = 24 * 60 * 60 * 1000;
+const fixtureShift = Math.floor(Date.now() / DAY) * DAY + DAY - Date.parse("2026-12-05T00:00:00Z");
+const fixtureTime = (iso: string) => new Date(Date.parse(iso) + fixtureShift).toISOString();
+const clock = { now: new Date(fixtureTime("2026-12-05T10:00:00Z")) };
 const at = (iso: string) => {
   clock.now = new Date(iso);
 };
@@ -139,17 +138,17 @@ describe("readiness and planning", () => {
   it("explains what blocks a publication", async () => {
     const id = await approvedTask();
     const ask = async (q: string, token = operator) => parse(await get(`/tasks/${id}/publish-readiness?${q}`, token));
-    expect((await ask(`socialAccountId=${linkedin.id}&scheduledAt=${fixtureDate("2026-12-06T09:00:00Z")}`)).ready).toBe(true);
-    const wrongChannel = await ask(`socialAccountId=${facebook.id}&scheduledAt=${fixtureDate("2026-12-06T09:00:00Z")}`);
+    expect((await ask(`socialAccountId=${linkedin.id}&scheduledAt=${fixtureTime("2026-12-06T09:00:00Z")}`)).ready).toBe(true);
+    const wrongChannel = await ask(`socialAccountId=${facebook.id}&scheduledAt=${fixtureTime("2026-12-06T09:00:00Z")}`);
     expect(wrongChannel.ready).toBe(false);
     expect(wrongChannel.checks.account.ok).toBe(false);
-    expect((await ask(`socialAccountId=${linkedin.id}&scheduledAt=2020-01-01T00:00:00Z`)).checks.window.ok).toBe(false);
-    expect((await ask(`socialAccountId=${linkedin.id}&scheduledAt=${fixtureDate("2026-12-06T09:00:00Z")}`, reviewer)).checks.permission.ok).toBe(false);
+    expect((await ask(`socialAccountId=${linkedin.id}&scheduledAt=${fixtureTime("2020-01-01T00:00:00Z")}`)).checks.window.ok).toBe(false);
+    expect((await ask(`socialAccountId=${linkedin.id}&scheduledAt=${fixtureTime("2026-12-06T09:00:00Z")}`, reviewer)).checks.permission.ok).toBe(false);
   });
 
   it("plans an approved task once per account, moving the task to scheduled", async () => {
     const id = await approvedTask();
-    const body = { socialAccountId: linkedin.id, scheduledAt: fixtureDate("2026-12-06T09:00:00Z") };
+    const body = { socialAccountId: linkedin.id, scheduledAt: fixtureTime("2026-12-06T09:00:00Z") };
     expect((await post(`/tasks/${id}/deliveries`, { ...body, socialAccountId: facebook.id }, operator)).status).toBe(422);
     expect((await post(`/tasks/${id}/deliveries`, body, reviewer)).status).toBe(403);
     const created = await post(`/tasks/${id}/deliveries`, body, operator);
@@ -158,13 +157,13 @@ describe("readiness and planning", () => {
     expect(d).toMatchObject({ status: "scheduled", attempts: 0, account: { handle: "@trigenys" } });
     expect(await taskState(id)).toBe("scheduled");
     expect((await post(`/tasks/${id}/deliveries`, body, operator)).status).toBe(200);
-    expect((await post(`/tasks/${id}/deliveries`, { ...body, scheduledAt: fixtureDate("2026-12-07T09:00:00Z") }, operator)).status).toBe(409);
+    expect((await post(`/tasks/${id}/deliveries`, { ...body, scheduledAt: fixtureTime("2026-12-07T09:00:00Z") }, operator)).status).toBe(409);
 
     // Moving the date needs the current version; cancelling frees the slot and the task.
-    expect((await post(`/deliveries/${d.id}/schedule`, { scheduledAt: fixtureDate("2026-12-07T09:00:00Z"), version: 42 }, operator)).status).toBe(409);
-    expect((await post(`/deliveries/${d.id}/schedule`, { scheduledAt: fixtureDate("2027-06-01T09:00:00Z"), version: d.version }, operator)).status).toBe(422);
-    const moved = await parse(await post(`/deliveries/${d.id}/schedule`, { scheduledAt: fixtureDate("2026-12-07T09:00:00Z"), version: d.version }, operator));
-    expect(moved.scheduledAt).toBe(fixtureDate("2026-12-07T09:00:00.000Z"));
+    expect((await post(`/deliveries/${d.id}/schedule`, { scheduledAt: fixtureTime("2026-12-07T09:00:00Z"), version: 42 }, operator)).status).toBe(409);
+    expect((await post(`/deliveries/${d.id}/schedule`, { scheduledAt: fixtureTime("2027-06-01T09:00:00Z"), version: d.version }, operator)).status).toBe(422);
+    const moved = await parse(await post(`/deliveries/${d.id}/schedule`, { scheduledAt: fixtureTime("2026-12-07T09:00:00Z"), version: d.version }, operator));
+    expect(moved.scheduledAt).toBe(fixtureTime("2026-12-07T09:00:00.000Z"));
     const cancelled = await post(`/deliveries/${d.id}/cancel`, { version: moved.version }, operator);
     expect(cancelled.status).toBe(200);
     expect((await parse(cancelled)).status).toBe("cancelled");
@@ -180,19 +179,19 @@ describe("readiness and planning", () => {
 
 describe("outbox", () => {
   it("hands a due delivery to the provider, then marks it sent once the provider confirms", async () => {
-    at(fixtureDate("2026-12-05T10:00:00Z"));
+    at(fixtureTime("2026-12-05T10:00:00Z"));
     const id = await approvedTask("Post A");
-    const d = await plan(id, fixtureDate("2026-12-05T12:00:00Z"));
+    const d = await plan(id, fixtureTime("2026-12-05T12:00:00Z"));
     expect(await dispatchNow()).toMatchObject({ claimed: 0 });
 
-    at(fixtureDate("2026-12-05T11:55:00Z"));
+    at(fixtureTime("2026-12-05T11:55:00Z"));
     expect(await dispatchNow()).toMatchObject({ claimed: 1, handedOff: 1 });
     let row = await deliveryOf(id, d.id);
     expect(row).toMatchObject({ status: "handed_off", attempts: 1 });
     expect(row.externalId).toMatch(/^mock-/);
     expect(await taskState(id)).toBe("scheduled");
 
-    at(fixtureDate("2026-12-05T12:01:00Z"));
+    at(fixtureTime("2026-12-05T12:01:00Z"));
     expect(await dispatchNow()).toMatchObject({ polled: 1, sent: 1 });
     row = await deliveryOf(id, d.id);
     expect(row).toMatchObject({ status: "sent" });
@@ -208,9 +207,9 @@ describe("outbox", () => {
   });
 
   it("backs off on a retryable error, fails on a fatal one, and comes back through retry", async () => {
-    at(fixtureDate("2026-12-10T10:00:00Z"));
+    at(fixtureTime("2026-12-10T10:00:00Z"));
     const id = await approvedTask("Post B");
-    const d = await plan(id, fixtureDate("2026-12-10T10:05:00Z"));
+    const d = await plan(id, fixtureTime("2026-12-10T10:05:00Z"));
 
     publisher.queue.push({ status: "failed", error: "rate limited", retryable: true, retryAfterSeconds: 120, code: "rate_limit" });
     expect(await dispatchNow()).toMatchObject({ claimed: 1, retried: 1 });
@@ -219,17 +218,17 @@ describe("outbox", () => {
     expect(new Date(row.nextRetryAt).getTime()).toBeGreaterThan(clock.now.getTime());
     expect(await taskState(id)).toBe("scheduled");
 
-    at(fixtureDate("2026-12-10T10:01:00Z"));
+    at(fixtureTime("2026-12-10T10:01:00Z"));
     expect(await dispatchNow()).toMatchObject({ claimed: 0 });
 
-    at(fixtureDate("2026-12-10T10:10:00Z"));
+    at(fixtureTime("2026-12-10T10:10:00Z"));
     publisher.queue.push({ status: "failed", error: "channel disconnected", retryable: false, code: "rejected" });
     expect(await dispatchNow()).toMatchObject({ claimed: 1, failed: 1 });
     row = await deliveryOf(id, d.id);
     expect(row).toMatchObject({ status: "failed", attempts: 2 });
     expect(await taskState(id)).toBe("failed");
 
-    const calendar = await parse(await get(`/calendar?from=${fixtureDate("2026-12-10T00:00:00Z")}&to=${fixtureDate("2026-12-11T00:00:00Z")}`, operator));
+    const calendar = await parse(await get(`/calendar?from=${fixtureTime("2026-12-10T00:00:00Z")}&to=${fixtureTime("2026-12-11T00:00:00Z")}`, operator));
     expect(calendar.deliveries).toHaveLength(1);
     expect(calendar.deliveries[0]).toMatchObject({ taskId: id, status: "failed", channel: "linkedin", accountHandle: "@trigenys" });
 
@@ -246,9 +245,9 @@ describe("outbox", () => {
   });
 
   it("recalls a handed-off delivery from the provider when cancelled", async () => {
-    at(fixtureDate("2026-12-12T10:00:00Z"));
+    at(fixtureTime("2026-12-12T10:00:00Z"));
     const id = await approvedTask("Post C");
-    const d = await plan(id, fixtureDate("2026-12-12T10:05:00Z"));
+    const d = await plan(id, fixtureTime("2026-12-12T10:05:00Z"));
     expect(await dispatchNow()).toMatchObject({ handedOff: 1 });
     const row = await deliveryOf(id, d.id);
     const cancelled = await post(`/deliveries/${d.id}/cancel`, { version: row.version }, operator);
@@ -258,9 +257,9 @@ describe("outbox", () => {
   });
 
   it("fails without calling the provider when the content changed after planning", async () => {
-    at(fixtureDate("2026-12-13T10:00:00Z"));
+    at(fixtureTime("2026-12-13T10:00:00Z"));
     const id = await approvedTask("Post D");
-    const d = await plan(id, fixtureDate("2026-12-13T10:05:00Z"));
+    const d = await plan(id, fixtureTime("2026-12-13T10:05:00Z"));
     expect((await post(`/tasks/${id}/transitions`, { to: "approved" }, operator)).status).toBe(200);
     expect((await post(`/tasks/${id}/versions`, { channel: "linkedin", body: "Post D v2" }, operator)).status).toBe(201);
     const before = publisher.inner.published.size;
@@ -273,14 +272,14 @@ describe("outbox", () => {
   });
 
   it("holds uncertain sends for reconciliation without resending or allowing blind retry", async () => {
-    at(fixtureDate("2026-12-13T10:00:00Z"));
+    at(fixtureTime("2026-12-13T10:00:00Z"));
     const id = await approvedTask("Unique uncertain social post");
-    const d = await plan(id, fixtureDate("2026-12-13T10:05:00Z"));
+    const d = await plan(id, fixtureTime("2026-12-13T10:05:00Z"));
     const before = publisher.inner.published.size;
     publisher.queue.push({ status: "failed", error: "timeout", retryable: false, uncertain: true });
     expect(await dispatchNow()).toMatchObject({ unknown: 1 });
     expect(await deliveryOf(id, d.id)).toMatchObject({ status: "sending" });
-    at(fixtureDate("2026-12-13T10:06:00Z"));
+    at(fixtureTime("2026-12-13T10:06:00Z"));
     expect(await dispatchNow()).toMatchObject({ failed: 1 });
     const row = await deliveryOf(id, d.id);
     expect(row.status).toBe("failed");
@@ -291,9 +290,9 @@ describe("outbox", () => {
   });
 
   it("blocks new Insight delivery before provider mutation when cutover is disabled", async () => {
-    at(fixtureDate("2026-12-14T10:00:00Z"));
+    at(fixtureTime("2026-12-14T10:00:00Z"));
     const id = await approvedTask("Cutover-protected post");
-    const d = await plan(id, fixtureDate("2026-12-14T10:05:00Z"));
+    const d = await plan(id, fixtureTime("2026-12-14T10:05:00Z"));
     const before = publisher.inner.published.size;
     await dispatch({ db: h.db, publisher, trigger: "manual", now: () => clock.now, insightPublishingEnabled: false });
     const row = await deliveryOf(id, d.id);
@@ -310,12 +309,12 @@ describe("outbox", () => {
 
 describe("calendar", () => {
   it("rejects an empty or oversized window and scopes to readable products", async () => {
-    expect((await get(`/calendar?from=${fixtureDate("2026-12-10T00:00:00Z")}&to=${fixtureDate("2026-12-10T00:00:00Z")}`, operator)).status).toBe(422);
-    expect((await get(`/calendar?from=${fixtureDate("2026-01-01T00:00:00Z")}&to=${fixtureDate("2026-12-31T00:00:00Z")}`, operator)).status).toBe(422);
-    const all = await parse(await get(`/calendar?from=${fixtureDate("2026-12-01T00:00:00Z")}&to=${fixtureDate("2026-12-31T00:00:00Z")}`, admin));
+    expect((await get(`/calendar?from=${fixtureTime("2026-12-10T00:00:00Z")}&to=${fixtureTime("2026-12-10T00:00:00Z")}`, operator)).status).toBe(422);
+    expect((await get(`/calendar?from=${fixtureTime("2026-01-01T00:00:00Z")}&to=${fixtureTime("2026-12-31T00:00:00Z")}`, operator)).status).toBe(422);
+    const all = await parse(await get(`/calendar?from=${fixtureTime("2026-12-01T00:00:00Z")}&to=${fixtureTime("2026-12-31T00:00:00Z")}`, admin));
     expect(all.deliveries.length).toBeGreaterThan(0);
     expect(all.deliveries.every((d: { status: string }) => d.status !== "cancelled")).toBe(true);
-    const none = await parse(await get(`/calendar?from=${fixtureDate("2026-12-01T00:00:00Z")}&to=${fixtureDate("2026-12-31T00:00:00Z")}&productId=atelier`, admin));
+    const none = await parse(await get(`/calendar?from=${fixtureTime("2026-12-01T00:00:00Z")}&to=${fixtureTime("2026-12-31T00:00:00Z")}&productId=atelier`, admin));
     expect(none.deliveries).toEqual([]);
   });
 });
