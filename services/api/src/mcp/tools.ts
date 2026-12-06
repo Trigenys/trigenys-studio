@@ -60,6 +60,21 @@ const editorialPath = (a: z.infer<z.ZodObject<typeof editorialScope>>) => `/edit
 
 export const TOOLS: ReadonlyArray<ToolSpec> = [
   define({
+    name: "prepare_editorial_review",
+    description: "Capture l’empreinte CMS FR/EN pour relecture humaine dans la tâche. Ne valide ni ne publie.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40) },
+    annotations: WRITE,
+    toRequest: a => ({ method: "POST", path: editorialPath(a) + "/episodes/" + encodeURIComponent(a.episodeKey) + "/review" }),
+  }),
+  define({
+    name: "issue_editorial_publication_permit",
+    description: "Émet une autorisation signée pour un épisode arrivé à échéance, uniquement si approbation Studio et empreinte CMS correspondent. Ne publie rien; transmettre immédiatement au CMS, ne pas journaliser le permis.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40) },
+    annotations: WRITE,
+    toRequest: a => ({ method: "POST", path: editorialPath(a) + "/episodes/" + encodeURIComponent(a.episodeKey) + "/publication-permit" }),
+  }),
+
+  define({
     name: "claim_editorial_production",
     description: "Réserve un épisode éligible pour 5 à 30 minutes. UUID unique par tentative, clé de production stable. Aucun brouillon créé.",
     input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialLeaseClaimInputSchema.shape },

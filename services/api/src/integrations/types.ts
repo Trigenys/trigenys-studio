@@ -65,9 +65,19 @@ export type ListQuery = {
 
 export type CmsListQuery = ListQuery & { locale?: "fr" | "en" };
 
+export type CmsRevisionManifest = {
+  postId: number;
+  algorithm: "insight-post-document-v1-sha256";
+  documentHash: string;
+  localeHashes: { fr: string; en: string };
+  status: "draft" | "published";
+  reviewUrl: string;
+};
+
 export interface Cms {
   readonly name: string;
   listArticles(query: CmsListQuery): Promise<CmsArticle[]>;
+  getRevisionManifest?(postId: number): Promise<CmsRevisionManifest>;
 }
 
 // A topic the radar proposes, with where it came from and when it was seen.

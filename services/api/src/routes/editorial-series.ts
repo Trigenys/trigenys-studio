@@ -3,6 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { authorize } from "../auth/middleware.ts";
 import { editorialEpisode, editorialSeason, editorialSeries, task } from "../db/schema.ts";
 import { createEditorialSeason, materializeEditorialTasks, rescheduleEditorialEpisode, cancelEditorialEpisode, linkEditorialCms, claimEditorialProduction, renewEditorialProduction, releaseEditorialProduction, completeEditorialProduction } from "../editorial/repository.ts";
+import { prepareSeriesReview, issueSeriesPublicationPermit } from "../editorial/review.ts";
 import { inspectEditorialSeason } from "../editorial/reconciliation.ts";
 import type { AppEnv } from "../env.ts";
 import { ProblemError } from "../problem.ts";
@@ -156,6 +157,22 @@ const EditorialLeaseResultSchema = z.object({
 const EditorialLeaseReleaseResultSchema = z.object({
   released: z.boolean(),
 }).openapi("EditorialLeaseReleaseResult");
+
+const EditorialReviewResultSchema = z.object({
+  changed: z.boolean(),
+  contentVersionId: z.uuid(),
+  documentHash: z.string(),
+  reviewUrl: z.string(),
+}).openapi("EditorialReviewResult");
+
+const EditorialPermitResultSchema = z.object({
+  permit: z.string(),
+  postId: z.number().int(),
+  approvalId: z.uuid(),
+  taskId: z.uuid(),
+  documentHash: z.string(),
+  expiresAt: z.iso.datetime(),
+}).openapi("EditorialPermitResult");
 
 const ProductParams = z.object({
   productId: z.string().min(1).max(40),
@@ -355,6 +372,38 @@ const completeProduction = createRoute({
   },
 });
 
+const prepareReview = createRoute({
+  method: "post", path: "/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}/review", tags: ["editorial-series"],
+  summary: "Capture the current bilingual CMS fingerprint as a reviewable Studio content version", security,
+  middleware: [authorize("content.write", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams.extend({ episodeKey: z.string().min(1).max(40) }) },
+  responses: {
+    200: { description: "Review version", content: { "application/json": { schema: EditorialReviewResultSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown season or episode"),
+    409: problemResponse("Review or publication conflict"),
+    503: problemResponse("Live revision or signing unavailable"),
+  },
+});
+
+const publicationPermit = createRoute({
+  method: "post", path: "/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}/publication-permit", tags: ["editorial-series"],
+  summary: "Issue a short-lived publication permit for the due approved CMS revision", security,
+  middleware: [authorize("content.write", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams.extend({ episodeKey: z.string().min(1).max(40) }) },
+  responses: {
+    200: { description: "Publication permit", content: { "application/json": { schema: EditorialPermitResultSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown season or episode"),
+    409: problemResponse("Review or publication conflict"),
+    503: problemResponse("Live revision or signing unavailable"),
+  },
+});
+
 export const editorialSeriesRoutes = new OpenAPIHono<AppEnv>()
   .openapi(listSeasons, async c => {
     const { productId } = c.req.valid("param");
@@ -428,4 +477,16 @@ export const editorialSeriesRoutes = new OpenAPIHono<AppEnv>()
   .openapi(completeProduction, async c => {
     const { episodeKey, ...scope } = c.req.valid("param");
     return c.json(await completeEditorialProduction(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, scope, episodeKey, c.req.valid("json")), 200);
+  })
+  .openapi(prepareReview, async c => {
+    const cms = c.env.INTEGRATION_CMS_MODE === "live" ? c.var.integrations.cms : null;
+    const result = await prepareSeriesReview(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, c.req.valid("param"), cms);
+    c.header("Cache-Control", "no-store");
+    return c.json(result, 200);
+  })
+  .openapi(publicationPermit, async c => {
+    const cms = c.env.INTEGRATION_CMS_MODE === "live" ? c.var.integrations.cms : null;
+    const result = await issueSeriesPublicationPermit(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, c.req.valid("param"), cms, c.env.INSIGHT_SERIES_PERMIT_SECRET);
+    c.header("Cache-Control", "no-store");
+    return c.json(result, 200);
   });

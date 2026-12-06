@@ -2,7 +2,7 @@ import type { Me } from "@trigenys/studio-contracts";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useProducts } from "../api/queries";
-import { useCreateEditorialSeason, useEditorialSeason, useEditorialSeasons, useMaterializeEditorialSeason, type EpisodeInput, type SeasonDetail, type SeasonScope } from "../api/editorial-series";
+import { useCreateEditorialSeason, useEditorialSeason, useEditorialSeasons, useMaterializeEditorialSeason, usePrepareEditorialReview, type EpisodeInput, type SeasonDetail, type SeasonScope } from "../api/editorial-series";
 import { EditorialDateInput } from "../components/EditorialDateInput";
 import { EditorialEpisodeActions } from "../components/EditorialEpisodeActions";
 import { Empty, ErrorState, Loading } from "../components/States";
@@ -101,6 +101,7 @@ function SeasonView({ scope, season, writable }: { scope: SeasonScope; season: S
           {e.cancellationReason ? <p>Motif : {e.cancellationReason}</p> : null}
           {e.cmsRef ? <p className="muted">Référence CMS : {e.cmsRef}</p> : null}
           {e.taskId ? <Link to={"/tasks/" + encodeURIComponent(e.taskId)}>Ouvrir la tâche de production</Link> : null}
+          {writable && scope.productId === "insight" && e.cmsRef && e.taskId && !e.taskArchived ? <PrepareReview scope={scope} episodeKey={e.key} /> : null}
           {writable ? <EditorialEpisodeActions scope={scope} episode={e} version={season.version} zone={season.timeZone} busy={materialize.isPending} /> : null}
         </li>;
       })}
@@ -158,4 +159,16 @@ function CreateSeason({ productId, onCreated }: { productId: string; onCreated: 
       <button type="submit" className="btn btn-primary" disabled={create.isPending || !datesValid}>Enregistrer la saison</button>
     </div>
   </form>;
+}
+
+function PrepareReview({ scope, episodeKey }: { scope: SeasonScope; episodeKey: string }) {
+  const prepare = usePrepareEditorialReview(scope);
+  return <div className="stack">
+    <button className="btn" type="button" disabled={prepare.isPending} onClick={() => prepare.mutate(episodeKey)}>Préparer la relecture CMS FR/EN</button>
+    {prepare.isError ? <ErrorState error={prepare.error} /> : null}
+    {prepare.data ? <div role="status" className="stack">
+      <p>Empreinte enregistrée dans la tâche. Vérifiez les deux traductions, illustrations et sources dans Insight avant l’approbation Studio.</p>
+      <a href={prepare.data.reviewUrl} target="_blank" rel="noopener noreferrer">Ouvrir la révision dans Insight (nouvel onglet)</a>
+    </div> : null}
+  </div>;
 }

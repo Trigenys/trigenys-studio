@@ -65,6 +65,8 @@ export type Bindings = {
   // token is an independent Worker secret; never use the publishing credential.
   INSIGHT_BASE_URL?: string;
   INSIGHT_STUDIO_INVENTORY_TOKEN?: string;
+  // Dedicated short-lived series permit signing secret; never use the inventory token.
+  INSIGHT_SERIES_PERMIT_SECRET?: string;
   // Live publisher (INTEGRATION_PUBLISHER_MODE=live): Buffer GraphQL API.
   // BUFFER_API_KEY is a Worker secret; the rest are plain vars.
   BUFFER_API_KEY?: string;

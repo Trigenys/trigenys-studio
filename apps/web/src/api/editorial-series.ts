@@ -73,3 +73,15 @@ export function useEditorialEpisodeDecision(scope: SeasonScope) {
     },
   });
 }
+
+export function usePrepareEditorialReview(scope: SeasonScope) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (episodeKey: string) => unwrap(await api.POST("/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}/review", { params: { path: { ...scope, episodeKey } } })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: root });
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+      void qc.invalidateQueries({ queryKey: ["task"] });
+    },
+  });
+}
