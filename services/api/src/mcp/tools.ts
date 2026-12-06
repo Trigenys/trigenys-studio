@@ -10,7 +10,7 @@ import {
 } from "../db/schema.ts";
 import { workflowContract } from "../routes/workflows.ts";
 import { WatchReportInputSchema } from "../watch/contract.ts";
-import { EditorialSeasonInputSchema, EditorialRescheduleInputSchema } from "../routes/editorial-series.ts";
+import { EditorialSeasonInputSchema, EditorialRescheduleInputSchema, EditorialCancelInputSchema, EditorialCmsLinkInputSchema } from "../routes/editorial-series.ts";
 import { CreateSocialAccountSchema, UpdateSocialAccountSchema } from "../routes/social-accounts.ts";
 
 // One MCP tool = one REST route replayed in-process. The table is declarative:
@@ -59,6 +59,21 @@ const editorialScope = { productId: z.string().min(1).max(40), seriesKey: z.stri
 const editorialPath = (a: z.infer<z.ZodObject<typeof editorialScope>>) => `/editorial-series/${encodeURIComponent(a.productId)}/${encodeURIComponent(a.seriesKey)}/${a.season}`;
 
 export const TOOLS: ReadonlyArray<ToolSpec> = [
+  define({
+    name: "cancel_editorial_episode",
+    description: "Annule définitivement un épisode non lié, sans publication ni annulation externe. Version de saison et motif requis.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialCancelInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/cancel", body }),
+  }),
+  define({
+    name: "link_editorial_cms",
+    description: "Associe un article Insight existant (identifiant numérique sous forme de chaîne) à une tâche de production, sur la base des imports FR/EN observés. Décision explicite et motif requis. Ne publie rien et ne certifie pas le statut distant actuel.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialCmsLinkInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/cms-link", body }),
+  }),
+
   define({
     name: "reschedule_editorial_episode",
     description: "Reporte un épisode non lié à une tâche ni au CMS. Version actuelle de la saison et motif requis. Ne publie rien ; 409 si version obsolète ou épisode déjà lié.",

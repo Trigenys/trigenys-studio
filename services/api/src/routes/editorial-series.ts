@@ -2,7 +2,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { and, asc, eq } from "drizzle-orm";
 import { authorize } from "../auth/middleware.ts";
 import { editorialEpisode, editorialSeason, editorialSeries, task } from "../db/schema.ts";
-import { createEditorialSeason, materializeEditorialTasks, rescheduleEditorialEpisode } from "../editorial/repository.ts";
+import { createEditorialSeason, materializeEditorialTasks, rescheduleEditorialEpisode, cancelEditorialEpisode, linkEditorialCms } from "../editorial/repository.ts";
 import type { AppEnv } from "../env.ts";
 import { ProblemError } from "../problem.ts";
 import { jsonBody, problemResponse, security } from "./tasks.ts";
@@ -27,6 +27,8 @@ export const EditorialEpisodeSummarySchema = z.object({
   taskId: z.uuid().nullable(),
   cmsRef: z.string().nullable(),
   taskArchived: z.boolean(),
+  cancelledAt: z.iso.datetime().nullable(),
+  cancellationReason: z.string().nullable(),
 }).openapi("EditorialEpisodeSummary");
 
 export const EditorialSeasonDetailSchema = z.object({
@@ -78,6 +80,17 @@ export const EditorialRescheduleResultSchema = z.object({
   changed: z.boolean(),
   version: z.number().int(),
 }).openapi("EditorialRescheduleResult");
+export const EditorialCancelInputSchema = z.object({
+  version: z.number().int().min(1).max(2147483647),
+  reason: z.string().min(1).max(2000),
+}).openapi("EditorialCancelInput");
+
+export const EditorialCmsLinkInputSchema = z.object({
+  version: z.number().int().min(1).max(2147483647),
+  reason: z.string().min(1).max(2000),
+  cmsArticleId: z.string().min(1).max(16),
+}).openapi("EditorialCmsLinkInput");
+
 const ProductParams = z.object({
   productId: z.string().min(1).max(40),
 });
@@ -172,6 +185,36 @@ const reschedule = createRoute({
   },
 });
 
+const cancelEpisode = createRoute({
+  method: "post", path: "/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}/cancel", tags: ["editorial-series"],
+  summary: "Cancel an unlinked episode without remote side effects", security,
+  middleware: [authorize("content.write", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams.extend({ episodeKey: z.string().min(1).max(40) }), body: jsonBody(EditorialCancelInputSchema) },
+  responses: {
+    200: { description: "Episode decision result", content: { "application/json": { schema: EditorialRescheduleResultSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown season or episode"),
+    409: problemResponse("Conflicting episode decision"),
+  },
+});
+
+const linkCms = createRoute({
+  method: "post", path: "/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}/cms-link", tags: ["editorial-series"],
+  summary: "Link bilingual CMS observations to the existing production task", security,
+  middleware: [authorize("content.write", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams.extend({ episodeKey: z.string().min(1).max(40) }), body: jsonBody(EditorialCmsLinkInputSchema) },
+  responses: {
+    200: { description: "Episode decision result", content: { "application/json": { schema: EditorialRescheduleResultSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown season or episode"),
+    409: problemResponse("Conflicting episode decision"),
+  },
+});
+
 export const editorialSeriesRoutes = new OpenAPIHono<AppEnv>()
   .openapi(listSeasons, async c => {
     const { productId } = c.req.valid("param");
@@ -197,6 +240,7 @@ export const editorialSeriesRoutes = new OpenAPIHono<AppEnv>()
       return { ...serialize(row), episodes: episodes.map(({ episode: e, archivedAt }) => ({
         key: e.episodeKey, position: e.position, title: e.title, prepareAt: e.prepareAt.toISOString(),
         reviewBy: e.reviewBy.toISOString(), publishAt: e.publishAt.toISOString(), taskId: e.taskId, cmsRef: e.cmsRef, taskArchived: archivedAt !== null,
+        cancelledAt: e.cancelledAt?.toISOString() ?? null, cancellationReason: e.cancellationReason,
       })) };
     });
     return c.json(result, 200);
@@ -214,4 +258,12 @@ export const editorialSeriesRoutes = new OpenAPIHono<AppEnv>()
     const { episodeKey, ...scope } = c.req.valid("param");
     const result = await rescheduleEditorialEpisode(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, scope, episodeKey, c.req.valid("json"));
     return c.json(result, 200);
+  })
+  .openapi(cancelEpisode, async c => {
+    const { episodeKey, ...scope } = c.req.valid("param");
+    return c.json(await cancelEditorialEpisode(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, scope, episodeKey, c.req.valid("json")), 200);
+  })
+  .openapi(linkCms, async c => {
+    const { episodeKey, ...scope } = c.req.valid("param");
+    return c.json(await linkEditorialCms(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, scope, episodeKey, c.req.valid("json")), 200);
   });

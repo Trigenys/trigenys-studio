@@ -1,8 +1,8 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { recordAudit } from "../auth/audit.ts";
 import { decide, type Principal } from "../auth/rbac.ts";
 import type { Db, Tx } from "../db/client.ts";
-import { editorialEpisode, editorialSeason, editorialSeries, product, task } from "../db/schema.ts";
+import { editorialEpisode, editorialSeason, editorialSeries, importItem, product, task, taskSource } from "../db/schema.ts";
 import { pipelineDefinition } from "../pipeline/definition.ts";
 import { ProblemError } from "../problem.ts";
 import { stableStringify } from "../visuals/canonical.ts";
@@ -104,7 +104,8 @@ export async function materializeEditorialTasks(db: Db, actor: EditorialActor, s
       return row.taskId ? [{ productionKey: e.productionKey, productId: scope.productId, taskId: row.taskId }] : [];
     });
     const now = clock();
-    const intents = planProduction(plan, now.toISOString(), links);
+    const cancelledKeys = new Set(plan.episodes.filter(e => byKey.get(e.key)!.cancelledAt).map(e => e.productionKey));
+    const intents = planProduction(plan, now.toISOString(), links).filter(i => !cancelledKeys.has(i.idempotencyKey));
     const createdTaskIds: string[] = [];
     const keyToEpisode = new Map(plan.episodes.map(e => [e.productionKey, e.key]));
     for (const intent of intents) {
@@ -135,7 +136,7 @@ export async function materializeEditorialTasks(db: Db, actor: EditorialActor, s
     return {
       version: season.version + (createdTaskIds.length ? 1 : 0), createdTaskIds,
       linkedTaskIds: links.map(l => l.taskId),
-      expiredEpisodeKeys: rows.filter(e => !e.taskId && e.publishAt.getTime() <= now.getTime()).map(e => e.episodeKey),
+      expiredEpisodeKeys: rows.filter(e => !e.taskId && !e.cancelledAt && e.publishAt.getTime() <= now.getTime()).map(e => e.episodeKey),
     };
   });
 }
@@ -161,7 +162,7 @@ export async function rescheduleEditorialEpisode(db: Db, actor: EditorialActor, 
     const rows = await loadEpisodes(tx, scope);
     const target = rows.find(e => e.episodeKey === episodeKey);
     if (!target) throw new ProblemError(404, "Unknown editorial episode");
-    if (target.taskId || target.cmsRef) throw new ProblemError(409, "Linked episode requires coordinated rescheduling");
+    if (target.cancelledAt || target.taskId || target.cmsRef) throw new ProblemError(409, "Cancelled or linked episode requires coordinated rescheduling");
     const current = storedPlan(season, rows);
     let next: SeriesPlan;
     try {
@@ -188,5 +189,99 @@ export async function rescheduleEditorialEpisode(db: Db, actor: EditorialActor, 
       resource: { type: "editorial_episode", id: identity(scope) + ":" + episodeKey, productId: scope.productId },
       outcome: "allowed", requestId: actor.requestId, details: { reason, before: dates(before), after: dates(after), version: bumped.version } });
     return { changed: true, version: bumped.version };
+  });
+}
+
+export type EpisodeDecision = { version: number; reason: string };
+function validateDecision(episodeKey: string, input: EpisodeDecision) {
+  const reason = input.reason.trim();
+  if (!Number.isSafeInteger(input.version) || input.version < 1 ||
+      !/^[a-z0-9][a-z0-9-]{0,39}$/.test(episodeKey) || !reason || reason.length > 2000) throw new ProblemError(400, "Invalid episode decision");
+  return reason;
+}
+async function decisionContext(tx: Tx, scope: SeasonScope, episodeKey: string, version: number) {
+  const season = await lockedSeason(tx, scope);
+  if (!season) throw new ProblemError(404, "Unknown editorial season");
+  if (season.version !== version) throw new ProblemError(409, "Stale editorial season");
+  const [episode] = await tx.select().from(editorialEpisode).where(and(episodeWhere(scope), eq(editorialEpisode.episodeKey, episodeKey))).for("update");
+  if (!episode) throw new ProblemError(404, "Unknown editorial episode");
+  return { season, episode };
+}
+async function finishDecision(tx: Tx, actor: EditorialActor, scope: SeasonScope, episodeKey: string, version: number,
+  now: Date, action: string, details: Record<string, unknown>) {
+  const [bumped] = await tx.update(editorialSeason).set({ version: version + 1, updatedAt: now })
+    .where(and(seasonWhere(scope), eq(editorialSeason.version, version))).returning();
+  if (!bumped) throw new ProblemError(409, "Stale editorial season");
+  await recordAudit(tx, { actor: actor.principal, action, resource: { type: "editorial_episode", id: identity(scope) + ":" + episodeKey, productId: scope.productId },
+    outcome: "allowed", requestId: actor.requestId, details: { ...details, version: bumped.version } });
+  return { changed: true, version: bumped.version };
+}
+
+// Cancellation is terminal for this increment. A reserved publication slot is
+// retained in the plan for history. No remote cancellation is inferred.
+export async function cancelEditorialEpisode(db: Db, actor: EditorialActor, scope: SeasonScope, episodeKey: string, input: EpisodeDecision) {
+  await authorizeWrite(db, scope, actor, "editorial.episode.cancel");
+  const reason = validateDecision(episodeKey, input);
+  return db.transaction(async tx => {
+    const { season, episode } = await decisionContext(tx, scope, episodeKey, input.version);
+    if (episode.cancelledAt) {
+      if (episode.cancellationReason === reason) return { changed: false, version: season.version };
+      throw new ProblemError(409, "Episode already cancelled");
+    }
+    if (episode.taskId || episode.cmsRef) throw new ProblemError(409, "Linked episode requires coordinated cancellation");
+    const now = new Date();
+    await tx.update(editorialEpisode).set({ cancelledAt: now, cancellationReason: reason, updatedAt: now })
+      .where(and(episodeWhere(scope), eq(editorialEpisode.episodeKey, episodeKey)));
+    return finishDecision(tx, actor, scope, episodeKey, season.version, now, "editorial.episode.cancel", { reason });
+  });
+}
+
+// Link an existing task to two locale observations of the SAME CMS article.
+// Import inventory is evidence of observation, not proof of current remote state
+// or a publication grant. Require a deliberate operator decision.
+export async function linkEditorialCms(db: Db, actor: EditorialActor, scope: SeasonScope, episodeKey: string,
+  input: EpisodeDecision & { cmsArticleId: string }) {
+  await authorizeWrite(db, scope, actor, "editorial.episode.link_cms");
+  const reason = validateDecision(episodeKey, input);
+  if (scope.productId !== "insight" || !/^[1-9][0-9]{0,15}$/.test(input.cmsArticleId) || !Number.isSafeInteger(Number(input.cmsArticleId))) {
+    throw new ProblemError(400, "Invalid Insight CMS article identity");
+  }
+  const cmsRef = "insight:" + input.cmsArticleId;
+  const refs = ["en", "fr"].map(locale => input.cmsArticleId + ":" + locale);
+  return db.transaction(async tx => {
+    const { season, episode } = await decisionContext(tx, scope, episodeKey, input.version);
+    if (episode.cancelledAt || !episode.taskId) throw new ProblemError(409, "Episode needs an active production task");
+    if (episode.cmsRef && episode.cmsRef !== cmsRef) throw new ProblemError(409, "Episode already linked to another CMS article");
+    const [linkedTask] = await tx.select().from(task).where(and(eq(task.id, episode.taskId), eq(task.productId, scope.productId))).for("update");
+    if (!linkedTask || linkedTask.archivedAt || linkedTask.type !== "article") throw new ProblemError(409, "Invalid or archived production task");
+    const imports = await tx.select().from(importItem).where(and(eq(importItem.origin, "cms"), inArray(importItem.externalRef, refs)))
+      .orderBy(asc(importItem.externalRef)).for("update");
+    if (imports.length !== 2 || imports.some(i => i.payload.locale !== i.externalRef.split(":")[1] ||
+      !i.title.trim() || typeof i.payload.updatedAt !== "string" || !Number.isFinite(Date.parse(i.payload.updatedAt)))) {
+      throw new ProblemError(409, "Both CMS locale observations are required");
+    }
+    if (imports.some(i => (i.status !== "new" && !(i.status === "linked" && i.taskId === linkedTask.id)) || (i.taskId && i.taskId !== linkedTask.id))) {
+      throw new ProblemError(409, "CMS import already decided or linked elsewhere");
+    }
+    const [other] = await tx.select().from(editorialEpisode).where(eq(editorialEpisode.cmsRef, cmsRef)).limit(1);
+    if (other && (other.productId !== scope.productId || other.seriesKey !== scope.seriesKey || other.season !== scope.season || other.episodeKey !== episodeKey)) {
+      throw new ProblemError(409, "CMS article already belongs to another episode");
+    }
+    if (episode.cmsRef === cmsRef && imports.every(i => i.status === "linked" && i.taskId === linkedTask.id)) return { changed: false, version: season.version };
+    // Do not change the provenance of frozen/reviewed content. A same-link replay
+    // remains safe, but new attachment requires a pre-review production task.
+    if (!["qualifying", "preparing"].includes(linkedTask.state)) throw new ProblemError(409, "CMS linking requires a pre-review task");
+    const now = new Date();
+    for (const item of imports) {
+      if (item.status === "linked") continue;
+      const [claimed] = await tx.update(importItem).set({ status: "linked", taskId: linkedTask.id, decidedBy: actor.principal.userId, decidedAt: now })
+        .where(and(eq(importItem.id, item.id), eq(importItem.status, "new"))).returning();
+      if (!claimed) throw new ProblemError(409, "CMS import already decided");
+      await tx.insert(taskSource).values({ taskId: linkedTask.id, origin: "cms", title: item.title, url: item.url,
+        note: "CMS observation " + item.externalRef + " at " + item.syncedAt.toISOString(), addedBy: actor.principal.userId });
+    }
+    await tx.update(editorialEpisode).set({ cmsRef, updatedAt: now }).where(and(episodeWhere(scope), eq(editorialEpisode.episodeKey, episodeKey)));
+    return finishDecision(tx, actor, scope, episodeKey, season.version, now, "editorial.episode.link_cms",
+      { reason, cmsRef, taskId: linkedTask.id, observations: imports.map(i => ({ importId: i.id, externalRef: i.externalRef, syncedAt: i.syncedAt.toISOString(), upstreamUpdatedAt: i.payload.updatedAt })) });
   });
 }

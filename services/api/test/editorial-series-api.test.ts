@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { delivery, product, task } from "../src/db/schema.ts";
+import { delivery, importItem, product, task, taskSource } from "../src/db/schema.ts";
 import { createHarness, type Harness } from "./support/harness.ts";
 
 let h: Harness;
@@ -101,5 +101,43 @@ describe("editorial episode rescheduling", () => {
     const expired = await call("reschedule_editorial_episode", { ...args, prepareAt: "2020-01-01T10:00:00Z", reviewBy: "2020-01-01T11:00:00Z", publishAt: "2020-01-01T12:00:00Z" }, operator);
     expect(JSON.parse(expired.content[0]!.text).status).toBe(400);
     expect(await (await h.request(thirdPath, {}, operator)).json()).toMatchObject({ version: 1 });
+  });
+});
+
+describe("editorial cancellation and CMS provenance", () => {
+  it("cancels an unlinked episode, keeps its historical slot and never materializes it", async () => {
+    const p = "/editorial-series/insight/industry/4";
+    expect((await post(p, plan, operator)).status).toBe(201);
+    const cmd = { version: 1, reason: "Editorial decision" };
+    expect((await post(p + "/episodes/intro/cancel", cmd, reviewer)).status).toBe(403);
+    expect(await (await post(p + "/episodes/intro/cancel", cmd, operator)).json()).toEqual({ changed: true, version: 2 });
+    expect((await post(p + "/episodes/intro/cancel", cmd, operator)).status).toBe(409);
+    expect(await (await post(p + "/materialize", {}, operator)).json()).toMatchObject({ version: 2, createdTaskIds: [] });
+    expect(await (await h.request(p, {}, operator)).json()).toMatchObject({ episodes: [{ key: "intro", cancellationReason: cmd.reason, taskId: null }] });
+  });
+  it("requires both locales, atomically claims imports, and refuses duplicate ownership", async () => {
+    const p = "/editorial-series/insight/industry/5";
+    expect((await post(p, plan, operator)).status).toBe(201);
+    const materialized = await (await post(p + "/materialize", {}, operator)).json() as { createdTaskIds: string[] };
+    const taskId = materialized.createdTaskIds[0]!;
+    const cmd = { version: 2, reason: "Verified editorial correspondence", cmsArticleId: "12345" };
+    const endpoint = p + "/episodes/intro/cms-link";
+    const observation = (locale: string) => ({ origin: "cms" as const, externalRef: "12345:" + locale, title: "Article " + locale, observedAt: new Date(), payload: { locale, status: "draft", updatedAt: new Date().toISOString() } });
+    await h.db.insert(importItem).values(observation("fr"));
+    expect((await post(endpoint, cmd, operator)).status).toBe(409);
+    await h.db.insert(importItem).values(observation("en"));
+    expect((await post(endpoint, cmd, reviewer)).status).toBe(403);
+    const linked = await call("link_editorial_cms", { productId: "insight", seriesKey: "industry", season: 5, episodeKey: "intro", ...cmd }, operator);
+    expect(linked.isError).toBeUndefined();
+    expect(JSON.parse(linked.content[0]!.text)).toEqual({ changed: true, version: 3 });
+    expect(await (await post(endpoint, { ...cmd, version: 3 }, operator)).json()).toEqual({ changed: false, version: 3 });
+    expect(await h.db.select().from(taskSource).where(eq(taskSource.taskId, taskId))).toHaveLength(2);
+    expect((await h.db.select().from(importItem)).filter(i => i.externalRef.startsWith("12345:")).every(i => i.taskId === taskId && i.status === "linked")).toBe(true);
+    expect((await post(p + "/episodes/intro/cancel", { version: 3, reason: "Cancel" }, operator)).status).toBe(409);
+    const other = "/editorial-series/insight/industry/6";
+    expect((await post(other, plan, operator)).status).toBe(201);
+    expect((await post(other + "/materialize", {}, operator)).status).toBe(200);
+    expect((await post(other + "/episodes/intro/cms-link", cmd, operator)).status).toBe(409);
+    expect(await h.db.select().from(delivery)).toHaveLength(0);
   });
 });

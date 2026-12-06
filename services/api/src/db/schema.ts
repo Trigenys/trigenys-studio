@@ -933,6 +933,8 @@ export const editorialEpisode = pgTable("editorial_episode", {
   publishAt: timestamp("publish_at", { withTimezone: true }).notNull(),
   taskId: uuid("task_id"),
   cmsRef: text("cms_ref"),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  cancellationReason: text("cancellation_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
@@ -950,4 +952,5 @@ export const editorialEpisode = pgTable("editorial_episode", {
   check("editorial_episode_brief_chk", sql`length(btrim(brief)) BETWEEN 1 AND 19000`),
   check("editorial_episode_window_chk", sql`prepare_at <= review_by AND review_by < publish_at`),
   check("editorial_episode_cms_chk", sql`cms_ref IS NULL OR length(btrim(cms_ref)) BETWEEN 1 AND 200`),
+  check("editorial_episode_cancel_chk", sql`(cancelled_at IS NULL AND cancellation_reason IS NULL) OR (cancelled_at IS NOT NULL AND cancellation_reason IS NOT NULL AND length(btrim(cancellation_reason)) BETWEEN 1 AND 2000 AND task_id IS NULL AND cms_ref IS NULL)`),
 ]);
