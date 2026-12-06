@@ -5204,6 +5204,146 @@
           "reason",
           "cmsArticleId"
         ]
+      },
+      "EditorialReconciliation": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "snapshotAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "inventoryState": {
+            "type": "string"
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditorialEpisodeObservation"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "snapshotAt",
+          "observedAt",
+          "inventoryState",
+          "episodes"
+        ]
+      },
+      "EditorialEpisodeObservation": {
+        "type": "object",
+        "properties": {
+          "episodeKey": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "productionKey": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "taskState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cmsRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewBy": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "cmsState": {
+            "type": "string"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditorialCmsObservation"
+            }
+          }
+        },
+        "required": [
+          "episodeKey",
+          "title",
+          "productionKey",
+          "taskId",
+          "taskState",
+          "cmsRef",
+          "reviewBy",
+          "publishAt",
+          "stage",
+          "cmsState",
+          "observations"
+        ]
+      },
+      "EditorialCmsObservation": {
+        "type": "object",
+        "properties": {
+          "locale": {
+            "type": "string",
+            "enum": [
+              "fr",
+              "en"
+            ]
+          },
+          "latestStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "draft",
+              "published",
+              null
+            ]
+          },
+          "isPublic": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "locale",
+          "latestStatus",
+          "isPublic",
+          "updatedAt"
+        ]
       }
     },
     "parameters": {}
@@ -12792,6 +12932,106 @@
           },
           "409": {
             "description": "Conflicting episode decision",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/editorial-series/{productId}/{seriesKey}/{season}/reconciliation": {
+      "get": {
+        "tags": [
+          "editorial-series"
+        ],
+        "summary": "Observe production tasks and bounded bilingual CMS inventory without mutation",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "required": true,
+            "name": "productId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "required": true,
+            "name": "seriesKey",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9999
+            },
+            "required": true,
+            "name": "season",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Editorial observations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditorialReconciliation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed on this product",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown editorial season",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -49,6 +49,8 @@ export type CmsArticle = {
   title: string;
   excerpt: string;
   status: "draft" | "published";
+  // Explicit upstream fact; absent in legacy adapters means unknown.
+  isPublic?: boolean;
   url: string | null;
   publishedAt: string | null;
   updatedAt: string;

@@ -60,6 +60,14 @@ const editorialPath = (a: z.infer<z.ZodObject<typeof editorialScope>>) => `/edit
 
 export const TOOLS: ReadonlyArray<ToolSpec> = [
   define({
+    name: "observe_editorial_season",
+    description: "Lecture seule: tâches, clés de production et observations CMS FR/EN d'une saison. Inventaire borné: absence ou échec signifie inconnu. Ne valide ni ne publie; les dates de programmation distante ne sont pas lues.",
+    input: editorialScope,
+    annotations: READ,
+    toRequest: a => ({ method: "GET", path: editorialPath(a) + "/reconciliation" }),
+  }),
+
+  define({
     name: "cancel_editorial_episode",
     description: "Annule définitivement un épisode non lié, sans publication ni annulation externe. Version de saison et motif requis.",
     input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialCancelInputSchema.shape },

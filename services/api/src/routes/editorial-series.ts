@@ -3,6 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { authorize } from "../auth/middleware.ts";
 import { editorialEpisode, editorialSeason, editorialSeries, task } from "../db/schema.ts";
 import { createEditorialSeason, materializeEditorialTasks, rescheduleEditorialEpisode, cancelEditorialEpisode, linkEditorialCms } from "../editorial/repository.ts";
+import { inspectEditorialSeason } from "../editorial/reconciliation.ts";
 import type { AppEnv } from "../env.ts";
 import { ProblemError } from "../problem.ts";
 import { jsonBody, problemResponse, security } from "./tasks.ts";
@@ -90,6 +91,35 @@ export const EditorialCmsLinkInputSchema = z.object({
   reason: z.string().min(1).max(2000),
   cmsArticleId: z.string().min(1).max(16),
 }).openapi("EditorialCmsLinkInput");
+
+const EditorialCmsObservationSchema = z.object({
+  locale: z.enum(["fr", "en"]),
+  latestStatus: z.enum(["draft", "published"]).nullable(),
+  isPublic: z.boolean().nullable(),
+  updatedAt: z.iso.datetime().nullable(),
+}).openapi("EditorialCmsObservation");
+
+const EditorialEpisodeObservationSchema = z.object({
+  episodeKey: z.string(),
+  title: z.string(),
+  productionKey: z.string(),
+  taskId: z.uuid().nullable(),
+  taskState: z.string().nullable(),
+  cmsRef: z.string().nullable(),
+  reviewBy: z.iso.datetime(),
+  publishAt: z.iso.datetime(),
+  stage: z.string(),
+  cmsState: z.string(),
+  observations: z.array(EditorialCmsObservationSchema),
+}).openapi("EditorialEpisodeObservation");
+
+const EditorialReconciliationSchema = z.object({
+  version: z.number().int(),
+  snapshotAt: z.iso.datetime(),
+  observedAt: z.iso.datetime(),
+  inventoryState: z.string(),
+  episodes: z.array(EditorialEpisodeObservationSchema),
+}).openapi("EditorialReconciliation");
 
 const ProductParams = z.object({
   productId: z.string().min(1).max(40),
@@ -215,6 +245,20 @@ const linkCms = createRoute({
   },
 });
 
+const reconcileSeason = createRoute({
+  method: "get", path: "/editorial-series/{productId}/{seriesKey}/{season}/reconciliation", tags: ["editorial-series"],
+  summary: "Observe production tasks and bounded bilingual CMS inventory without mutation", security,
+  middleware: [authorize("content.read", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams },
+  responses: {
+    200: { description: "Editorial observations", content: { "application/json": { schema: EditorialReconciliationSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown editorial season"),
+  },
+});
+
 export const editorialSeriesRoutes = new OpenAPIHono<AppEnv>()
   .openapi(listSeasons, async c => {
     const { productId } = c.req.valid("param");
@@ -266,4 +310,10 @@ export const editorialSeriesRoutes = new OpenAPIHono<AppEnv>()
   .openapi(linkCms, async c => {
     const { episodeKey, ...scope } = c.req.valid("param");
     return c.json(await linkEditorialCms(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, scope, episodeKey, c.req.valid("json")), 200);
+  })
+  .openapi(reconcileSeason, async c => {
+    const cms = c.env.INTEGRATION_CMS_MODE === "live" ? c.var.integrations.cms : null;
+    const result = await inspectEditorialSeason(c.var.db, c.req.valid("param"), cms);
+    c.header("Cache-Control", "no-store");
+    return c.json(result, 200);
   });

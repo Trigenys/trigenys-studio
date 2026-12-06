@@ -141,3 +141,19 @@ describe("editorial cancellation and CMS provenance", () => {
     expect(await h.db.select().from(delivery)).toHaveLength(0);
   });
 });
+
+describe("editorial reconciliation read model", () => {
+  it("is product-scoped, uses stable keys, and performs no publication", async () => {
+    const p = "/editorial-series/insight/industry/5/reconciliation";
+    expect((await h.request(p)).status).toBe(401);
+    expect((await h.request(p.replace("insight", "atelier"), {}, operator)).status).toBe(403);
+    const res = await h.request(p, {}, reviewer);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toMatchObject({ inventoryState: "unavailable", episodes: [{ productionKey: "series:insight:industry:5:intro", cmsState: "unknown", cmsRef: "insight:12345" }] });
+    const mcp = await call("observe_editorial_season", { productId: "insight", seriesKey: "industry", season: 5 }, operator);
+    expect(mcp.isError).toBeUndefined();
+    expect(JSON.parse(mcp.content[0]!.text)).toMatchObject({ inventoryState: "unavailable" });
+    expect(await h.db.select().from(delivery)).toHaveLength(0);
+  });
+});

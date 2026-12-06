@@ -78,6 +78,7 @@ export class InsightCms implements Cms {
           title: d.title,
           excerpt: d.excerpt ?? "",
           status: d.status === "PUBLISHED" ? "published" : "draft",
+          ...(typeof d.isPublic === "boolean" ? { isPublic: d.isPublic } : {}),
           // Latest saved status and public visibility are separate upstream facts.
           url: d.status === "PUBLISHED" && d.isPublic !== false ? `${this.base}/${locale}/posts/${encodeURIComponent(d.slug)}` : null,
           publishedAt: d.publishedAt ?? null,
