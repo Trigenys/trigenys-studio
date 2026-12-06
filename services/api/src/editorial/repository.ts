@@ -311,7 +311,7 @@ async function leaseContext(tx: Tx, scope: SeasonScope, episodeKey: string) {
     .orderBy(desc(editorialProductionLease.fence)).limit(1);
   return { episode, latest };
 }
-function activeLease(row: LeaseRow | undefined, now: Date): row is LeaseRow {
+function activeLease(row: LeaseRow | undefined, now: Date): boolean {
   return !!row && !row.releasedAt && row.expiresAt > now;
 }
 async function assertProductionEligible(tx: Tx, scope: SeasonScope, episode: EpisodeRow, now: Date) {
@@ -365,7 +365,7 @@ export async function claimEditorialProduction(db: Db, actor: EditorialActor, sc
   });
 }
 function assertLeaseToken(latest: LeaseRow | undefined, actor: EditorialActor, token: ProductionLeaseToken, now: Date): LeaseRow {
-  if (!activeLease(latest, now) || latest.ownerId !== actor.principal.userId ||
+  if (!latest || !activeLease(latest, now) || latest.ownerId !== actor.principal.userId ||
       latest.runId !== token.runId.toLowerCase() || latest.fence !== token.fence) {
     throw new ProblemError(409, "Production lease is expired or superseded");
   }
