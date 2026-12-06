@@ -1,0 +1,185 @@
+import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { and, asc, eq } from "drizzle-orm";
+import { authorize } from "../auth/middleware.ts";
+import { editorialEpisode, editorialSeason, editorialSeries, task } from "../db/schema.ts";
+import { createEditorialSeason, materializeEditorialTasks } from "../editorial/repository.ts";
+import type { AppEnv } from "../env.ts";
+import { ProblemError } from "../problem.ts";
+import { jsonBody, problemResponse, security } from "./tasks.ts";
+
+export const EditorialSeasonSummarySchema = z.object({
+  productId: z.string(),
+  seriesKey: z.string(),
+  season: z.number().int(),
+  seriesTitle: z.string(),
+  timeZone: z.string(),
+  version: z.number().int(),
+  updatedAt: z.iso.datetime(),
+}).openapi("EditorialSeasonSummary");
+
+export const EditorialEpisodeSummarySchema = z.object({
+  key: z.string(),
+  position: z.number().int(),
+  title: z.string(),
+  prepareAt: z.iso.datetime(),
+  reviewBy: z.iso.datetime(),
+  publishAt: z.iso.datetime(),
+  taskId: z.uuid().nullable(),
+  cmsRef: z.string().nullable(),
+  taskArchived: z.boolean(),
+}).openapi("EditorialEpisodeSummary");
+
+export const EditorialSeasonDetailSchema = z.object({
+  productId: z.string(),
+  seriesKey: z.string(),
+  season: z.number().int(),
+  seriesTitle: z.string(),
+  timeZone: z.string(),
+  version: z.number().int(),
+  updatedAt: z.iso.datetime(),
+  episodes: z.array(EditorialEpisodeSummarySchema),
+}).openapi("EditorialSeasonDetail");
+
+export const EditorialSeasonCreateResultSchema = z.object({
+  created: z.boolean(),
+  version: z.number().int(),
+}).openapi("EditorialSeasonCreateResult");
+
+export const EditorialEpisodeInputSchema = z.object({
+  key: z.string().min(1).max(40),
+  title: z.string().min(1).max(200),
+  brief: z.string().min(1).max(19000),
+  prepareAt: z.iso.datetime({ offset: true }),
+  reviewBy: z.iso.datetime({ offset: true }),
+  publishAt: z.iso.datetime({ offset: true }),
+}).openapi("EditorialEpisodeInput");
+
+export const EditorialSeasonInputSchema = z.object({
+  seriesTitle: z.string().min(1).max(200),
+  timeZone: z.string().min(1).max(100),
+  episodes: z.array(EditorialEpisodeInputSchema).min(1).max(100),
+}).openapi("EditorialSeasonInput");
+
+export const EditorialMaterializeResultSchema = z.object({
+  version: z.number().int(),
+  createdTaskIds: z.array(z.uuid()),
+  linkedTaskIds: z.array(z.uuid()),
+  expiredEpisodeKeys: z.array(z.string()),
+}).openapi("EditorialMaterializeResult");
+const ProductParams = z.object({
+  productId: z.string().min(1).max(40),
+});
+const ScopeParams = z.object({
+  productId: z.string().min(1).max(40),
+  seriesKey: z.string().min(1).max(40),
+  season: z.coerce.number().int().min(1).max(9999),
+});
+const ListQuery = z.object({
+  offset: z.coerce.number().int().min(0).max(100000).default(0),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+const head = {
+  productId: editorialSeason.productId, seriesKey: editorialSeason.seriesKey,
+  season: editorialSeason.season, seriesTitle: editorialSeries.title, timeZone: editorialSeason.timeZone,
+  version: editorialSeason.version, updatedAt: editorialSeason.updatedAt,
+};
+const seriesJoin = and(eq(editorialSeason.productId, editorialSeries.productId), eq(editorialSeason.seriesKey, editorialSeries.seriesKey));
+const serialize = (r: { updatedAt: Date; productId: string; seriesKey: string; season: number; seriesTitle: string; timeZone: string; version: number }) =>
+  ({ ...r, updatedAt: r.updatedAt.toISOString() });
+
+const listSeasons = createRoute({
+  method: "get", path: "/editorial-series/{productId}", tags: ["editorial-series"],
+  summary: "List editorial seasons for one product", security,
+  middleware: [authorize("content.read", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ProductParams, query: ListQuery },
+  responses: {
+    200: { description: "Seasons", content: { "application/json": { schema: z.array(EditorialSeasonSummarySchema) } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+  },
+});
+
+const getSeason = createRoute({
+  method: "get", path: "/editorial-series/{productId}/{seriesKey}/{season}", tags: ["editorial-series"],
+  summary: "Read editorial season and episode links", security,
+  middleware: [authorize("content.read", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams },
+  responses: {
+    200: { description: "Season", content: { "application/json": { schema: EditorialSeasonDetailSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown editorial season"),
+  },
+});
+
+const createSeason = createRoute({
+  method: "post", path: "/editorial-series/{productId}/{seriesKey}/{season}", tags: ["editorial-series"],
+  summary: "Create editorial season or replay the identical plan", security,
+  middleware: [authorize("content.write", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams, body: jsonBody(EditorialSeasonInputSchema) },
+  responses: {
+    200: { description: "Identical plan", content: { "application/json": { schema: EditorialSeasonCreateResultSchema } } },
+    201: { description: "Season created", content: { "application/json": { schema: EditorialSeasonCreateResultSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown product"),
+    409: problemResponse("Conflicting plan"),
+  },
+});
+
+const materialize = createRoute({
+  method: "post", path: "/editorial-series/{productId}/{seriesKey}/{season}/materialize", tags: ["editorial-series"],
+  summary: "Create due production tasks atomically without publishing", security,
+  middleware: [authorize("content.write", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams },
+  responses: {
+    200: { description: "Materialization result", content: { "application/json": { schema: EditorialMaterializeResultSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown editorial season"),
+    409: problemResponse("Conflicting link"),
+  },
+});
+
+export const editorialSeriesRoutes = new OpenAPIHono<AppEnv>()
+  .openapi(listSeasons, async c => {
+    const { productId } = c.req.valid("param");
+    const { limit, offset } = c.req.valid("query");
+    const rows = await c.var.db.select(head).from(editorialSeason).innerJoin(editorialSeries, seriesJoin)
+      .where(eq(editorialSeason.productId, productId))
+      .orderBy(asc(editorialSeason.seriesKey), asc(editorialSeason.season)).limit(limit).offset(offset);
+    return c.json(rows.map(serialize), 200);
+  })
+  .openapi(getSeason, async c => {
+    const scope = c.req.valid("param");
+    // Shared lock gives the header and episode list a coherent aggregate view.
+    // Task archival is independently observed, not an editorial approval.
+    const result = await c.var.db.transaction(async tx => {
+      const [row] = await tx.select(head).from(editorialSeason).innerJoin(editorialSeries, seriesJoin)
+        .where(and(eq(editorialSeason.productId, scope.productId), eq(editorialSeason.seriesKey, scope.seriesKey), eq(editorialSeason.season, scope.season)))
+        .for("share");
+      if (!row) throw new ProblemError(404, "Unknown editorial season");
+      const episodes = await tx.select({ episode: editorialEpisode, archivedAt: task.archivedAt })
+        .from(editorialEpisode).leftJoin(task, and(eq(task.id, editorialEpisode.taskId), eq(task.productId, editorialEpisode.productId)))
+        .where(and(eq(editorialEpisode.productId, scope.productId), eq(editorialEpisode.seriesKey, scope.seriesKey), eq(editorialEpisode.season, scope.season)))
+        .orderBy(asc(editorialEpisode.position));
+      return { ...serialize(row), episodes: episodes.map(({ episode: e, archivedAt }) => ({
+        key: e.episodeKey, position: e.position, title: e.title, prepareAt: e.prepareAt.toISOString(),
+        reviewBy: e.reviewBy.toISOString(), publishAt: e.publishAt.toISOString(), taskId: e.taskId, cmsRef: e.cmsRef, taskArchived: archivedAt !== null,
+      })) };
+    });
+    return c.json(result, 200);
+  })
+  .openapi(createSeason, async c => {
+    const result = await createEditorialSeason(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId },
+      { ...c.req.valid("param"), ...c.req.valid("json") });
+    return result.created ? c.json(result, 201) : c.json(result, 200);
+  })
+  .openapi(materialize, async c => {
+    const result = await materializeEditorialTasks(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, c.req.valid("param"));
+    return c.json(result, 200);
+  });

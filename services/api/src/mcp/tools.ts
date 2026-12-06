@@ -10,6 +10,7 @@ import {
 } from "../db/schema.ts";
 import { workflowContract } from "../routes/workflows.ts";
 import { WatchReportInputSchema } from "../watch/contract.ts";
+import { EditorialSeasonInputSchema } from "../routes/editorial-series.ts";
 import { CreateSocialAccountSchema, UpdateSocialAccountSchema } from "../routes/social-accounts.ts";
 
 // One MCP tool = one REST route replayed in-process. The table is declarative:
@@ -54,7 +55,39 @@ function define<S extends z.ZodRawShape>(spec: ToolSpec<S>): ToolSpec {
   return spec as unknown as ToolSpec;
 }
 
+const editorialScope = { productId: z.string().min(1).max(40), seriesKey: z.string().min(1).max(40), season: z.number().int().min(1).max(9999) };
+const editorialPath = (a: z.infer<z.ZodObject<typeof editorialScope>>) => `/editorial-series/${encodeURIComponent(a.productId)}/${encodeURIComponent(a.seriesKey)}/${a.season}`;
+
 export const TOOLS: ReadonlyArray<ToolSpec> = [
+  define({
+    name: "list_editorial_seasons",
+    description: "Liste paginée des saisons éditoriales d’un produit autorisé, sans publier. Avancer offset de limit jusqu’à une page courte.",
+    input: { productId: z.string().min(1).max(40), offset: z.number().int().min(0).max(100000).optional(), limit: z.number().int().min(1).max(100).optional() },
+    annotations: READ,
+    toRequest: ({ productId, ...query }) => ({ method: "GET", path: `/editorial-series/${encodeURIComponent(productId)}`, query }),
+  }),
+  define({
+    name: "get_editorial_season",
+    description: "Lit les épisodes, échéances et liens de production d’une saison. Les briefs sont accessibles via les tâches liées.",
+    input: editorialScope,
+    annotations: READ,
+    toRequest: a => ({ method: "GET", path: editorialPath(a) }),
+  }),
+  define({
+    name: "create_editorial_season",
+    description: "Enregistre un plan éditorial explicite, sans publier. Un rejeu identique ne crée rien ; un plan divergent renvoie 409.",
+    input: { ...editorialScope, ...EditorialSeasonInputSchema.shape },
+    annotations: WRITE_IDEMPOTENT,
+    toRequest: ({ productId, seriesKey, season, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }), body }),
+  }),
+  define({
+    name: "materialize_editorial_tasks",
+    description: "Crée uniquement les tâches de production arrivées dans leur fenêtre, sans doublon et sans publication. Signale les épisodes expirés.",
+    input: editorialScope,
+    annotations: WRITE_IDEMPOTENT,
+    toRequest: a => ({ method: "POST", path: editorialPath(a) + "/materialize" }),
+  }),
+
   define({
     name: "dispatch_approved_workflow",
     description: "Déclenche uniquement le contrat approuvé de préparation R2 Studio staging, une seule fois. Réservé aux administrateurs globaux. Demander une intention explicite de l’utilisateur avant tout déclenchement. Aucun déploiement applicatif ni migration.",

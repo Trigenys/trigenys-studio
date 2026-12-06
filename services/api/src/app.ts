@@ -29,6 +29,7 @@ import { directoryRoutes } from "./routes/directory.ts";
 import { roadmapRoutes } from "./routes/roadmaps.ts";
 import { workflowRoutes } from "./routes/workflows.ts";
 import { watchRoutes } from "./routes/watch.ts";
+import { editorialSeriesRoutes } from "./routes/editorial-series.ts";
 import { MCP_PATH, mcpHandler, mcpOriginGuard, mcpRequireSession } from "./mcp/route.ts";
 import { VERSION } from "./version.ts";
 
@@ -51,6 +52,7 @@ export const openApiInfo = {
     { name: "visuals", description: "Formats, kits de marque et visuels rendus côté serveur" },
     { name: "roadmaps", description: "Roadmaps techniques et provenance des instantanés" },
     { name: "watch", description: "Rapports de veille structurés et leurs actions prioritaires" },
+    { name: "editorial-series", description: "Planification éditoriale et production de séries" },
   ],
 };
 
@@ -180,6 +182,7 @@ export function createApp(deps: AppDeps = {}) {
   app.route("/", alertRoutes);
   app.route("/", roadmapRoutes);
   app.route("/", workflowRoutes);
+  app.route("/", editorialSeriesRoutes);
 
   // Agent surface: every tool replays a REST route above with the caller's
   // credentials, so policies and audit trail are identical. Mounted with

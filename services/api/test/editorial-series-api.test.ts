@@ -1,0 +1,69 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { delivery, product, task } from "../src/db/schema.ts";
+import { createHarness, type Harness } from "./support/harness.ts";
+
+let h: Harness;
+let operator: string;
+let reviewer: string;
+const path = "/editorial-series/insight/industry/1";
+const plan = {
+  seriesTitle: "Industrial strategies", timeZone: "Africa/Douala",
+  episodes: [{ key: "intro", title: "Introduction", brief: "Bilingual sources",
+    prepareAt: new Date(Date.now() - 3_600_000).toISOString(),
+    reviewBy: new Date(Date.now() + 3_600_000).toISOString(),
+    publishAt: new Date(Date.now() + 86_400_000).toISOString() }],
+};
+const post = (url: string, body: unknown, token?: string) => h.request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, token);
+let seq = 0;
+async function call(name: string, args: unknown, token: string) {
+  const res = await h.request("/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: ++seq, method: "tools/call", params: { name, arguments: args } }) }, token);
+  expect(res.status).toBe(200);
+  return (await res.json() as { result: { isError?: boolean; content: { text: string }[] } }).result;
+}
+beforeAll(async () => {
+  h = await createHarness();
+  operator = await h.signIn("editorial-api-operator@example.com");
+  reviewer = await h.signIn("editorial-api-reviewer@example.com");
+  await h.grant(await h.userIdOf(operator), "operator", "insight");
+  await h.grant(await h.userIdOf(reviewer), "reviewer", "insight");
+  await h.db.insert(product).values([{ id: "insight", name: "Insight" }, { id: "atelier", name: "Atelier" }]);
+});
+afterAll(async () => { if (h) await h.close(); });
+describe("editorial series REST and MCP", () => {
+  it("requires session, scopes product reads and writes, rejects invalid windows", async () => {
+    expect((await post(path, plan)).status).toBe(401);
+    expect((await post(path, plan, reviewer)).status).toBe(403);
+    expect((await h.request("/editorial-series/atelier", {}, operator)).status).toBe(403);
+    expect((await post(path.replace("insight", "atelier"), plan, operator)).status).toBe(403);
+    expect((await post(path, { ...plan, episodes: [{ ...plan.episodes[0], publishAt: plan.episodes[0]!.prepareAt }] }, operator)).status).toBe(400);
+    expect((await post(path, plan, operator)).status).toBe(201);
+    expect((await post(path, plan, operator)).status).toBe(200);
+    expect((await post(path, { ...plan, seriesTitle: "Conflict" }, operator)).status).toBe(409);
+  });
+  it("lists and reads bounded product-scoped season metadata", async () => {
+    const res = await h.request("/editorial-series/insight?limit=1&offset=0", {}, reviewer);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject([{ seriesKey: "industry", season: 1, version: 1 }]);
+    const detail = await h.request(path, {}, reviewer);
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toMatchObject({ version: 1, episodes: [{ key: "intro", taskId: null, taskArchived: false }] });
+    expect((await h.request(path.replace("/1", "/2"), {}, operator)).status).toBe(404);
+  });
+  it("replays REST through MCP without granting publication or creating duplicates", async () => {
+    const args = { productId: "insight", seriesKey: "industry", season: 1 };
+    const denied = await call("materialize_editorial_tasks", args, reviewer);
+    expect(denied.isError).toBe(true);
+    expect(JSON.parse(denied.content[0]!.text).status).toBe(403);
+    const created = await call("materialize_editorial_tasks", args, operator);
+    expect(created.isError).toBeUndefined();
+    const result = JSON.parse(created.content[0]!.text);
+    expect(result.createdTaskIds).toHaveLength(1);
+    expect((await post(path + "/materialize", {}, operator)).status).toBe(200);
+    const detail = await call("get_editorial_season", args, operator);
+    expect(JSON.parse(detail.content[0]!.text)).toMatchObject({ version: 2, episodes: [{ taskId: result.createdTaskIds[0] }] });
+    expect(await h.db.select().from(task).where(eq(task.productId, "insight"))).toHaveLength(1);
+    expect(await h.db.select().from(delivery)).toHaveLength(0);
+  });
+});
