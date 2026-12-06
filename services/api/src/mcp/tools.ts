@@ -10,7 +10,7 @@ import {
 } from "../db/schema.ts";
 import { workflowContract } from "../routes/workflows.ts";
 import { WatchReportInputSchema } from "../watch/contract.ts";
-import { EditorialSeasonInputSchema } from "../routes/editorial-series.ts";
+import { EditorialSeasonInputSchema, EditorialRescheduleInputSchema } from "../routes/editorial-series.ts";
 import { CreateSocialAccountSchema, UpdateSocialAccountSchema } from "../routes/social-accounts.ts";
 
 // One MCP tool = one REST route replayed in-process. The table is declarative:
@@ -59,6 +59,14 @@ const editorialScope = { productId: z.string().min(1).max(40), seriesKey: z.stri
 const editorialPath = (a: z.infer<z.ZodObject<typeof editorialScope>>) => `/editorial-series/${encodeURIComponent(a.productId)}/${encodeURIComponent(a.seriesKey)}/${a.season}`;
 
 export const TOOLS: ReadonlyArray<ToolSpec> = [
+  define({
+    name: "reschedule_editorial_episode",
+    description: "Reporte un épisode non lié à une tâche ni au CMS. Version actuelle de la saison et motif requis. Ne publie rien ; 409 si version obsolète ou épisode déjà lié.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialRescheduleInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "PATCH", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey), body }),
+  }),
+
   define({
     name: "list_editorial_seasons",
     description: "Liste paginée des saisons éditoriales d’un produit autorisé, sans publier. Avancer offset de limit jusqu’à une page courte.",

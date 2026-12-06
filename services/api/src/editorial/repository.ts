@@ -139,3 +139,54 @@ export async function materializeEditorialTasks(db: Db, actor: EditorialActor, s
     };
   });
 }
+
+// Reschedule only unlinked episodes. Once production starts, coordination
+// across task/CMS/delivery is a distinct workflow, never a silent date edit.
+export type RescheduleEpisode = {
+  version: number; prepareAt: string; reviewBy: string; publishAt: string; reason: string;
+};
+
+export async function rescheduleEditorialEpisode(db: Db, actor: EditorialActor, scope: SeasonScope, episodeKey: string,
+  change: RescheduleEpisode, clock: () => Date = () => new Date()) {
+  await authorizeWrite(db, scope, actor, "editorial.episode.reschedule");
+  const reason = change.reason.trim();
+  if (!Number.isSafeInteger(change.version) || change.version < 1 ||
+      !/^[a-z0-9][a-z0-9-]{0,39}$/.test(episodeKey) || !reason || reason.length > 2000) {
+    throw new ProblemError(400, "Invalid reschedule command");
+  }
+  return db.transaction(async tx => {
+    const season = await lockedSeason(tx, scope);
+    if (!season) throw new ProblemError(404, "Unknown editorial season");
+    if (season.version !== change.version) throw new ProblemError(409, "Stale editorial season");
+    const rows = await loadEpisodes(tx, scope);
+    const target = rows.find(e => e.episodeKey === episodeKey);
+    if (!target) throw new ProblemError(404, "Unknown editorial episode");
+    if (target.taskId || target.cmsRef) throw new ProblemError(409, "Linked episode requires coordinated rescheduling");
+    const current = storedPlan(season, rows);
+    let next: SeriesPlan;
+    try {
+      next = createSeriesPlan({ ...current, episodes: current.episodes.map(e => e.key === episodeKey
+        ? { ...e, prepareAt: change.prepareAt, reviewBy: change.reviewBy, publishAt: change.publishAt } : e) });
+    } catch (e) {
+      if (e instanceof RangeError) throw new ProblemError(400, "Invalid editorial plan", { detail: e.message });
+      throw e;
+    }
+    const before = current.episodes.find(e => e.key === episodeKey)!;
+    const after = next.episodes.find(e => e.key === episodeKey)!;
+    const now = clock();
+    const dates = (e: typeof before) => ({ prepareAt: e.prepareAt, reviewBy: e.reviewBy, publishAt: e.publishAt });
+    if (stableStringify(dates(before)) === stableStringify(dates(after))) return { changed: false, version: season.version };
+    if (new Date(after.publishAt).getTime() <= now.getTime()) throw new ProblemError(400, "Publication target must be in the future");
+    const [updated] = await tx.update(editorialEpisode).set({
+      prepareAt: new Date(after.prepareAt), reviewBy: new Date(after.reviewBy), publishAt: new Date(after.publishAt), updatedAt: now,
+    }).where(and(episodeWhere(scope), eq(editorialEpisode.episodeKey, episodeKey), isNull(editorialEpisode.taskId), isNull(editorialEpisode.cmsRef))).returning();
+    if (!updated) throw new ProblemError(409, "Episode already linked");
+    const [bumped] = await tx.update(editorialSeason).set({ version: season.version + 1, updatedAt: now })
+      .where(and(seasonWhere(scope), eq(editorialSeason.version, change.version))).returning();
+    if (!bumped) throw new ProblemError(409, "Stale editorial season");
+    await recordAudit(tx, { actor: actor.principal, action: "editorial.episode.reschedule",
+      resource: { type: "editorial_episode", id: identity(scope) + ":" + episodeKey, productId: scope.productId },
+      outcome: "allowed", requestId: actor.requestId, details: { reason, before: dates(before), after: dates(after), version: bumped.version } });
+    return { changed: true, version: bumped.version };
+  });
+}

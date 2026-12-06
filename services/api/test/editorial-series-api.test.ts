@@ -67,3 +67,39 @@ describe("editorial series REST and MCP", () => {
     expect(await h.db.select().from(delivery)).toHaveLength(0);
   });
 });
+
+describe("editorial episode rescheduling", () => {
+  it("uses a versioned command, preserves identity, and refuses edits after production linkage", async () => {
+    const secondPath = "/editorial-series/insight/industry/2";
+    const original = { ...plan, episodes: [{ ...plan.episodes[0]!, key: "future" }] };
+    expect((await post(secondPath, original, operator)).status).toBe(201);
+    const endpoint = secondPath + "/episodes/future";
+    const patch = (body: unknown, token = operator) => h.request(endpoint, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, token);
+    const updated = { version: 1, reason: "Editorial review", prepareAt: new Date(Date.now() - 3_600_000).toISOString(),
+      reviewBy: new Date(Date.now() + 7_200_000).toISOString(), publishAt: new Date(Date.now() + 172_800_000).toISOString() };
+    expect((await patch(updated, reviewer)).status).toBe(403);
+    expect((await patch({ ...updated, reviewBy: updated.publishAt })).status).toBe(400);
+    expect((await patch(updated)).status).toBe(200);
+    expect((await patch(updated)).status).toBe(409);
+    const noop = await patch({ ...updated, version: 2 });
+    expect(await noop.json()).toEqual({ changed: false, version: 2 });
+    const detail = await h.request(secondPath, {}, operator);
+    expect(await detail.json()).toMatchObject({ version: 2, episodes: [{ key: "future", publishAt: updated.publishAt }] });
+    const materialized = await post(secondPath + "/materialize", {}, operator);
+    expect(await materialized.json()).toMatchObject({ version: 3 });
+    const blocked = await call("reschedule_editorial_episode", { productId: "insight", seriesKey: "industry", season: 2, episodeKey: "future", ...updated, version: 3 }, operator);
+    expect(blocked.isError).toBe(true);
+    expect(JSON.parse(blocked.content[0]!.text).status).toBe(409);
+  });
+  it("rejects a date collision and an expired new target without changing the season", async () => {
+    const thirdPath = "/editorial-series/insight/industry/3";
+    const second = { ...plan.episodes[0]!, key: "next", publishAt: new Date(Date.now() + 259_200_000).toISOString() };
+    expect((await post(thirdPath, { ...plan, episodes: [plan.episodes[0], second] }, operator)).status).toBe(201);
+    const args = { productId: "insight", seriesKey: "industry", season: 3, episodeKey: "intro", version: 1, reason: "Replan", prepareAt: second.prepareAt, reviewBy: second.reviewBy, publishAt: second.publishAt };
+    const collision = await call("reschedule_editorial_episode", args, operator);
+    expect(JSON.parse(collision.content[0]!.text).status).toBe(400);
+    const expired = await call("reschedule_editorial_episode", { ...args, prepareAt: "2020-01-01T10:00:00Z", reviewBy: "2020-01-01T11:00:00Z", publishAt: "2020-01-01T12:00:00Z" }, operator);
+    expect(JSON.parse(expired.content[0]!.text).status).toBe(400);
+    expect(await (await h.request(thirdPath, {}, operator)).json()).toMatchObject({ version: 1 });
+  });
+});
