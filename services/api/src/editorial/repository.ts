@@ -1,0 +1,141 @@
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { recordAudit } from "../auth/audit.ts";
+import { decide, type Principal } from "../auth/rbac.ts";
+import type { Db, Tx } from "../db/client.ts";
+import { editorialEpisode, editorialSeason, editorialSeries, product, task } from "../db/schema.ts";
+import { pipelineDefinition } from "../pipeline/definition.ts";
+import { ProblemError } from "../problem.ts";
+import { stableStringify } from "../visuals/canonical.ts";
+import { createSeriesPlan, planProduction, type SeriesInput, type SeriesPlan } from "./series.ts";
+
+export type SeasonScope = Pick<SeriesInput, "productId" | "seriesKey" | "season">;
+export type EditorialActor = { principal: Principal; requestId?: string };
+type EpisodeRow = typeof editorialEpisode.$inferSelect;
+type SeasonRow = typeof editorialSeason.$inferSelect;
+const seriesWhere = (s: SeasonScope) => and(eq(editorialSeries.productId, s.productId), eq(editorialSeries.seriesKey, s.seriesKey));
+const seasonWhere = (s: SeasonScope) => and(eq(editorialSeason.productId, s.productId), eq(editorialSeason.seriesKey, s.seriesKey), eq(editorialSeason.season, s.season));
+const episodeWhere = (s: SeasonScope) => and(eq(editorialEpisode.productId, s.productId), eq(editorialEpisode.seriesKey, s.seriesKey), eq(editorialEpisode.season, s.season));
+const identity = (s: SeasonScope) => `series:${s.productId}:${s.seriesKey}:${s.season}`;
+
+async function authorizeWrite(db: Db, scope: SeasonScope, actor: EditorialActor, action: string) {
+  // Reject empty scopes before policy evaluation; a missing product must not
+  // be treated as a wildcard grant.
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(scope.productId) ||
+      !/^[a-z0-9][a-z0-9-]{0,39}$/.test(scope.seriesKey) ||
+      !Number.isInteger(scope.season) || scope.season < 1 || scope.season > 9999) {
+    throw new ProblemError(400, "Invalid editorial scope");
+  }
+  const resource = { type: "editorial_season", id: identity(scope), productId: scope.productId };
+  const decision = decide("content.write", actor.principal, resource);
+  if (!decision.allowed) {
+    await recordAudit(db, { actor: actor.principal, action, resource, outcome: "denied", requestId: actor.requestId, details: { reason: decision.reason } });
+    throw new ProblemError(403, "Forbidden");
+  }
+}
+
+async function lockedSeason(tx: Tx, scope: SeasonScope): Promise<SeasonRow | undefined> {
+  const [row] = await tx.select().from(editorialSeason).where(seasonWhere(scope)).for("update");
+  return row;
+}
+const loadEpisodes = (tx: Tx, scope: SeasonScope) => tx.select().from(editorialEpisode).where(episodeWhere(scope)).orderBy(asc(editorialEpisode.position));
+
+function storedPlan(s: SeasonRow, rows: EpisodeRow[]): SeriesPlan {
+  return createSeriesPlan({
+    productId: s.productId, seriesKey: s.seriesKey, season: s.season, timeZone: s.timeZone,
+    episodes: rows.map(e => ({
+      key: e.episodeKey, title: e.title, brief: e.brief, prepareAt: e.prepareAt.toISOString(),
+      reviewBy: e.reviewBy.toISOString(), publishAt: e.publishAt.toISOString(),
+    })),
+  });
+}
+
+// Application repository: one transaction and one serialization point per
+// season. Series creation additionally locks the parent series to serialize
+// competing first creates. No remote call, publication or task assignment.
+export async function createEditorialSeason(db: Db, actor: EditorialActor, input: SeriesInput & { seriesTitle: string }) {
+  await authorizeWrite(db, input, actor, "editorial.season.create");
+  let plan: SeriesPlan;
+  const title = input.seriesTitle.trim();
+  try {
+    if (!title || title.length > 200) throw new RangeError("Invalid series title");
+    plan = createSeriesPlan(input);
+  } catch (e) {
+    if (e instanceof RangeError) throw new ProblemError(400, "Invalid editorial plan", { detail: e.message });
+    throw e;
+  }
+  const scope = { productId: plan.productId, seriesKey: plan.seriesKey, season: plan.season };
+  return db.transaction(async tx => {
+    const [p] = await tx.select({ id: product.id }).from(product).where(eq(product.id, scope.productId));
+    if (!p) throw new ProblemError(404, "Unknown product");
+    await tx.insert(editorialSeries).values({ productId: scope.productId, seriesKey: scope.seriesKey, title })
+      .onConflictDoNothing({ target: [editorialSeries.productId, editorialSeries.seriesKey] });
+    const [series] = await tx.select().from(editorialSeries).where(seriesWhere(scope)).for("update");
+    if (!series || series.title !== title) throw new ProblemError(409, "Series identity already has a different title");
+    const existing = await lockedSeason(tx, scope);
+    if (existing) {
+      const current = storedPlan(existing, await loadEpisodes(tx, scope));
+      if (stableStringify(current) !== stableStringify(plan)) throw new ProblemError(409, "Season already exists with a different plan");
+      return { created: false, version: existing.version };
+    }
+    await tx.insert(editorialSeason).values({ ...scope, timeZone: plan.timeZone });
+    await tx.insert(editorialEpisode).values(plan.episodes.map(e => ({
+      ...scope, episodeKey: e.key, position: e.position, title: e.title, brief: e.brief,
+      prepareAt: new Date(e.prepareAt), reviewBy: new Date(e.reviewBy), publishAt: new Date(e.publishAt),
+    })));
+    await recordAudit(tx, { actor: actor.principal, action: "editorial.season.create",
+      resource: { type: "editorial_season", id: identity(scope), productId: scope.productId },
+      outcome: "allowed", requestId: actor.requestId, details: { episodeCount: plan.episodes.length } });
+    return { created: true, version: 1 };
+  });
+}
+
+// now is a trusted application clock dependency, never supplied by an HTTP
+// or MCP caller. An overdue *publication* is reported, not auto-rescheduled.
+export async function materializeEditorialTasks(db: Db, actor: EditorialActor, scope: SeasonScope, clock: () => Date = () => new Date()) {
+  await authorizeWrite(db, scope, actor, "editorial.season.materialize");
+  return db.transaction(async tx => {
+    const season = await lockedSeason(tx, scope);
+    if (!season) throw new ProblemError(404, "Unknown editorial season");
+    const rows = await loadEpisodes(tx, scope);
+    const plan = storedPlan(season, rows);
+    const byKey = new Map(rows.map(e => [e.episodeKey, e]));
+    const links = plan.episodes.flatMap(e => {
+      const row = byKey.get(e.key)!;
+      return row.taskId ? [{ productionKey: e.productionKey, productId: scope.productId, taskId: row.taskId }] : [];
+    });
+    const now = clock();
+    const intents = planProduction(plan, now.toISOString(), links);
+    const createdTaskIds: string[] = [];
+    const keyToEpisode = new Map(plan.episodes.map(e => [e.productionKey, e.key]));
+    for (const intent of intents) {
+      const episodeKey = keyToEpisode.get(intent.idempotencyKey)!;
+      // Same initial state and creation semantics as the existing pipeline.
+      // No assignee: no assignment notice or external side effect.
+      const [created] = await tx.insert(task).values({
+        productId: intent.productId, type: intent.type, title: intent.title, brief: intent.brief,
+        dueAt: new Date(intent.dueAt), state: pipelineDefinition.initial, createdBy: actor.principal.userId,
+      }).returning();
+      if (!created) throw new Error("Task insert returned no row");
+      const [linked] = await tx.update(editorialEpisode).set({ taskId: created.id, updatedAt: now })
+        .where(and(episodeWhere(scope), eq(editorialEpisode.episodeKey, episodeKey), isNull(editorialEpisode.taskId))).returning();
+      if (!linked) throw new ProblemError(409, "Episode already linked");
+      await recordAudit(tx, { actor: actor.principal, action: "task.create",
+        resource: { type: "task", id: created.id, productId: scope.productId }, outcome: "allowed",
+        requestId: actor.requestId, details: { productionKey: intent.idempotencyKey, source: "editorial_series" } });
+      createdTaskIds.push(created.id);
+    }
+    if (createdTaskIds.length) {
+      const [updated] = await tx.update(editorialSeason).set({ version: season.version + 1, updatedAt: now })
+        .where(and(seasonWhere(scope), eq(editorialSeason.version, season.version))).returning();
+      if (!updated) throw new ProblemError(409, "Stale editorial season");
+      await recordAudit(tx, { actor: actor.principal, action: "editorial.season.materialize",
+        resource: { type: "editorial_season", id: identity(scope), productId: scope.productId }, outcome: "allowed",
+        requestId: actor.requestId, details: { createdTaskIds } });
+    }
+    return {
+      version: season.version + (createdTaskIds.length ? 1 : 0), createdTaskIds,
+      linkedTaskIds: links.map(l => l.taskId),
+      expiredEpisodeKeys: rows.filter(e => !e.taskId && e.publishAt.getTime() <= now.getTime()).map(e => e.episodeKey),
+    };
+  });
+}
