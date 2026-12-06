@@ -15,7 +15,7 @@ beforeAll(async () => {
   await h.db.insert(product).values([{ id: scope.productId, name: "Insight" }, { id: "other-series-test", name: "Other" }]);
   await h.db.insert(editorialSeries).values({ productId: scope.productId, seriesKey: scope.seriesKey, title: "Industrial strategies" });
   await h.db.insert(editorialSeason).values({ ...scope, timeZone: "Africa/Douala" });
-  await h.db.insert(editorialEpisode).values(episode);
+  await h.db.insert(editorialEpisode).values([episode, { ...episode, episodeKey: "second", position: 2, publishAt: new Date("2026-12-16T11:00:00Z") }]);
 });
 afterAll(async () => { if (h) await h.close(); });
 describe("editorial series persistence", () => {
@@ -26,7 +26,7 @@ describe("editorial series persistence", () => {
     await expect(h.db.insert(editorialEpisode).values({ ...episode, episodeKey: "other", position: 2 })).rejects.toThrow();
   });
   it("checks temporal windows and refuses invalid or unbounded values", async () => {
-    const next = { ...episode, episodeKey: "second", position: 2, publishAt: new Date("2026-12-16T11:00:00Z") };
+    const next = { ...episode, episodeKey: "third", position: 3, publishAt: new Date("2026-12-23T11:00:00Z") };
     await expect(h.db.insert(editorialEpisode).values({ ...next, reviewBy: next.publishAt })).rejects.toThrow();
     await expect(h.db.insert(editorialEpisode).values({ ...next, position: 101 })).rejects.toThrow();
     await expect(h.db.insert(editorialEpisode).values({ ...next, brief: " " })).rejects.toThrow();
