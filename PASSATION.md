@@ -483,3 +483,7 @@ Journal de passation en ajout seul. Chaque session ajoute une entrée datée à 
 
 - #114 et #115 fusionnées. Workflow [47304506026](https://github.com/Trigenys/trigenys-studio/actions/runs/47304506026) réussi ; 15 migrations et 30 tables confirmées indépendamment via Neon. Rôle runtime connecté et lecture réussie ; création de base/schéma et accès au schéma Drizzle refusés selon les métadonnées. Audit append-only : trigger actif ; ACL UPDATE/DELETE encore accordées, à durcir/qualifier séparément.
 - Next : raccordement du qualificateur AppFactory #245 au déploiement staging isolé, preuve Hyperdrive et smoke tests sans ingress public. Aucun changement de production ni activation Radar.
+
+## 2026-12-06 — Studio staging réservé
+
+#131 CI verte et fusionnée (`5addb327764e156b3d1fbc940c0d1f55957fae06`). AppFactory #268 déployée (`d467552`). Worker staging réservé, identifiant `12cc1954c77c42a6abba85783de7922a`, aucune version déployée ; subdomain/previews false. Marqueur dédié et documentation actualisés. Prochain gate : contrôle d'identité/isolement, preuve de release fraîche, chargement de version sans exposition et recette des bindings. Pas de modification des intégrations de production.
