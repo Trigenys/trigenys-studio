@@ -69,6 +69,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
               {"alerts" in s ? <AlertCount n={openAlerts} /> : null}
             </NavLink>
           ))}
+          <NavLink to="/series" className="nav-link">Séries éditoriales</NavLink>
           {admin ? (
             <>
               <NavLink to={WATCH.to} className="nav-link">
