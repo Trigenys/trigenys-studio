@@ -1,8 +1,8 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { recordAudit } from "../auth/audit.ts";
 import { decide, type Principal } from "../auth/rbac.ts";
 import type { Db, Tx } from "../db/client.ts";
-import { editorialEpisode, editorialSeason, editorialSeries, importItem, product, task, taskSource } from "../db/schema.ts";
+import { editorialEpisode, editorialProductionLease, editorialSeason, editorialSeries, importItem, product, task, taskSource } from "../db/schema.ts";
 import { pipelineDefinition } from "../pipeline/definition.ts";
 import { ProblemError } from "../problem.ts";
 import { stableStringify } from "../visuals/canonical.ts";
@@ -252,6 +252,8 @@ export async function linkEditorialCms(db: Db, actor: EditorialActor, scope: Sea
     const { season, episode } = await decisionContext(tx, scope, episodeKey, input.version);
     if (episode.cancelledAt || !episode.taskId) throw new ProblemError(409, "Episode needs an active production task");
     if (episode.cmsRef && episode.cmsRef !== cmsRef) throw new ProblemError(409, "Episode already linked to another CMS article");
+    const [lease] = await tx.select().from(editorialProductionLease).where(leaseWhere(scope, episodeKey)).orderBy(desc(editorialProductionLease.fence)).limit(1);
+    if (activeLease(lease, new Date())) throw new ProblemError(409, "Active production reservation requires fenced completion");
     const [linkedTask] = await tx.select().from(task).where(and(eq(task.id, episode.taskId), eq(task.productId, scope.productId))).for("update");
     if (!linkedTask || linkedTask.archivedAt || linkedTask.type !== "article") throw new ProblemError(409, "Invalid or archived production task");
     const imports = await tx.select().from(importItem).where(and(eq(importItem.origin, "cms"), inArray(importItem.externalRef, refs)))
@@ -283,5 +285,123 @@ export async function linkEditorialCms(db: Db, actor: EditorialActor, scope: Sea
     await tx.update(editorialEpisode).set({ cmsRef, updatedAt: now }).where(and(episodeWhere(scope), eq(editorialEpisode.episodeKey, episodeKey)));
     return finishDecision(tx, actor, scope, episodeKey, season.version, now, "editorial.episode.link_cms",
       { reason, cmsRef, taskId: linkedTask.id, observations: imports.map(i => ({ importId: i.id, externalRef: i.externalRef, syncedAt: i.syncedAt.toISOString(), upstreamUpdatedAt: i.payload.updatedAt })) });
+  });
+}
+
+export type ProductionLeaseCommand = { runId: string; minutes: number };
+export type ProductionLeaseToken = { runId: string; fence: number };
+type LeaseRow = typeof editorialProductionLease.$inferSelect;
+const leaseWhere = (s: SeasonScope, episodeKey: string) => and(
+  eq(editorialProductionLease.productId, s.productId), eq(editorialProductionLease.seriesKey, s.seriesKey),
+  eq(editorialProductionLease.season, s.season), eq(editorialProductionLease.episodeKey, episodeKey));
+const runPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function validateLease(episodeKey: string, runId: string, minutes?: number, fence?: number) {
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(episodeKey) || !runPattern.test(runId) ||
+      (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 5 || minutes > 30)) ||
+      (fence !== undefined && (!Number.isInteger(fence) || fence < 1 || fence > 2147483647))) {
+    throw new ProblemError(400, "Invalid production lease command");
+  }
+}
+async function leaseContext(tx: Tx, scope: SeasonScope, episodeKey: string) {
+  const season = await lockedSeason(tx, scope);
+  if (!season) throw new ProblemError(404, "Unknown editorial season");
+  const [episode] = await tx.select().from(editorialEpisode).where(and(episodeWhere(scope), eq(editorialEpisode.episodeKey, episodeKey))).for("update");
+  if (!episode) throw new ProblemError(404, "Unknown editorial episode");
+  const [latest] = await tx.select().from(editorialProductionLease).where(leaseWhere(scope, episodeKey))
+    .orderBy(desc(editorialProductionLease.fence)).limit(1);
+  return { episode, latest };
+}
+function activeLease(row: LeaseRow | undefined, now: Date): row is LeaseRow {
+  return !!row && !row.releasedAt && row.expiresAt > now;
+}
+async function assertProductionEligible(tx: Tx, scope: SeasonScope, episode: EpisodeRow, now: Date) {
+  if (episode.cancelledAt || episode.cmsRef || !episode.taskId || now < episode.prepareAt || now >= episode.publishAt) {
+    throw new ProblemError(409, "Episode is not eligible for production");
+  }
+  const [t] = await tx.select().from(task).where(and(eq(task.productId, scope.productId), eq(task.id, episode.taskId))).for("update");
+  if (!t || t.archivedAt || t.type !== "article" || !["qualifying", "preparing"].includes(t.state)) {
+    throw new ProblemError(409, "Production task is not eligible");
+  }
+}
+const leaseResult = (scope: SeasonScope, episode: EpisodeRow, row: LeaseRow) => ({
+  productionKey: identity(scope) + ":" + episode.episodeKey,
+  taskId: episode.taskId!, runId: row.runId, fence: row.fence, expiresAt: row.expiresAt.toISOString(),
+});
+async function auditLease(tx: Tx, actor: EditorialActor, scope: SeasonScope, episodeKey: string, action: string, row: LeaseRow) {
+  await recordAudit(tx, { actor: actor.principal, action, resource: { type: "editorial_episode", id: identity(scope) + ":" + episodeKey, productId: scope.productId },
+    outcome: "allowed", requestId: actor.requestId, details: { runId: row.runId, fence: row.fence, expiresAt: row.expiresAt.toISOString() } });
+}
+
+// A run identity is a durable attempt receipt, not the CMS idempotency key.
+// Replaying a completed or expired run cannot claim again. Every new claim
+// increments the fence. All writers take season -> episode -> task locks.
+export async function claimEditorialProduction(db: Db, actor: EditorialActor, scope: SeasonScope, episodeKey: string,
+  input: ProductionLeaseCommand, clock: () => Date = () => new Date()) {
+  await authorizeWrite(db, scope, actor, "editorial.production.claim");
+  validateLease(episodeKey, input.runId, input.minutes);
+  return db.transaction(async tx => {
+    const { episode, latest } = await leaseContext(tx, scope, episodeKey);
+    const now = clock();
+    await assertProductionEligible(tx, scope, episode, now);
+    const runId = input.runId.toLowerCase();
+    const [existing] = await tx.select().from(editorialProductionLease)
+      .where(and(leaseWhere(scope, episodeKey), eq(editorialProductionLease.runId, runId)));
+    if (existing) {
+      if (existing.fence !== latest?.fence || existing.ownerId !== actor.principal.userId || !activeLease(existing, now)) {
+        throw new ProblemError(409, "Production attempt is no longer active");
+      }
+      return leaseResult(scope, episode, existing);
+    }
+    if (activeLease(latest, now)) throw new ProblemError(409, "Episode is already reserved");
+    const fence = (latest?.fence ?? 0) + 1;
+    if (fence > 2147483647) throw new ProblemError(409, "Production attempt limit reached");
+    const expiresAt = new Date(Math.min(now.getTime() + input.minutes * 60_000, episode.publishAt.getTime()));
+    const [row] = await tx.insert(editorialProductionLease).values({
+      ...scope, episodeKey, fence, runId, ownerId: actor.principal.userId, acquiredAt: now, expiresAt,
+    }).returning();
+    if (!row) throw new Error("Missing production lease");
+    await auditLease(tx, actor, scope, episodeKey, "editorial.production.claim", row);
+    return leaseResult(scope, episode, row);
+  });
+}
+function assertLeaseToken(latest: LeaseRow | undefined, actor: EditorialActor, token: ProductionLeaseToken, now: Date): LeaseRow {
+  if (!activeLease(latest, now) || latest.ownerId !== actor.principal.userId ||
+      latest.runId !== token.runId.toLowerCase() || latest.fence !== token.fence) {
+    throw new ProblemError(409, "Production lease is expired or superseded");
+  }
+  return latest;
+}
+export async function renewEditorialProduction(db: Db, actor: EditorialActor, scope: SeasonScope, episodeKey: string,
+  input: ProductionLeaseCommand & ProductionLeaseToken, clock: () => Date = () => new Date()) {
+  await authorizeWrite(db, scope, actor, "editorial.production.renew");
+  validateLease(episodeKey, input.runId, input.minutes, input.fence);
+  return db.transaction(async tx => {
+    const { episode, latest } = await leaseContext(tx, scope, episodeKey);
+    const now = clock();
+    const row = assertLeaseToken(latest, actor, input, now);
+    await assertProductionEligible(tx, scope, episode, now);
+    const expiresAt = new Date(Math.min(episode.publishAt.getTime(), Math.max(row.expiresAt.getTime(), now.getTime() + input.minutes * 60_000)));
+    if (expiresAt.getTime() === row.expiresAt.getTime()) return leaseResult(scope, episode, row);
+    const [updated] = await tx.update(editorialProductionLease).set({ expiresAt })
+      .where(and(leaseWhere(scope, episodeKey), eq(editorialProductionLease.fence, row.fence))).returning();
+    if (!updated) throw new ProblemError(409, "Production lease changed");
+    await auditLease(tx, actor, scope, episodeKey, "editorial.production.renew", updated);
+    return leaseResult(scope, episode, updated);
+  });
+}
+export async function releaseEditorialProduction(db: Db, actor: EditorialActor, scope: SeasonScope, episodeKey: string,
+  input: ProductionLeaseToken, clock: () => Date = () => new Date()) {
+  await authorizeWrite(db, scope, actor, "editorial.production.release");
+  validateLease(episodeKey, input.runId, undefined, input.fence);
+  return db.transaction(async tx => {
+    const { latest } = await leaseContext(tx, scope, episodeKey);
+    const now = clock();
+    if (latest?.releasedAt && latest.ownerId === actor.principal.userId && latest.runId === input.runId.toLowerCase() && latest.fence === input.fence) return { released: false };
+    const row = assertLeaseToken(latest, actor, input, now);
+    const [updated] = await tx.update(editorialProductionLease).set({ releasedAt: now })
+      .where(and(leaseWhere(scope, episodeKey), eq(editorialProductionLease.fence, row.fence))).returning();
+    if (!updated) throw new ProblemError(409, "Production lease changed");
+    await auditLease(tx, actor, scope, episodeKey, "editorial.production.release", updated);
+    return { released: true };
   });
 }

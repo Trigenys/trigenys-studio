@@ -954,3 +954,24 @@ export const editorialEpisode = pgTable("editorial_episode", {
   check("editorial_episode_cms_chk", sql`cms_ref IS NULL OR length(btrim(cms_ref)) BETWEEN 1 AND 200`),
   check("editorial_episode_cancel_chk", sql`(cancelled_at IS NULL AND cancellation_reason IS NULL) OR (cancelled_at IS NOT NULL AND cancellation_reason IS NOT NULL AND length(btrim(cancellation_reason)) BETWEEN 1 AND 2000 AND task_id IS NULL AND cms_ref IS NULL)`),
 ]);
+
+ // Production attempt history; every claim is serialized on the season row.
+export const editorialProductionLease = pgTable("editorial_production_lease", {
+  productId: text("product_id").notNull(),
+  seriesKey: text("series_key").notNull(),
+  season: integer("season").notNull(),
+  episodeKey: text("episode_key").notNull(),
+  fence: integer("fence").notNull(),
+  runId: uuid("run_id").notNull(),
+  ownerId: text("owner_id").notNull(),
+  acquiredAt: timestamp("acquired_at", { withTimezone: true }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  releasedAt: timestamp("released_at", { withTimezone: true }),
+}, (t) => [
+  primaryKey({ name: "editorial_lease_pk", columns: [t.productId, t.seriesKey, t.season, t.episodeKey, t.fence] }),
+  uniqueIndex("editorial_lease_run_idx").on(t.productId, t.seriesKey, t.season, t.episodeKey, t.runId),
+  foreignKey({ name: "editorial_lease_episode_fk", columns: [t.productId, t.seriesKey, t.season, t.episodeKey], foreignColumns: [editorialEpisode.productId, editorialEpisode.seriesKey, editorialEpisode.season, editorialEpisode.episodeKey] }).onDelete("restrict"),
+  check("editorial_lease_fence_chk", sql`fence > 0`),
+  check("editorial_lease_owner_chk", sql`length(btrim(owner_id)) BETWEEN 1 AND 200`),
+  check("editorial_lease_window_chk", sql`acquired_at < expires_at AND (released_at IS NULL OR (released_at >= acquired_at AND released_at < expires_at))`),
+]);
