@@ -157,3 +157,39 @@ describe("editorial reconciliation read model", () => {
     expect(await h.db.select().from(delivery)).toHaveLength(0);
   });
 });
+
+describe("editorial production protocol", () => {
+  it("uses the same reservation through REST and MCP and requires the current fence and bilingual observations for completion", async () => {
+    const p = "/editorial-series/insight/industry/7";
+    const ep = p + "/episodes/intro";
+    const lease = ep + "/production";
+    const a = "11111111-1111-4111-8111-111111111111";
+    const b = "22222222-2222-4222-8222-222222222222";
+    const args = { productId: "insight", seriesKey: "industry", season: 7, episodeKey: "intro" };
+    expect((await post(p, plan, operator)).status).toBe(201);
+    expect((await post(p + "/materialize", {}, operator)).status).toBe(200);
+    expect((await post(lease + "/claim", { runId: a, minutes: 10 }, reviewer)).status).toBe(403);
+    const first = await call("claim_editorial_production", { ...args, runId: a, minutes: 10 }, operator);
+    expect(first.isError).toBeUndefined();
+    expect(JSON.parse(first.content[0]!.text)).toMatchObject({ fence: 1, productionKey: "series:insight:industry:7:intro" });
+    expect((await post(lease + "/claim", { runId: b, minutes: 10 }, operator)).status).toBe(409);
+    expect((await post(lease + "/renew", { runId: a, fence: 1, minutes: 20 }, operator)).status).toBe(200);
+    expect((await post(lease + "/release", { runId: a, fence: 1 }, operator)).status).toBe(200);
+    expect(await (await post(lease + "/claim", { runId: b, minutes: 10 }, operator)).json()).toMatchObject({ fence: 2 });
+    const cmd = { version: 2, reason: "Bilingual draft correspondence", cmsArticleId: "12346" };
+    expect((await post(ep + "/cms-link", cmd, operator)).status).toBe(409);
+    expect((await post(lease + "/complete", { ...cmd, runId: a, fence: 1 }, operator)).status).toBe(409);
+    expect((await post(lease + "/complete", { ...cmd, runId: b, fence: 2 }, operator)).status).toBe(409);
+    await h.db.insert(importItem).values(["fr", "en"].map(locale => ({
+      origin: "cms" as const, externalRef: "12346:" + locale, title: "Article " + locale, observedAt: new Date(),
+      payload: { locale, status: "draft", updatedAt: new Date().toISOString() },
+    })));
+    const done = await call("complete_editorial_production", { ...args, ...cmd, runId: b, fence: 2 }, operator);
+    expect(done.isError).toBeUndefined();
+    expect(JSON.parse(done.content[0]!.text)).toEqual({ changed: true, version: 3 });
+    expect(await (await h.request(p, {}, operator)).json()).toMatchObject({ version: 3, episodes: [{ cmsRef: "insight:12346" }] });
+    expect((await post(lease + "/renew", { runId: b, fence: 2, minutes: 10 }, operator)).status).toBe(409);
+    expect((await post(lease + "/complete", { ...cmd, version: 3, runId: b, fence: 2 }, operator)).status).toBe(409);
+    expect(await h.db.select().from(delivery)).toHaveLength(0);
+  });
+});

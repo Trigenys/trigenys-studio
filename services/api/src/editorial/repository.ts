@@ -240,8 +240,10 @@ export async function cancelEditorialEpisode(db: Db, actor: EditorialActor, scop
 // Import inventory is evidence of observation, not proof of current remote state
 // or a publication grant. Require a deliberate operator decision.
 export async function linkEditorialCms(db: Db, actor: EditorialActor, scope: SeasonScope, episodeKey: string,
-  input: EpisodeDecision & { cmsArticleId: string }) {
-  await authorizeWrite(db, scope, actor, "editorial.episode.link_cms");
+  input: EpisodeDecision & { cmsArticleId: string }, token?: ProductionLeaseToken) {
+  const action = token ? "editorial.production.complete" : "editorial.episode.link_cms";
+  await authorizeWrite(db, scope, actor, action);
+  if (token) validateLease(episodeKey, token.runId, undefined, token.fence);
   const reason = validateDecision(episodeKey, input);
   if (scope.productId !== "insight" || !/^[1-9][0-9]{0,15}$/.test(input.cmsArticleId) || !Number.isSafeInteger(Number(input.cmsArticleId))) {
     throw new ProblemError(400, "Invalid Insight CMS article identity");
@@ -253,7 +255,10 @@ export async function linkEditorialCms(db: Db, actor: EditorialActor, scope: Sea
     if (episode.cancelledAt || !episode.taskId) throw new ProblemError(409, "Episode needs an active production task");
     if (episode.cmsRef && episode.cmsRef !== cmsRef) throw new ProblemError(409, "Episode already linked to another CMS article");
     const [lease] = await tx.select().from(editorialProductionLease).where(leaseWhere(scope, episodeKey)).orderBy(desc(editorialProductionLease.fence)).limit(1);
-    if (activeLease(lease, new Date())) throw new ProblemError(409, "Active production reservation requires fenced completion");
+    if (token) {
+      assertLeaseToken(lease, actor, token, new Date());
+      if (episode.cmsRef) throw new ProblemError(409, "Episode already linked");
+    } else if (activeLease(lease, new Date())) throw new ProblemError(409, "Active production reservation requires fenced completion");
     const [linkedTask] = await tx.select().from(task).where(and(eq(task.id, episode.taskId), eq(task.productId, scope.productId))).for("update");
     if (!linkedTask || linkedTask.archivedAt || linkedTask.type !== "article") throw new ProblemError(409, "Invalid or archived production task");
     const imports = await tx.select().from(importItem).where(and(eq(importItem.origin, "cms"), inArray(importItem.externalRef, refs)))
@@ -274,6 +279,15 @@ export async function linkEditorialCms(db: Db, actor: EditorialActor, scope: Sea
     // remains safe, but new attachment requires a pre-review production task.
     if (!["qualifying", "preparing"].includes(linkedTask.state)) throw new ProblemError(409, "CMS linking requires a pre-review task");
     const now = new Date();
+    if (token) {
+      // Recheck after acquiring the task and import locks. No remote call
+      // is performed under a lease, and completion cannot imply approval.
+      const current = assertLeaseToken(lease, actor, token, now);
+      if (now >= episode.publishAt) throw new ProblemError(409, "Production window expired");
+      const [released] = await tx.update(editorialProductionLease).set({ releasedAt: now })
+        .where(and(leaseWhere(scope, episodeKey), eq(editorialProductionLease.fence, current.fence))).returning();
+      if (!released) throw new ProblemError(409, "Production lease changed");
+    }
     for (const item of imports) {
       if (item.status === "linked") continue;
       const [claimed] = await tx.update(importItem).set({ status: "linked", taskId: linkedTask.id, decidedBy: actor.principal.userId, decidedAt: now })
@@ -283,8 +297,8 @@ export async function linkEditorialCms(db: Db, actor: EditorialActor, scope: Sea
         note: "CMS observation " + item.externalRef + " at " + item.syncedAt.toISOString(), addedBy: actor.principal.userId });
     }
     await tx.update(editorialEpisode).set({ cmsRef, updatedAt: now }).where(and(episodeWhere(scope), eq(editorialEpisode.episodeKey, episodeKey)));
-    return finishDecision(tx, actor, scope, episodeKey, season.version, now, "editorial.episode.link_cms",
-      { reason, cmsRef, taskId: linkedTask.id, observations: imports.map(i => ({ importId: i.id, externalRef: i.externalRef, syncedAt: i.syncedAt.toISOString(), upstreamUpdatedAt: i.payload.updatedAt })) });
+    return finishDecision(tx, actor, scope, episodeKey, season.version, now, action,
+      { reason, cmsRef, ...(token ? { runId: token.runId, fence: token.fence } : {}), taskId: linkedTask.id, observations: imports.map(i => ({ importId: i.id, externalRef: i.externalRef, syncedAt: i.syncedAt.toISOString(), upstreamUpdatedAt: i.payload.updatedAt })) });
   });
 }
 
@@ -404,4 +418,9 @@ export async function releaseEditorialProduction(db: Db, actor: EditorialActor, 
     await auditLease(tx, actor, scope, episodeKey, "editorial.production.release", updated);
     return { released: true };
   });
+}
+
+export async function completeEditorialProduction(db: Db, actor: EditorialActor, scope: SeasonScope, episodeKey: string,
+  input: EpisodeDecision & { cmsArticleId: string } & ProductionLeaseToken) {
+  return linkEditorialCms(db, actor, scope, episodeKey, input, { runId: input.runId, fence: input.fence });
 }

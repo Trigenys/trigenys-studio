@@ -2,7 +2,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { and, asc, eq } from "drizzle-orm";
 import { authorize } from "../auth/middleware.ts";
 import { editorialEpisode, editorialSeason, editorialSeries, task } from "../db/schema.ts";
-import { createEditorialSeason, materializeEditorialTasks, rescheduleEditorialEpisode, cancelEditorialEpisode, linkEditorialCms } from "../editorial/repository.ts";
+import { createEditorialSeason, materializeEditorialTasks, rescheduleEditorialEpisode, cancelEditorialEpisode, linkEditorialCms, claimEditorialProduction, renewEditorialProduction, releaseEditorialProduction, completeEditorialProduction } from "../editorial/repository.ts";
 import { inspectEditorialSeason } from "../editorial/reconciliation.ts";
 import type { AppEnv } from "../env.ts";
 import { ProblemError } from "../problem.ts";
@@ -120,6 +120,42 @@ const EditorialReconciliationSchema = z.object({
   inventoryState: z.string(),
   episodes: z.array(EditorialEpisodeObservationSchema),
 }).openapi("EditorialReconciliation");
+
+export const EditorialLeaseClaimInputSchema = z.object({
+  runId: z.uuid(),
+  minutes: z.number().int().min(5).max(30),
+}).openapi("EditorialLeaseClaimInput");
+
+export const EditorialLeaseRenewInputSchema = z.object({
+  runId: z.uuid(),
+  fence: z.number().int().min(1).max(2147483647),
+  minutes: z.number().int().min(5).max(30),
+}).openapi("EditorialLeaseRenewInput");
+
+export const EditorialLeaseReleaseInputSchema = z.object({
+  runId: z.uuid(),
+  fence: z.number().int().min(1).max(2147483647),
+}).openapi("EditorialLeaseReleaseInput");
+
+export const EditorialLeaseCompleteInputSchema = z.object({
+  version: z.number().int().min(1).max(2147483647),
+  reason: z.string().min(1).max(2000),
+  cmsArticleId: z.string().min(1).max(16),
+  runId: z.uuid(),
+  fence: z.number().int().min(1).max(2147483647),
+}).openapi("EditorialLeaseCompleteInput");
+
+const EditorialLeaseResultSchema = z.object({
+  productionKey: z.string(),
+  taskId: z.uuid(),
+  runId: z.uuid(),
+  fence: z.number().int(),
+  expiresAt: z.iso.datetime(),
+}).openapi("EditorialLeaseResult");
+
+const EditorialLeaseReleaseResultSchema = z.object({
+  released: z.boolean(),
+}).openapi("EditorialLeaseReleaseResult");
 
 const ProductParams = z.object({
   productId: z.string().min(1).max(40),
@@ -259,6 +295,66 @@ const reconcileSeason = createRoute({
   },
 });
 
+const claimProduction = createRoute({
+  method: "post", path: "/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}/production/claim", tags: ["editorial-series"],
+  summary: "Reserve an eligible editorial production attempt", security,
+  middleware: [authorize("content.write", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams.extend({ episodeKey: z.string().min(1).max(40) }), body: jsonBody(EditorialLeaseClaimInputSchema) },
+  responses: {
+    200: { description: "Production lease", content: { "application/json": { schema: EditorialLeaseResultSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown season or episode"),
+    409: problemResponse("Conflicting production reservation"),
+  },
+});
+
+const renewProduction = createRoute({
+  method: "post", path: "/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}/production/renew", tags: ["editorial-series"],
+  summary: "Renew the current production reservation", security,
+  middleware: [authorize("content.write", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams.extend({ episodeKey: z.string().min(1).max(40) }), body: jsonBody(EditorialLeaseRenewInputSchema) },
+  responses: {
+    200: { description: "Production lease", content: { "application/json": { schema: EditorialLeaseResultSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown season or episode"),
+    409: problemResponse("Conflicting production reservation"),
+  },
+});
+
+const releaseProduction = createRoute({
+  method: "post", path: "/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}/production/release", tags: ["editorial-series"],
+  summary: "Release the current production reservation", security,
+  middleware: [authorize("content.write", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams.extend({ episodeKey: z.string().min(1).max(40) }), body: jsonBody(EditorialLeaseReleaseInputSchema) },
+  responses: {
+    200: { description: "Release result", content: { "application/json": { schema: EditorialLeaseReleaseResultSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown season or episode"),
+    409: problemResponse("Conflicting production reservation"),
+  },
+});
+
+const completeProduction = createRoute({
+  method: "post", path: "/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}/production/complete", tags: ["editorial-series"],
+  summary: "Complete the current reservation and attach bilingual CMS observations", security,
+  middleware: [authorize("content.write", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams.extend({ episodeKey: z.string().min(1).max(40) }), body: jsonBody(EditorialLeaseCompleteInputSchema) },
+  responses: {
+    200: { description: "Completion result", content: { "application/json": { schema: EditorialRescheduleResultSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown season or episode"),
+    409: problemResponse("Conflicting production reservation"),
+  },
+});
+
 export const editorialSeriesRoutes = new OpenAPIHono<AppEnv>()
   .openapi(listSeasons, async c => {
     const { productId } = c.req.valid("param");
@@ -316,4 +412,20 @@ export const editorialSeriesRoutes = new OpenAPIHono<AppEnv>()
     const result = await inspectEditorialSeason(c.var.db, c.req.valid("param"), cms);
     c.header("Cache-Control", "no-store");
     return c.json(result, 200);
+  })
+  .openapi(claimProduction, async c => {
+    const { episodeKey, ...scope } = c.req.valid("param");
+    return c.json(await claimEditorialProduction(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, scope, episodeKey, c.req.valid("json")), 200);
+  })
+  .openapi(renewProduction, async c => {
+    const { episodeKey, ...scope } = c.req.valid("param");
+    return c.json(await renewEditorialProduction(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, scope, episodeKey, c.req.valid("json")), 200);
+  })
+  .openapi(releaseProduction, async c => {
+    const { episodeKey, ...scope } = c.req.valid("param");
+    return c.json(await releaseEditorialProduction(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, scope, episodeKey, c.req.valid("json")), 200);
+  })
+  .openapi(completeProduction, async c => {
+    const { episodeKey, ...scope } = c.req.valid("param");
+    return c.json(await completeEditorialProduction(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, scope, episodeKey, c.req.valid("json")), 200);
   });

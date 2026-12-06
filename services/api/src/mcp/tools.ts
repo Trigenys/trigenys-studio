@@ -10,7 +10,7 @@ import {
 } from "../db/schema.ts";
 import { workflowContract } from "../routes/workflows.ts";
 import { WatchReportInputSchema } from "../watch/contract.ts";
-import { EditorialSeasonInputSchema, EditorialRescheduleInputSchema, EditorialCancelInputSchema, EditorialCmsLinkInputSchema } from "../routes/editorial-series.ts";
+import { EditorialSeasonInputSchema, EditorialRescheduleInputSchema, EditorialCancelInputSchema, EditorialCmsLinkInputSchema, EditorialLeaseClaimInputSchema, EditorialLeaseRenewInputSchema, EditorialLeaseReleaseInputSchema, EditorialLeaseCompleteInputSchema } from "../routes/editorial-series.ts";
 import { CreateSocialAccountSchema, UpdateSocialAccountSchema } from "../routes/social-accounts.ts";
 
 // One MCP tool = one REST route replayed in-process. The table is declarative:
@@ -59,6 +59,35 @@ const editorialScope = { productId: z.string().min(1).max(40), seriesKey: z.stri
 const editorialPath = (a: z.infer<z.ZodObject<typeof editorialScope>>) => `/editorial-series/${encodeURIComponent(a.productId)}/${encodeURIComponent(a.seriesKey)}/${a.season}`;
 
 export const TOOLS: ReadonlyArray<ToolSpec> = [
+  define({
+    name: "claim_editorial_production",
+    description: "Réserve un épisode éligible pour 5 à 30 minutes. UUID unique par tentative, clé de production stable. Aucun brouillon créé.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialLeaseClaimInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/production/claim", body }),
+  }),
+  define({
+    name: "renew_editorial_production",
+    description: "Renouvelle le bail actif avec son runId et fence. Refuse les anciennes tentatives.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialLeaseRenewInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/production/renew", body }),
+  }),
+  define({
+    name: "release_editorial_production",
+    description: "Libère le bail courant sans modifier les articles ni la publication.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialLeaseReleaseInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/production/release", body }),
+  }),
+  define({
+    name: "complete_editorial_production",
+    description: "Finalise le bail courant et rattache les deux imports CMS FR/EN déjà observés. Version de saison, runId, fence et motif requis. Ne publie rien; après un résultat incertain, relire la saison.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialLeaseCompleteInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/production/complete", body }),
+  }),
+
   define({
     name: "observe_editorial_season",
     description: "Lecture seule: tâches, clés de production et observations CMS FR/EN d'une saison. Inventaire borné: absence ou échec signifie inconnu. Ne valide ni ne publie; les dates de programmation distante ne sont pas lues.",
