@@ -1,5 +1,7 @@
 import { decide, type Principal } from "../auth/rbac.ts";
-import type { socialAccount } from "../db/schema.ts";
+import { and, eq } from "drizzle-orm";
+import type { Db, Tx } from "../db/client.ts";
+import { editorialEpisode, type socialAccount } from "../db/schema.ts";
 import { approvalIsValid, resourceOf, type TaskSnapshot } from "../pipeline/engine.ts";
 
 // The five conditions a publication must meet (discovery §7), evaluated the
@@ -69,3 +71,25 @@ export async function checkReadiness(
 }
 
 export const firstFailure = (r: Readiness): string | null => Object.values(r.checks).find((c) => !c.ok)?.reason ?? null;
+
+export const SERIES_DELIVERY_BLOCK = "Editorial series requires verified publication of the approved CMS revision before social distribution";
+
+// The generic social publisher is not the owner of series publication.
+// Until the revision-bound CMS contract and dedicated distribution path
+// are qualified, fail closed for any task linked to an editorial episode.
+// Keep the original five-check public contract; this is a policy refusal.
+export async function checkDeliveryReadiness(
+  db: Db | Tx,
+  s: TaskSnapshot,
+  account: SocialAccountRow | null,
+  scheduledAt: Date | null,
+  principal: Principal | null,
+  now: Date,
+  options: ReadinessOptions = {},
+): Promise<Readiness> {
+  const result = await checkReadiness(s, account, scheduledAt, principal, now, options);
+  const [episode] = await db.select({ key: editorialEpisode.episodeKey }).from(editorialEpisode)
+    .where(and(eq(editorialEpisode.productId, s.task.productId), eq(editorialEpisode.taskId, s.task.id))).limit(1);
+  if (!episode) return result;
+  return { ready: false, checks: { ...result.checks, permission: ko(SERIES_DELIVERY_BLOCK) } };
+}
