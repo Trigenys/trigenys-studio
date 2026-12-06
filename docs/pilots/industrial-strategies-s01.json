@@ -1,0 +1,73 @@
+{
+  "seriesKey": "industrial-strategies-s01",
+  "productId": "insight",
+  "season": 1,
+  "seriesTitle": "Les stratégies industrielles des nations",
+  "timeZone": "Africa/Douala",
+  "episodes": [
+    {
+      "key": "introduction",
+      "title": "Pourquoi les nations construisent leur puissance industrielle",
+      "brief": "Définir politique industrielle, transformation structurelle, productivité et chaînes de valeur. Comparer instruments horizontaux/sectoriels, conditions de réussite, échecs et arbitrages; introduire la méthode comparative de la série. Sources primaires, données historiques comparables; distinguer mécanismes et causalité. Rédiger FR et EN idiomatique, 1 800–2 500 mots par article à titre indicatif; sources institutionnelles et scientifiques datées, chiffres et graphiques traçables, comparaison contextualisée, implications pour l’Afrique et limites. Pas de publication sans relecture humaine.",
+      "prepareAt": "2026-12-06T12:00:00+01:00",
+      "reviewBy": "2026-12-08T12:00:00+01:00",
+      "publishAt": "2026-12-09T12:00:00+01:00"
+    },
+    {
+      "key": "indonesie",
+      "title": "Indonésie : le nickel, les chaînes de valeur et l’autonomie stratégique",
+      "brief": "Examiner la transformation locale du nickel, les investissements, les emplois et l’énergie, le contentieux commercial, les coûts environnementaux et sociaux; analyser la diversification et la diplomatie économique sans assimiler annoncé et réalisé. Rédiger FR et EN idiomatique, 1 800–2 500 mots par article à titre indicatif; sources institutionnelles et scientifiques datées, chiffres et graphiques traçables, comparaison contextualisée, implications pour l’Afrique et limites. Pas de publication sans relecture humaine.",
+      "prepareAt": "2026-12-13T12:00:00+01:00",
+      "reviewBy": "2026-12-15T12:00:00+01:00",
+      "publishAt": "2026-12-16T12:00:00+01:00"
+    },
+    {
+      "key": "vietnam",
+      "title": "Vietnam : de l’ouverture commerciale à l’intégration industrielle",
+      "brief": "Évaluer les accords commerciaux, l’IDE, les zones industrielles, l’électronique, les fournisseurs domestiques et la montée en gamme; distinguer exportations brutes et valeur ajoutée locale. Rédiger FR et EN idiomatique, 1 800–2 500 mots par article à titre indicatif; sources institutionnelles et scientifiques datées, chiffres et graphiques traçables, comparaison contextualisée, implications pour l’Afrique et limites. Pas de publication sans relecture humaine.",
+      "prepareAt": "2026-12-20T12:00:00+01:00",
+      "reviewBy": "2026-12-22T12:00:00+01:00",
+      "publishAt": "2026-12-23T12:00:00+01:00"
+    },
+    {
+      "key": "coree-du-sud",
+      "title": "Corée du Sud : les ressorts et le prix du rattrapage industriel",
+      "brief": "Retracer la coordination État-industrie, l’éducation, les financements, les exportations et les chaebols; évaluer les effets distributifs, les risques de concentration et les éléments non transférables. Rédiger FR et EN idiomatique, 1 800–2 500 mots par article à titre indicatif; sources institutionnelles et scientifiques datées, chiffres et graphiques traçables, comparaison contextualisée, implications pour l’Afrique et limites. Pas de publication sans relecture humaine.",
+      "prepareAt": "2026-12-27T12:00:00+01:00",
+      "reviewBy": "2026-12-29T12:00:00+01:00",
+      "publishAt": "2026-12-30T12:00:00+01:00"
+    },
+    {
+      "key": "malaisie",
+      "title": "Malaisie : électronique, semi-conducteurs et montée en gamme",
+      "brief": "Analyser les clusters et les fournisseurs, les compétences, l’investissement et les politiques de semi-conducteurs; comparer ambitions, capacités réelles et dépendances technologiques. Rédiger FR et EN idiomatique, 1 800–2 500 mots par article à titre indicatif; sources institutionnelles et scientifiques datées, chiffres et graphiques traçables, comparaison contextualisée, implications pour l’Afrique et limites. Pas de publication sans relecture humaine.",
+      "prepareAt": "2027-01-03T12:00:00+01:00",
+      "reviewBy": "2027-01-05T12:00:00+01:00",
+      "publishAt": "2027-01-06T12:00:00+01:00"
+    },
+    {
+      "key": "maroc",
+      "title": "Maroc : construire des filières automobiles et aéronautiques",
+      "brief": "Étudier infrastructures, zones industrielles, écosystèmes fournisseurs, formation et intégration locale; distinguer capacités, production et exportations; évaluer contraintes d’énergie et d’emploi. Rédiger FR et EN idiomatique, 1 800–2 500 mots par article à titre indicatif; sources institutionnelles et scientifiques datées, chiffres et graphiques traçables, comparaison contextualisée, implications pour l’Afrique et limites. Pas de publication sans relecture humaine.",
+      "prepareAt": "2027-01-10T12:00:00+01:00",
+      "reviewBy": "2027-01-12T12:00:00+01:00",
+      "publishAt": "2027-01-13T12:00:00+01:00"
+    },
+    {
+      "key": "cameroun",
+      "title": "Cameroun : quelle industrialisation à travers la SND30 ?",
+      "brief": "Comparer objectifs et résultats observables, énergie, transport, financement, compétences, agro-industrie et marché régional; distinguer projets annoncés et exécutés. Proposer des options graduées, budgétairement réalistes. Rédiger FR et EN idiomatique, 1 800–2 500 mots par article à titre indicatif; sources institutionnelles et scientifiques datées, chiffres et graphiques traçables, comparaison contextualisée, implications pour l’Afrique et limites. Pas de publication sans relecture humaine.",
+      "prepareAt": "2027-01-17T12:00:00+01:00",
+      "reviewBy": "2027-01-19T12:00:00+01:00",
+      "publishAt": "2027-01-20T12:00:00+01:00"
+    },
+    {
+      "key": "afrique-2050",
+      "title": "Afrique 2050 : quelles stratégies industrielles construire ?",
+      "brief": "Synthétiser les enseignements des dossiers précédents, ZLECAf, infrastructures et marchés régionaux, financement, technologies et compétences. Proposer scénarios conditionnels et indicateurs de suivi, sans prédictions non sourcées. Rédiger FR et EN idiomatique, 1 800–2 500 mots par article à titre indicatif; sources institutionnelles et scientifiques datées, chiffres et graphiques traçables, comparaison contextualisée, implications pour l’Afrique et limites. Pas de publication sans relecture humaine.",
+      "prepareAt": "2027-01-24T12:00:00+01:00",
+      "reviewBy": "2027-01-26T12:00:00+01:00",
+      "publishAt": "2027-01-27T12:00:00+01:00"
+    }
+  ]
+}

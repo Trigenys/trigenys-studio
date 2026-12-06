@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { product, task } from "../src/db/schema.ts";
+import { editorialEpisode, editorialSeason, editorialSeries, product, task } from "../src/db/schema.ts";
 import { dispatch } from "../src/publishing/dispatch.ts";
 import { MockPublisher } from "../src/integrations/mock/index.ts";
 import type { ProviderAccount, PublishRequest, PublishResult, Publisher, RemotePost } from "../src/integrations/types.ts";
@@ -316,5 +316,45 @@ describe("calendar", () => {
     expect(all.deliveries.every((d: { status: string }) => d.status !== "cancelled")).toBe(true);
     const none = await parse(await get(`/calendar?from=${fixtureTime("2026-12-01T00:00:00Z")}&to=${fixtureTime("2026-12-31T00:00:00Z")}&productId=atelier`, admin));
     expect(none.deliveries).toEqual([]);
+  });
+});
+
+describe("editorial series publication boundary", () => {
+  // A direct fixture represents a task already linked to a series, including
+  // a historical queued delivery that predates the new gate.
+  const linkFixture = async (id: string, key: string) => {
+    const scope = { productId: "insight", seriesKey: key, season: 1 };
+    await h.db.insert(editorialSeries).values({ productId: scope.productId, seriesKey: key, title: "Series boundary" });
+    await h.db.insert(editorialSeason).values({ ...scope, timeZone: "Africa/Douala" });
+    await h.db.insert(editorialEpisode).values({
+      ...scope, episodeKey: "intro", position: 1, title: "Intro", brief: "Bilingual",
+      prepareAt: new Date(fixtureTime("2026-12-10T09:00:00Z")), reviewBy: new Date(fixtureTime("2026-12-14T09:00:00Z")),
+      publishAt: new Date(fixtureTime("2026-12-15T10:00:00Z")), taskId: id,
+    });
+  };
+  it("refuses generic social planning for a series task even with a valid local approval", async () => {
+    const id = await approvedTask("Series approved local content");
+    await linkFixture(id, "series-gate");
+    const scheduledAt = fixtureTime("2026-12-15T10:05:00Z");
+    const result = await parse(await get(`/tasks/${id}/publish-readiness?socialAccountId=${linkedin.id}&scheduledAt=${scheduledAt}`, operator));
+    expect(result.ready).toBe(false);
+    expect(result.checks.approval.ok).toBe(true);
+    expect(result.checks.permission.reason).toContain("approved CMS revision");
+    expect((await post(`/tasks/${id}/deliveries`, { socialAccountId: linkedin.id, scheduledAt }, operator)).status).toBe(422);
+    expect(await parse(await get(`/tasks/${id}/deliveries`, operator))).toEqual([]);
+  });
+  it("blocks an already queued series delivery at dispatch and rejects retry without calling the provider", async () => {
+    at(fixtureTime("2026-12-15T10:00:00Z"));
+    const id = await approvedTask("Historical queued series content");
+    const d = await plan(id, fixtureTime("2026-12-15T10:05:00Z"));
+    await linkFixture(id, "series-queued");
+    const before = publisher.inner.published.size;
+    expect((await post(`/deliveries/${d.id}/schedule`, { version: d.version, scheduledAt: fixtureTime("2026-12-15T11:00:00Z") }, operator)).status).toBe(422);
+    await dispatch({ db: h.db, publisher, trigger: "manual", now: () => clock.now, insightPublishingEnabled: true });
+    const row = await deliveryOf(id, d.id);
+    expect(row.status).toBe("failed");
+    expect(row.lastError).toContain("approved CMS revision");
+    expect(publisher.inner.published.size).toBe(before);
+    expect((await post(`/deliveries/${d.id}/retry`, { version: row.version }, operator)).status).toBe(422);
   });
 });

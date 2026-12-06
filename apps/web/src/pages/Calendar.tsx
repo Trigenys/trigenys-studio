@@ -75,6 +75,7 @@ export function CalendarPage({ me: _me }: { me: Me }) {
           </button>
         </div>
       </div>
+      <p><Link className="btn" to="/series">Séries éditoriales</Link></p>
       {products.data ? (
         <nav className="product-filter" aria-label="Produit">
           <button type="button" className="chip-btn" aria-pressed={productId === null} onClick={() => setProductId(null)}>

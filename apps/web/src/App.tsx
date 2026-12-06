@@ -15,6 +15,7 @@ import { SocialAccountsPage } from "./pages/SocialAccounts";
 import { TaskPage } from "./pages/TaskPage";
 import { RoadmapsPage } from "./pages/Roadmaps";
 import { WatchPage } from "./pages/Watch";
+import { EditorialSeriesPage } from "./pages/EditorialSeries";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
@@ -37,6 +38,7 @@ function Authenticated() {
         <Route path="imports" element={<ImportsPage me={me.data} />} />
         <Route path="brand-kits" element={<BrandKitsPage me={me.data} />} />
         <Route path="calendar" element={<CalendarPage me={me.data} />} />
+        <Route path="series" element={<EditorialSeriesPage me={me.data} />} />
         <Route path="reports" element={<ReportingPage me={me.data} />} />
         <Route path="social-accounts" element={<SocialAccountsPage me={me.data} />} />
         <Route path="tasks/new" element={<NewTaskPage me={me.data} />} />

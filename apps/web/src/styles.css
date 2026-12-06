@@ -369,3 +369,11 @@ meter { vertical-align: middle; min-width: 120px; }
 .watch-counters { margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .watch-counters dt { color: var(--muted); font-size: 14px; }
 .watch-counters dd { margin: 4px 0 0; font-size: 28px; font-weight: 600; }
+
+/* Editorial series: preserve the narrow mobile layout and native form semantics. */
+.series-episode-form { min-inline-size: 0; border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; }
+.series-episode-form legend { padding-inline: 4px; font-weight: 600; }
+
+.editorial-date-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; align-items: end; }
+.editorial-date-fields > * { min-width: 0; }
+.editorial-date-fields input { min-width: 0; width: 100%; }

@@ -10,6 +10,7 @@ import {
 } from "../db/schema.ts";
 import { workflowContract } from "../routes/workflows.ts";
 import { WatchReportInputSchema } from "../watch/contract.ts";
+import { EditorialSeasonInputSchema, EditorialRescheduleInputSchema, EditorialCancelInputSchema, EditorialCmsLinkInputSchema, EditorialLeaseClaimInputSchema, EditorialLeaseRenewInputSchema, EditorialLeaseReleaseInputSchema, EditorialLeaseCompleteInputSchema } from "../routes/editorial-series.ts";
 import { CreateSocialAccountSchema, UpdateSocialAccountSchema } from "../routes/social-accounts.ts";
 
 // One MCP tool = one REST route replayed in-process. The table is declarative:
@@ -54,7 +55,114 @@ function define<S extends z.ZodRawShape>(spec: ToolSpec<S>): ToolSpec {
   return spec as unknown as ToolSpec;
 }
 
+const editorialScope = { productId: z.string().min(1).max(40), seriesKey: z.string().min(1).max(40), season: z.number().int().min(1).max(9999) };
+const editorialPath = (a: z.infer<z.ZodObject<typeof editorialScope>>) => `/editorial-series/${encodeURIComponent(a.productId)}/${encodeURIComponent(a.seriesKey)}/${a.season}`;
+
 export const TOOLS: ReadonlyArray<ToolSpec> = [
+  define({
+    name: "prepare_editorial_review",
+    description: "Capture l’empreinte CMS FR/EN pour relecture humaine dans la tâche. Ne valide ni ne publie.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40) },
+    annotations: WRITE,
+    toRequest: a => ({ method: "POST", path: editorialPath(a) + "/episodes/" + encodeURIComponent(a.episodeKey) + "/review" }),
+  }),
+  define({
+    name: "issue_editorial_publication_permit",
+    description: "Émet une autorisation signée pour un épisode arrivé à échéance, uniquement si approbation Studio et empreinte CMS correspondent. Ne publie rien; transmettre immédiatement au CMS, ne pas journaliser le permis.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40) },
+    annotations: WRITE,
+    toRequest: a => ({ method: "POST", path: editorialPath(a) + "/episodes/" + encodeURIComponent(a.episodeKey) + "/publication-permit" }),
+  }),
+
+  define({
+    name: "claim_editorial_production",
+    description: "Réserve un épisode éligible pour 5 à 30 minutes. UUID unique par tentative, clé de production stable. Aucun brouillon créé.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialLeaseClaimInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/production/claim", body }),
+  }),
+  define({
+    name: "renew_editorial_production",
+    description: "Renouvelle le bail actif avec son runId et fence. Refuse les anciennes tentatives.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialLeaseRenewInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/production/renew", body }),
+  }),
+  define({
+    name: "release_editorial_production",
+    description: "Libère le bail courant sans modifier les articles ni la publication.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialLeaseReleaseInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/production/release", body }),
+  }),
+  define({
+    name: "complete_editorial_production",
+    description: "Finalise le bail courant et rattache les deux imports CMS FR/EN déjà observés. Version de saison, runId, fence et motif requis. Ne publie rien; après un résultat incertain, relire la saison.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialLeaseCompleteInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/production/complete", body }),
+  }),
+
+  define({
+    name: "observe_editorial_season",
+    description: "Lecture seule: tâches, clés de production et observations CMS FR/EN d'une saison. Inventaire borné: absence ou échec signifie inconnu. Ne valide ni ne publie; les dates de programmation distante ne sont pas lues.",
+    input: editorialScope,
+    annotations: READ,
+    toRequest: a => ({ method: "GET", path: editorialPath(a) + "/reconciliation" }),
+  }),
+
+  define({
+    name: "cancel_editorial_episode",
+    description: "Annule définitivement un épisode non lié, sans publication ni annulation externe. Version de saison et motif requis.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialCancelInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/cancel", body }),
+  }),
+  define({
+    name: "link_editorial_cms",
+    description: "Associe un article Insight existant (identifiant numérique sous forme de chaîne) à une tâche de production, sur la base des imports FR/EN observés. Décision explicite et motif requis. Ne publie rien et ne certifie pas le statut distant actuel.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialCmsLinkInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey) + "/cms-link", body }),
+  }),
+
+  define({
+    name: "reschedule_editorial_episode",
+    description: "Reporte un épisode non lié à une tâche ni au CMS. Version actuelle de la saison et motif requis. Ne publie rien ; 409 si version obsolète ou épisode déjà lié.",
+    input: { ...editorialScope, episodeKey: z.string().min(1).max(40), ...EditorialRescheduleInputSchema.shape },
+    annotations: WRITE,
+    toRequest: ({ productId, seriesKey, season, episodeKey, ...body }) => ({ method: "PATCH", path: editorialPath({ productId, seriesKey, season }) + "/episodes/" + encodeURIComponent(episodeKey), body }),
+  }),
+
+  define({
+    name: "list_editorial_seasons",
+    description: "Liste paginée des saisons éditoriales d’un produit autorisé, sans publier. Avancer offset de limit jusqu’à une page courte.",
+    input: { productId: z.string().min(1).max(40), offset: z.number().int().min(0).max(100000).optional(), limit: z.number().int().min(1).max(100).optional() },
+    annotations: READ,
+    toRequest: ({ productId, ...query }) => ({ method: "GET", path: `/editorial-series/${encodeURIComponent(productId)}`, query }),
+  }),
+  define({
+    name: "get_editorial_season",
+    description: "Lit les épisodes, échéances et liens de production d’une saison. Les briefs sont accessibles via les tâches liées.",
+    input: editorialScope,
+    annotations: READ,
+    toRequest: a => ({ method: "GET", path: editorialPath(a) }),
+  }),
+  define({
+    name: "create_editorial_season",
+    description: "Enregistre un plan éditorial explicite, sans publier. Un rejeu identique ne crée rien ; un plan divergent renvoie 409.",
+    input: { ...editorialScope, ...EditorialSeasonInputSchema.shape },
+    annotations: WRITE_IDEMPOTENT,
+    toRequest: ({ productId, seriesKey, season, ...body }) => ({ method: "POST", path: editorialPath({ productId, seriesKey, season }), body }),
+  }),
+  define({
+    name: "materialize_editorial_tasks",
+    description: "Crée uniquement les tâches de production arrivées dans leur fenêtre, sans doublon et sans publication. Signale les épisodes expirés.",
+    input: editorialScope,
+    annotations: WRITE_IDEMPOTENT,
+    toRequest: a => ({ method: "POST", path: editorialPath(a) + "/materialize" }),
+  }),
+
   define({
     name: "dispatch_approved_workflow",
     description: "Déclenche uniquement le contrat approuvé de préparation R2 Studio staging, une seule fois. Réservé aux administrateurs globaux. Demander une intention explicite de l’utilisateur avant tout déclenchement. Aucun déploiement applicatif ni migration.",

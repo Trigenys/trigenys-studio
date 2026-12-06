@@ -3,7 +3,7 @@ import type { Db, Tx } from "../db/client.ts";
 import { delivery, deliveryAttempt, socialAccount, type ATTEMPT_TRIGGERS } from "../db/schema.ts";
 import { isSocialChannel, type Publisher, type PublishResult, type RemotePost } from "../integrations/types.ts";
 import { loadSnapshot } from "../pipeline/engine.ts";
-import { checkReadiness, firstFailure, type SocialAccountRow } from "./readiness.ts";
+import { checkDeliveryReadiness, firstFailure, type SocialAccountRow } from "./readiness.ts";
 import { settleTask } from "./settle.ts";
 
 // Transactional outbox for deliveries, in three phases per row:
@@ -185,7 +185,7 @@ async function claim(
   // what the provider already holds, whatever the task looks like now.
   if (!stuck) {
     if (account.productId === "insight" && !insightPublishingEnabled) return fail("Insight publishing is disabled until the coordinated producer cutover");
-    const readiness = await checkReadiness(s, account, row.scheduledAt, null, now, { forDispatch: true });
+    const readiness = await checkDeliveryReadiness(tx, s, account, row.scheduledAt, null, now, { forDispatch: true });
     if (!readiness.ready) return fail(firstFailure(readiness) ?? "Not ready");
     if (s.latestVersion?.id !== row.contentVersionId || s.latestApproval?.id !== row.approvalId) {
       return fail("The content or the approval changed since this delivery was scheduled");
