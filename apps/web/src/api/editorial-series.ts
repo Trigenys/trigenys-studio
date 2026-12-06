@@ -43,3 +43,33 @@ export function useMaterializeEditorialSeason(scope: SeasonScope) {
     },
   });
 }
+
+export type EpisodeDecision =
+  | { kind: "reschedule"; episodeKey: string; body: components["schemas"]["EditorialRescheduleInput"] }
+  | { kind: "cancel"; episodeKey: string; body: components["schemas"]["EditorialCancelInput"] }
+  | { kind: "link"; episodeKey: string; body: components["schemas"]["EditorialCmsLinkInput"] };
+
+export function useEditorialEpisodeDecision(scope: SeasonScope) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (command: EpisodeDecision) => {
+      const params = { path: { ...scope, episodeKey: command.episodeKey } };
+      switch (command.kind) {
+        case "reschedule": return unwrap(await api.PATCH("/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}", { params, body: command.body }));
+        case "cancel": return unwrap(await api.POST("/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}/cancel", { params, body: command.body }));
+        case "link": return unwrap(await api.POST("/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}/cms-link", { params, body: command.body }));
+      }
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: root });
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+      void qc.invalidateQueries({ queryKey: ["task"] });
+      void qc.invalidateQueries({ queryKey: ["calendar"] });
+      void qc.invalidateQueries({ queryKey: ["imports"] });
+    },
+    onError: () => {
+      // A stale or uncertain result requires observation, never automatic retry.
+      void qc.invalidateQueries({ queryKey: root });
+    },
+  });
+}

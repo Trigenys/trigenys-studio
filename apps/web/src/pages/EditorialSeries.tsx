@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useProducts } from "../api/queries";
 import { useCreateEditorialSeason, useEditorialSeason, useEditorialSeasons, useMaterializeEditorialSeason, type EpisodeInput, type SeasonDetail, type SeasonScope } from "../api/editorial-series";
+import { EditorialDateInput } from "../components/EditorialDateInput";
+import { EditorialEpisodeActions } from "../components/EditorialEpisodeActions";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { canWrite } from "../views";
 
@@ -99,6 +101,7 @@ function SeasonView({ scope, season, writable }: { scope: SeasonScope; season: S
           {e.cancellationReason ? <p>Motif : {e.cancellationReason}</p> : null}
           {e.cmsRef ? <p className="muted">Référence CMS : {e.cmsRef}</p> : null}
           {e.taskId ? <Link to={"/tasks/" + encodeURIComponent(e.taskId)}>Ouvrir la tâche de production</Link> : null}
+          {writable ? <EditorialEpisodeActions scope={scope} episode={e} version={season.version} zone={season.timeZone} busy={materialize.isPending} /> : null}
         </li>;
       })}
     </ol>
@@ -115,11 +118,13 @@ function CreateSeason({ productId, onCreated }: { productId: string; onCreated: 
   const [timeZone, setTimeZone] = useState("Africa/Douala");
   const fields: { key: keyof EpisodeInput; label: string; max: number }[] = [
     { key: "key", label: "Clé stable", max: 40 }, { key: "title", label: "Titre", max: 200 },
-    { key: "brief", label: "Brief", max: 19000 }, { key: "prepareAt", label: "Début de préparation", max: 40 },
-    { key: "reviewBy", label: "Relecture avant", max: 40 }, { key: "publishAt", label: "Publication cible", max: 40 },
+    { key: "brief", label: "Brief", max: 19000 },
   ];
+  const dateFields = [{ key: "prepareAt", label: "Début de préparation" }, { key: "reviewBy", label: "Relecture avant" }, { key: "publishAt", label: "Publication cible" }] as const;
+  const datesValid = episodes.every(x => dateFields.every(f => Boolean(x.data[f.key])));
   return <form className="card stack" aria-label="Créer une saison" aria-busy={create.isPending} onSubmit={e => {
     e.preventDefault();
+    if (!datesValid || create.isPending) return;
     const scope = { productId, seriesKey: seriesKey.trim(), season: Number(season) };
     create.mutate({ scope, body: { seriesTitle: title.trim(), timeZone: timeZone.trim(), episodes: episodes.map(x => x.data) } },
       { onSuccess: () => onCreated(scope) });
@@ -129,7 +134,7 @@ function CreateSeason({ productId, onCreated }: { productId: string; onCreated: 
     <label htmlFor="series-key">Clé de la série</label><input id="series-key" value={seriesKey} onChange={e => setSeriesKey(e.target.value)} required maxLength={40} pattern="[a-z0-9][a-z0-9-]*" disabled={create.isPending} />
     <label htmlFor="series-season">Numéro de saison</label><input id="series-season" type="number" min={1} max={9999} value={season} onChange={e => setSeason(e.target.value)} required disabled={create.isPending} />
     <label htmlFor="series-zone">Fuseau d’affichage (IANA)</label><input id="series-zone" value={timeZone} onChange={e => setTimeZone(e.target.value)} required maxLength={100} disabled={create.isPending} />
-    <p className="muted" id="series-date-help">Dates au format ISO avec décalage explicite, par exemple 2026-12-09T12:00:00+01:00 pour midi à Douala. Saisissez les épisodes dans l’ordre de publication.</p>
+    <p className="muted" id="series-date-help">Choisissez les dates et vérifiez le décalage UTC pour chaque échéance (+01:00 à Douala). Le fuseau de saison sert à l’affichage. Saisissez les épisodes dans l’ordre de publication.</p>
     {episodes.map((item, index) => <fieldset key={item.id} className="stack series-episode-form" disabled={create.isPending}>
       <legend>Épisode {index + 1}</legend>
       {fields.map(f => {
@@ -143,12 +148,14 @@ function CreateSeason({ productId, onCreated }: { productId: string; onCreated: 
               aria-describedby={f.key.endsWith("At") || f.key === "reviewBy" ? "series-date-help" : undefined} />}
         </div>;
       })}
+      {dateFields.map(f => <EditorialDateInput key={f.key} id={"episode-" + item.id + "-" + f.key} label={f.label} zone={timeZone}
+        onChange={value => setEpisodes(old => old.map(x => x.id === item.id ? { ...x, data: { ...x.data, [f.key]: value } } : x))} />)}
       <div className="actions"><button type="button" className="btn" disabled={episodes.length === 1} onClick={() => setEpisodes(old => old.filter(x => x.id !== item.id))}>Retirer l’épisode {index + 1}</button></div>
     </fieldset>)}
     {create.isError ? <ErrorState error={create.error} /> : null}
     <div className="actions">
       <button type="button" className="btn" disabled={episodes.length >= 100 || create.isPending} onClick={() => { setEpisodes(old => [...old, { id: nextId, data: emptyEpisode() }]); setNextId(n => n + 1); }}>Ajouter un épisode</button>
-      <button type="submit" className="btn btn-primary" disabled={create.isPending}>Enregistrer la saison</button>
+      <button type="submit" className="btn btn-primary" disabled={create.isPending || !datesValid}>Enregistrer la saison</button>
     </div>
   </form>;
 }
