@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -248,6 +249,7 @@ export const task = pgTable(
   },
   (t) => [
     index("task_product_state_idx").on(t.productId, t.state),
+    uniqueIndex("task_product_id_id_idx").on(t.productId, t.id),
     index("task_assignee_idx").on(t.assigneeId),
     index("task_due_at_idx").on(t.dueAt),
   ],
@@ -885,3 +887,67 @@ export const watchAction = pgTable(
   },
   (t) => [uniqueIndex("watch_action_report_key_idx").on(t.reportId, t.key), index("watch_action_status_idx").on(t.status, t.dueOn)],
 );
+
+// Editorial intent: content and approval remain owned by the task pipeline.
+export const editorialSeries = pgTable("editorial_series", {
+  productId: text("product_id").notNull(),
+  seriesKey: text("series_key").notNull(),
+  title: text("title").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  primaryKey({ name: "editorial_series_pk", columns: [t.productId, t.seriesKey] }),
+
+  foreignKey({ name: "editorial_series_product_fk", columns: [t.productId], foreignColumns: [product.id] }).onDelete("restrict"),
+  check("editorial_series_key_chk", sql`series_key ~ '^[a-z0-9][a-z0-9-]{0,39}$'`),
+  check("editorial_series_title_chk", sql`length(btrim(title)) BETWEEN 1 AND 200`),
+]);
+
+export const editorialSeason = pgTable("editorial_season", {
+  productId: text("product_id").notNull(),
+  seriesKey: text("series_key").notNull(),
+  season: integer("season").notNull(),
+  timeZone: text("time_zone").notNull(),
+  version: integer("version").default(1).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  primaryKey({ name: "editorial_season_pk", columns: [t.productId, t.seriesKey, t.season] }),
+
+  foreignKey({ name: "editorial_season_series_fk", columns: [t.productId, t.seriesKey], foreignColumns: [editorialSeries.productId, editorialSeries.seriesKey] }).onDelete("restrict"),
+  check("editorial_season_number_chk", sql`season BETWEEN 1 AND 9999`),
+  check("editorial_season_version_chk", sql`version > 0`),
+  check("editorial_season_zone_chk", sql`length(btrim(time_zone)) BETWEEN 1 AND 100`),
+]);
+
+export const editorialEpisode = pgTable("editorial_episode", {
+  productId: text("product_id").notNull(),
+  seriesKey: text("series_key").notNull(),
+  season: integer("season").notNull(),
+  episodeKey: text("episode_key").notNull(),
+  position: integer("position").notNull(),
+  title: text("title").notNull(),
+  brief: text("brief").notNull(),
+  prepareAt: timestamp("prepare_at", { withTimezone: true }).notNull(),
+  reviewBy: timestamp("review_by", { withTimezone: true }).notNull(),
+  publishAt: timestamp("publish_at", { withTimezone: true }).notNull(),
+  taskId: uuid("task_id"),
+  cmsRef: text("cms_ref"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  primaryKey({ name: "editorial_episode_pk", columns: [t.productId, t.seriesKey, t.season, t.episodeKey] }),
+  uniqueIndex("editorial_episode_position_idx").on(t.productId, t.seriesKey, t.season, t.position),
+  uniqueIndex("editorial_episode_publish_idx").on(t.productId, t.seriesKey, t.season, t.publishAt),
+  uniqueIndex("editorial_episode_task_idx").on(t.taskId),
+  uniqueIndex("editorial_episode_cms_idx").on(t.cmsRef),
+  index("editorial_episode_due_idx").on(t.productId, t.prepareAt),
+  foreignKey({ name: "editorial_episode_season_fk", columns: [t.productId, t.seriesKey, t.season], foreignColumns: [editorialSeason.productId, editorialSeason.seriesKey, editorialSeason.season] }).onDelete("restrict"),
+  foreignKey({ name: "editorial_episode_task_scope_fk", columns: [t.productId, t.taskId], foreignColumns: [task.productId, task.id] }).onDelete("restrict"),
+  check("editorial_episode_key_chk", sql`episode_key ~ '^[a-z0-9][a-z0-9-]{0,39}$'`),
+  check("editorial_episode_position_chk", sql`position BETWEEN 1 AND 100`),
+  check("editorial_episode_title_chk", sql`length(btrim(title)) BETWEEN 1 AND 200`),
+  check("editorial_episode_brief_chk", sql`length(btrim(brief)) BETWEEN 1 AND 19000`),
+  check("editorial_episode_window_chk", sql`prepare_at <= review_by AND review_by < publish_at`),
+  check("editorial_episode_cms_chk", sql`cms_ref IS NULL OR length(btrim(cms_ref)) BETWEEN 1 AND 200`),
+]);
