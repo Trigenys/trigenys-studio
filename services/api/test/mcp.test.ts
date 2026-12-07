@@ -287,3 +287,17 @@ it("replays roadmap reads through REST authorization", async () => {
   // No upstream/cache binding in the MCP test harness; never fabricate a live result.
   expect(payload(result)).toEqual([]);
 });
+
+describe("save_content conflict guard", () => {
+  it("refuses to overwrite a version saved in between, with the REST problem", async () => {
+    const id = payload(await call("create_task", { productId: "insight", type: "post", title: "Conflit" }, operator)).id as string;
+    expect((await call("move_task", { taskId: id, to: "preparing" }, operator)).isError).toBeUndefined();
+    const first = payload(await call("save_content", { taskId: id, channel: "linkedin", body: "v1", baseVersionId: null }, operator));
+    expect(first.n).toBe(1);
+    expect((await call("save_content", { taskId: id, channel: "linkedin", body: "v2", baseVersionId: first.id }, operator)).isError).toBeUndefined();
+
+    const stale = await call("save_content", { taskId: id, channel: "linkedin", body: "v2 bis", baseVersionId: first.id }, operator);
+    expect(stale.isError).toBe(true);
+    expect(stale.content[0]!.text).toContain("Stale content version");
+  });
+});

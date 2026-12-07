@@ -1062,7 +1062,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Content is frozen in this state */
+                /** @description Content is frozen in this state, or baseVersionId is no longer the latest version */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7021,6 +7021,11 @@ export interface components {
             body: string;
             /** @default false */
             aiAssisted: boolean;
+            /**
+             * Format: uuid
+             * @description Optimistic concurrency guard. The id of the latest content version the client edited, or null when it started from an empty task. When set and no longer the task's latest version, the request fails with 409 Stale content version. Omit to append without a check.
+             */
+            baseVersionId?: string | null;
         };
         Comment: {
             /** Format: uuid */

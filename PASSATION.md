@@ -487,3 +487,7 @@ Journal de passation en ajout seul. Chaque session ajoute une entrée datée à 
 ## 2026-12-06 — Studio staging réservé
 
 #131 CI verte et fusionnée (`5addb327764e156b3d1fbc940c0d1f55957fae06`). AppFactory #268 déployée (`d467552`). Worker staging réservé, identifiant `12cc1954c77c42a6abba85783de7922a`, aucune version déployée ; subdomain/previews false. Marqueur dédié et documentation actualisés. Prochain gate : contrôle d'identité/isolement, preuve de release fraîche, chargement de version sans exposition et recette des bindings. Pas de modification des intégrations de production.
+
+## 2026-12-07 15:28 — Backend : BE-00/BE-01 et garde de concurrence R-02
+
+PR #141 (audit backend, services mutualisés, risques ; R-04 réconcilié staging/production) et PR #143 (`baseVersionId`, course qualifiée sur PostgreSQL réel en CI). R-02 réduit, pas fermé. Contrat pour le frontend : `docs/backend/contracts/CONTENT-VERSION-CONCURRENCY.md`. Suite et détail du couloir backend : `docs/backend/HANDOFF.md`, en ajout seul. Prochain incrément : BE-10.1.

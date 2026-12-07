@@ -73,6 +73,20 @@ jobs:
     needs: impact
     if: ${{ contains(fromJSON(needs.impact.outputs.gates), 'api') }}
     runs-on: ubuntu-latest
+    # Throwaway PostgreSQL for the suites that need concurrent transactions
+    # (*.pg.test.ts); PGlite covers everything else. No secret, no network
+    # beyond the job.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --memory 1g --cpus 2
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -81,6 +95,10 @@ jobs:
       - run: npm install --ignore-scripts
       - run: npm run typecheck --workspace services/api
       - run: npm test --workspace services/api
+        env:
+          TEST_DATABASE_URL: postgres://postgres:ci@localhost:5432/postgres
+          # A *.pg.test.ts suite fails instead of skipping when the URL is missing.
+          REQUIRE_REAL_POSTGRES: "1"
       - name: openapi.json matches the routes
         run: |
           if ! npm run openapi:check --workspace services/api; then
