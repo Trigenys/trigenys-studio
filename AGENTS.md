@@ -20,3 +20,7 @@ For material changes, review:
 - Dependencies
 - Evidence
 - Results
+
+## Project and release lifecycle (TEOS APL)
+
+For project, release, milestone or continuation work, resolve the installed TEOS project-management Skill and read the [pinned APL v0.1 reference](https://github.com/Trigenys/trigenys-engineering-os/blob/56d6ec647c0c2cdd061483d0aad0b5a9f6d1214d/skills/project-management/references/adaptive-project-lifecycle.md); if the Skill is missing, use the reference when accessible and report the gap. Use the existing GitHub issues, roadmap, PR/CI and operational evidence as the source of truth. For the Tiffany readiness release, resume [#66](https://github.com/Trigenys/trigenys-studio/issues/66), prioritize the next unblocked P0 outcome, and preserve the P1/P2 scope and established approval boundaries. Do not equate implementation, staging qualification, deployment and business acceptance. Bound research by decision, budget and stop criterion; reuse valid evidence and record only observable effort. Keep estimates and actuals separate; never invent completion or authorization. Apply only relevant controls to trivial work; no duplicate roadmap or automatic publication.
