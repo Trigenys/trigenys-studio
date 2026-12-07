@@ -12,7 +12,7 @@
 
 | Jalon | Contenu | Critère de sortie | Échéance cible |
 |---|---|---|---|
-| M0 — Base | BE-00, BE-01 publiés ; R-02 et R-07 fermés | PR de docs fusionnée ; BE-02.1 fusionné, tests verts | 2026-12-11 |
+| M0 — Base | BE-00, BE-01 publiés ; R-07 fermé ; R-02 réduit | PR de docs fusionnée ; BE-02.1 fusionné avec la course PostgreSQL qualifiée | 2026-12-11 |
 | M1 — Éditorial prêt pour Tiffany | BE-02 (#66 P0) | Cases P0 de #66 cochées avec preuves | 2026-12-23 |
 | M2 — Cockpit | BE-04, BE-09.1, BE-10.1 | Contrats publiés, consommés par la refonte V3 | 2027-01-20 |
 | M3 — Portfolio et veille | BE-03, BE-05 | Contrats publiés, provenance exposée | 2027-02-17 |
@@ -26,7 +26,7 @@
 | BE-01 | Qualification des 11 services mutualisés | — | Décision Adopt / Adapt / Learn / Build-not pour chaque service | `REUSE-DECISIONS.md` |
 | BE-02.1 | Garde de conflit à l'enregistrement d'une version (R-02) | — | `baseVersionId` optionnel. Absent : comportement inchangé. `null` sur une tâche qui a déjà une version : 409. Id différent de la dernière version : 409 « Stale content version ». Disponible aussi via MCP `save_content`. Contrat additif. | Tests REST et MCP, `openapi:check` vert, client régénéré |
 | BE-02.2 | Portabilité Windows de la chaîne de contrôle (R-07) | — | `openapi:check` insensible aux fins de ligne ; fixture roadmaps lue via `fileURLToPath` | Suite complète et `openapi:check` verts sous Windows et Linux |
-| BE-02.3 | Critères P0 restants de #66 : Radar, Notify, verrou de publication | Accès Cloudflare dédié (Radar), accord du propriétaire | Voir #66 | Cases cochées avec preuves datées |
+| BE-02.3 | Critères P0 restants de #66 : Radar, Notify, verrou de publication ; adoption de `baseVersionId` par l'éditeur web | Accès Cloudflare dédié (Radar), accord du propriétaire, coordination avec la refonte V3 | Voir #66 et `contracts/CONTENT-VERSION-CONCURRENCY.md` | Cases cochées avec preuves datées |
 | BE-10.1 | Traçabilité du déploiement (R-01) | Mécanisme de version d'AppFactory | `/health` expose le SHA et l'identifiant de version servis ; champ additif | Réponse de production égale au run de release |
 
 ## P1
@@ -37,7 +37,7 @@
 | BE-04.2 | Boîte de réception unifiée : alertes, assignations, approbations en attente (écrans 18 et 21) | BE-04.1 | Pagination par curseur, marquage lu idempotent, filtrage RBAC | Tests RBAC |
 | BE-04.3 | Recherche globale ⌘K (écran 28) | — | Réservée aux objets autorisés pour l'appelant ; limite et temps de réponse bornés | Tests d'autorisation négatifs |
 | BE-09.1 | Lecture du journal d'audit (R-05, écrans 15 et 21) | — | `GET /audit-events` réservé aux admins, filtré et paginé par curseur, sans données secrètes | Tests RBAC et de pagination |
-| BE-09.2 | Révocation des droits UPDATE et DELETE sur `audit_event` (R-04) | Qualification staging | Migration additive et rejouable | ACL vérifiée en staging |
+| BE-09.2 | ACL d'audit en production (R-04 ; le staging est déjà fait par #117) | Chemin de production d'AppFactory | Réconciliation d'ACL portée par AppFactory, sur le modèle de `src/db/staging-audit-acl.ts` ; aucune migration Studio | Relecture ACL indépendante en production |
 | BE-03.1 | Typologie de produit et dépendances (écrans 03 à 05) | Décision métier | Champs additifs, sans pourcentage dérivé (R-09) | Migration qualifiée en staging |
 | BE-01.1 | SSO web via Trigenys Auth (écran 24) | Matrice d'équivalence | Better Auth reste actif jusqu'à l'équivalence démontrée | Plan de migration validé (R-06) |
 

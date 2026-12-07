@@ -12,10 +12,10 @@
 |---|---|---|---|---|---|---|---|---|
 | Identité | Session web/mobile (magic link, passkey) | ✓ | ✓ | ✓ | ✓ | ? | ✓ | `auth.test.ts` ; connexion en production |
 | Identité | Jeton OIDC Trigenys Auth pour MCP distant | ✓ ADR 0012 | ✓ | ✓ `oidc.test.ts` | ? | ? | ? | `src/auth/oidc.ts` |
-| Gouvernance | RBAC 3 rôles × produit, audit append-only | ✓ | ✓ | ✓ `rbac.test.ts` | — | ? | ✓ | Trigger en base qualifié en staging ; droits UPDATE/DELETE encore accordés (R-04) |
+| Gouvernance | RBAC 3 rôles × produit, audit append-only | ✓ | ✓ | ✓ `rbac.test.ts` | — | ? | ✓ | Trigger actif dans les deux environnements ; ACL durcies et relues en staging (#117) ; non démontré en production (R-04) |
 | Éditorial | Produits, tâches, assignations, transitions | ✓ | ✓ | ✓ `pipeline.test.ts` | — | ? | ✓ | Recette Tiffany à venir (#66) |
 | Éditorial | Versions, commentaires, approbation à quatre yeux, invalidation | ✓ | ✓ | ✓ | — | ? | ✓ | `src/routes/tasks.ts:778` |
-| Éditorial | Garde de conflit sur l'enregistrement d'une version | — | — | — | — | — | — | **Lacune** : l'écrasement est silencieux (R-02, incrément BE-02.1) |
+| Éditorial | Garde de conflit sur l'enregistrement d'une version | — | — | — | — | — | — | **Lacune sur `main`** : l'écrasement est silencieux (R-02). Garde optionnelle dans #143 ; adoption progressive par tous les producteurs |
 | Éditorial | Sources, assistant IA (mock) | ✓ ADR 0006 | ✓ | ✓ `dossier.test.ts`, `assistant.test.ts` | — | — | ✓ (mock) | LLM en `mock` en production |
 | Éditorial | Imports CMS Insight | ✓ ADR 0007 | ✓ | ✓ | ✓ | ✓ partiel | ✓ | #66 : critère P0 CMS coché le 2026-12-04 |
 | Éditorial | Imports Radar Editorial OS | ✓ | ✓ | ✓ | ? | — | ✓ (mock) | `docs/editorial-radar-access.md` ; critère P0 Radar ouvert |

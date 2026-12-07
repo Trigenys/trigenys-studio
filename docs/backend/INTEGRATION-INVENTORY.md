@@ -21,7 +21,7 @@
 | Roadmaps : AppFactory | service binding `ROADMAP_BROKER` (`RoadmapBroker`) | `ROADMAP_SYNC_ENABLED=true` | — | binding inter-Worker, sans secret | INTEGRATED | Qualification de la fraîcheur affichée |
 | Workflows : AppFactory | service binding `WORKFLOW_BROKER` (`WorkflowBroker`) | `probe` | — | binding | Sondage seul | Liste blanche des workflows et approbations (BE-07) |
 | Annuaire et OIDC : Trigenys Auth | `auth/oidc.ts`, `auth/directory.ts` | ? | ? | issuer, audience | TESTED | Voir `SHARED-SERVICES-CAPABILITY-MATRIX.md` |
-| Base : Neon via Hyperdrive | binding `HYPERDRIVE` | ✓ | ✓ (base isolée) | géré par AppFactory | DEPLOYED, migrations qualifiées en staging | Durcissement des droits sur l'audit (R-04) |
+| Base : Neon via Hyperdrive | binding `HYPERDRIVE` | ✓ | ✓ (base isolée) | géré par AppFactory | DEPLOYED, migrations qualifiées en staging | ACL d'audit : durcies et relues en staging (#117) ; production à démontrer (R-04) |
 
 ## Flux asynchrones
 

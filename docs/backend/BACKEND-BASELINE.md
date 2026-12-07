@@ -48,6 +48,9 @@ Ces niveaux ne s'impliquent pas les uns les autres. Une route peut être DEPLOYE
 ## 4. Données
 
 - **18 migrations** SQL (`services/api/drizzle/0000` à `0017`), toutes additives à ce jour. La migration `0001_audit_append_only` installe un trigger qui interdit UPDATE et DELETE sur `audit_event`.
+- **Droits du journal d'audit**, en complément du trigger :
+  - staging : UPDATE, DELETE, TRUNCATE et TRIGGER sont révoqués pour le rôle runtime (#117, GitOps 47308469787), ce que confirme une relecture indépendante du 2026-12-04 ;
+  - production : aucune preuve équivalente (R-04).
 - **34 tables** (`src/db/schema.ts`) :
   - identité : `user`, `session`, `account`, `verification`, `passkey`, `role_assignment`, `audit_event` ;
   - pipeline éditorial : `product`, `task`, `content_version`, `comment`, `approval`, `task_transition`, `idempotency_key` ;
@@ -86,13 +89,14 @@ Ces niveaux ne s'impliquent pas les uns les autres. Une route peut être DEPLOYE
 | Environnement | Worker | État observé | Intégrations |
 |---|---|---|---|
 | Production | `trigenys-studio-api` (workers.dev) | `GET /health` 200, `GET /health/ready` 200 `database: ok` | `cms`, `email`, `whatsapp`, `media` en `live` ; `publisher`, `radar`, `metrics`, `llm` en `mock` |
-| Staging | `trigenys-studio-staging-api` | Worker réservé ; base isolée migrée (run 47304506026) ; qualification runtime en cours (#139, AppFactory #280/#282/#283) | Toutes en `mock` |
+| Staging | `trigenys-studio-staging-api` | Worker réservé ; base isolée migrée puis renouvelée pour le schéma séries (#136, #137) ; ACL d'audit durcies (#117) ; qualification runtime en cours (#139, AppFactory #280/#282/#283) | Toutes en `mock` |
 
 **Traçabilité du déploiement : lacune.**
 - `/health` renvoie `version: 0.1.0`, figée depuis le bootstrap. Les PR Release Please #18, #20, #21 et #30 sont ouvertes depuis le 2026-11-05.
-- Le dernier run `appfactory-infrastructure.yml` réussi date du 2026-12-06, sur `f0b1fc9`.
+- Le dernier run `appfactory-infrastructure.yml` réussi date du 2026-12-06, sur `f0b1fc9`. Le workflow `release.yml` qui tourne à chaque push n'exécute que Release Please : il ne déploie pas.
 - Pourtant, les routes séries éditoriales arrivées après ce commit répondent en production : l'outil MCP `list_editorial_seasons` a renvoyé `{"items":[]}` le 2026-12-07.
 - Le commit réellement servi n'est donc **pas démontrable** depuis l'extérieur. Voir le risque R-01.
+- Revérifié le 2026-12-07 à 14:16 UTC : `/health` renvoie toujours `0.1.0`, avec `database: unchecked`. Aucun nouveau run de déploiement n'a eu lieu depuis `f0b1fc9`.
 
 ## 7. Résultat des contrôles locaux
 
