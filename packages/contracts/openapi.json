@@ -163,6 +163,9 @@
                 "live"
               ]
             }
+          },
+          "build": {
+            "$ref": "#/components/schemas/BuildInfo"
           }
         },
         "required": [
@@ -171,8 +174,41 @@
           "version",
           "time",
           "database",
-          "integrations"
+          "integrations",
+          "build"
         ]
+      },
+      "BuildInfo": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "description": "Cloudflare Worker version id actually serving this request"
+          },
+          "tag": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Version tag set at release (the commit SHA when the release pipeline provides it), null when unset"
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When this Worker version was created (ISO 8601), null when unknown"
+          }
+        },
+        "required": [
+          "versionId",
+          "tag",
+          "createdAt"
+        ],
+        "description": "Identity of the deployed version, null when the runtime exposes no version metadata (local, tests)"
       },
       "Me": {
         "type": "object",
