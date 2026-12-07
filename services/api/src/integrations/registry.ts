@@ -124,3 +124,31 @@ export function createIntegrations(env: Bindings, overrides: Partial<Integration
     ...overrides,
   };
 }
+
+export type IntegrationStatus = {
+  kind: keyof Integrations;
+  mode: IntegrationMode;
+  // false when a live mode lacks a binding or secret: the adapter would refuse
+  // every request. A mock is always ready.
+  ready: boolean;
+  // Names the missing configuration, never its value.
+  problem: string | null;
+};
+
+// Read-only view of what createIntegrations would build, without calling any
+// upstream: constructing a live adapter only reads bindings.
+export function integrationStatus(env: Bindings): IntegrationStatus[] {
+  const modes = integrationModes(env);
+  return (Object.keys(modes) as (keyof Integrations)[]).map((kind) => {
+    const mode = modes[kind];
+    if (mode !== "live") return { kind, mode, ready: true, problem: null };
+    const factory = live[kind];
+    if (!factory) return { kind, mode, ready: false, problem: `Integration "${kind}" has no live adapter` };
+    try {
+      factory(env);
+      return { kind, mode, ready: true, problem: null };
+    } catch (error) {
+      return { kind, mode, ready: false, problem: error instanceof Error ? error.message : "Unavailable" };
+    }
+  });
+}

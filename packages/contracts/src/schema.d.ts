@@ -6815,6 +6815,374 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the audit trail, newest first (global admin) */
+        get: {
+            parameters: {
+                query?: {
+                    actorId?: string;
+                    /** @description Exact action, or a prefix ending with `.` (e.g. `role.`) */
+                    action?: string;
+                    resourceType?: string;
+                    resourceId?: string;
+                    outcome?: "allowed" | "denied";
+                    from?: string;
+                    to?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One page of audit events */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuditEventPage"];
+                    };
+                };
+                /** @description Invalid filter or cursor */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not a global administrator */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/directory/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List known users with their role grants (admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Members, by name */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DirectoryMember"][];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not an admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which connectors run live or mocked, and whether they are configured (global admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One entry per connector */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IntegrationStatus"][];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not a global administrator */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/command-center": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Executive overview across the products the caller can read */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only activity after this instant (e.g. last visit) */
+                    since?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Overview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CommandCenter"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No product role */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What needs the caller's attention: alerts, approvals, assignments and recent comments
+         * @description Derived from live state: an item leaves the inbox when its cause is handled (alert acknowledged or resolved, approval decided, task closed). Comments are those of the last 14 days on tasks the caller is assigned to or created, written by someone else.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    kind?: "alert" | "approval" | "assignment" | "comment";
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Items, most urgent first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Inbox"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No product role */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search products, tasks, comments and (admins) watch actions the caller can read */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                    /** @description Comma-separated subset of product, task, comment, watch_action */
+                    types?: string;
+                    /** @description Per type */
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Hits grouped by type, in that order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SearchResult"];
+                    };
+                };
+                /** @description Query too short or too long */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No product role */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8202,6 +8570,165 @@ export interface components {
             documentHash: string;
             /** Format: date-time */
             expiresAt: string;
+        };
+        AuditEventPage: {
+            items: components["schemas"]["AuditEvent"][];
+            /** @description Pass back as `cursor` for the next (older) page */
+            nextCursor: string | null;
+        };
+        AuditEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @description null for system actions (scheduled jobs, webhooks) */
+            actor: {
+                id: string;
+                name: string | null;
+                email: string | null;
+            } | null;
+            action: string;
+            resourceType: string;
+            resourceId: string | null;
+            /** @enum {string} */
+            outcome: "allowed" | "denied";
+            details: {
+                [key: string]: unknown;
+            } | null;
+            requestId: string | null;
+        };
+        DirectoryMember: {
+            userId: string;
+            name: string;
+            email: string;
+            image: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            grants: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                role: "admin" | "operator" | "reviewer";
+                productId: string | null;
+                /** @enum {string} */
+                source: "local" | "idp";
+            }[];
+        };
+        IntegrationStatus: {
+            kind: string;
+            /** @enum {string} */
+            mode: "mock" | "live";
+            /** @description false when a live mode lacks a binding or secret */
+            ready: boolean;
+            /** @description Names the missing configuration, never its value */
+            problem: string | null;
+        };
+        CommandCenter: {
+            /** Format: date-time */
+            generatedAt: string;
+            products: number;
+            tasks: {
+                open: number;
+                /** @description Open tasks past their due date */
+                late: number;
+                assignedToMe: number;
+                awaitingApproval: number;
+                byState: {
+                    qualifying?: number;
+                    preparing?: number;
+                    reviewing?: number;
+                    visuals?: number;
+                    awaiting_approval?: number;
+                    approved?: number;
+                    scheduled?: number;
+                    published?: number;
+                    measured?: number;
+                    needs_fix?: number;
+                    rejected?: number;
+                    failed?: number;
+                };
+            };
+            alerts: {
+                /** @description Open or acknowledged */
+                active: number;
+                byPriority: {
+                    p1?: number;
+                    p2?: number;
+                    p3?: number;
+                };
+            };
+            publishing: {
+                scheduledNext7Days: number;
+                failed: number;
+            };
+            /** @description Next open tasks by due date */
+            upcoming: {
+                /** Format: uuid */
+                id: string;
+                productId: string;
+                title: string;
+                /** @enum {string} */
+                state: "qualifying" | "preparing" | "reviewing" | "visuals" | "awaiting_approval" | "approved" | "scheduled" | "published" | "measured" | "needs_fix" | "rejected" | "failed";
+                /** Format: date-time */
+                dueAt: string | null;
+                assigneeId: string | null;
+            }[];
+            /** @description Latest state changes, newest first */
+            activity: {
+                /** Format: date-time */
+                at: string;
+                /** Format: uuid */
+                taskId: string;
+                taskTitle: string;
+                productId: string;
+                /** @enum {string} */
+                fromState: "qualifying" | "preparing" | "reviewing" | "visuals" | "awaiting_approval" | "approved" | "scheduled" | "published" | "measured" | "needs_fix" | "rejected" | "failed";
+                /** @enum {string} */
+                toState: "qualifying" | "preparing" | "reviewing" | "visuals" | "awaiting_approval" | "approved" | "scheduled" | "published" | "measured" | "needs_fix" | "rejected" | "failed";
+                actor: {
+                    id: string;
+                    name: string;
+                } | null;
+                reason: string | null;
+            }[];
+        };
+        Inbox: {
+            items: components["schemas"]["InboxItem"][];
+            counts: {
+                alert?: number;
+                approval?: number;
+                assignment?: number;
+                comment?: number;
+            };
+        };
+        InboxItem: {
+            /** @description `<kind>:<source id>`, stable across calls */
+            id: string;
+            /** @enum {string} */
+            kind: "alert" | "approval" | "assignment" | "comment";
+            /** @enum {string} */
+            priority: "p1" | "p2" | "p3";
+            title: string;
+            detail: string;
+            productId: string;
+            /** Format: uuid */
+            taskId: string;
+            /** Format: date-time */
+            at: string;
+        };
+        SearchResult: {
+            query: string;
+            hits: components["schemas"]["SearchHit"][];
+        };
+        SearchHit: {
+            /** @enum {string} */
+            type: "product" | "task" | "comment" | "watch_action";
+            id: string;
+            title: string;
+            snippet: string;
+            productId: string | null;
+            /** Format: uuid */
+            taskId: string | null;
         };
     };
     responses: never;
