@@ -237,3 +237,60 @@ describe("unused task archival", () => {
     expect((await archive(assigned.id,2)).status).toBe(409);
   });
 });
+
+describe("content version conflict guard", () => {
+  const save = (id: string, body: Record<string, unknown>, headers?: Record<string, string>) =>
+    post(`/tasks/${id}/versions`, { channel: "linkedin", ...body }, operator, headers);
+
+  it("accepts a write based on the latest version and on an empty task", async () => {
+    const t = await createTask();
+    expect((await move(t.id, "preparing", operator)).status).toBe(200);
+    const v1 = await save(t.id, { body: "v1", baseVersionId: null });
+    expect(v1.status).toBe(201);
+    const first = await parse(v1);
+    const v2 = await save(t.id, { body: "v2", baseVersionId: first.id });
+    expect(v2.status).toBe(201);
+    expect((await parse(v2)).n).toBe(2);
+  });
+
+  it("refuses a write based on a superseded version, without creating one", async () => {
+    const t = await createTask();
+    expect((await move(t.id, "preparing", operator)).status).toBe(200);
+    const first = await parse(await save(t.id, { body: "v1" }));
+    const second = await parse(await save(t.id, { body: "v2 by someone else" }));
+
+    const stale = await save(t.id, { body: "v2 from a stale editor", baseVersionId: first.id });
+    expect(stale.status).toBe(409);
+    expect(stale.headers.get("content-type")).toContain("application/problem+json");
+    const problem = await parse(stale);
+    expect(problem).toMatchObject({ status: 409, title: "Stale content version" });
+    expect(problem.detail).toContain(second.id);
+
+    const versions = await parse(await h.request(`/tasks/${t.id}/versions`, {}, operator));
+    expect(versions.map((v: { body: string }) => v.body)).toEqual(["v2 by someone else", "v1"]);
+  });
+
+  it("refuses null once the task has content, and keeps the legacy append when absent", async () => {
+    const t = await createTask();
+    expect((await move(t.id, "preparing", operator)).status).toBe(200);
+    expect((await save(t.id, { body: "v1" })).status).toBe(201);
+    expect((await save(t.id, { body: "blind", baseVersionId: null })).status).toBe(409);
+    expect((await save(t.id, { body: "legacy append" })).status).toBe(201);
+  });
+
+  it("replays an idempotent success even after the base became stale", async () => {
+    const t = await createTask();
+    expect((await move(t.id, "preparing", operator)).status).toBe(200);
+    const key = { "idempotency-key": `guard-${t.id}` };
+    const once = await save(t.id, { body: "v1", baseVersionId: null }, key);
+    expect(once.status).toBe(201);
+    const again = await save(t.id, { body: "v1", baseVersionId: null }, key);
+    expect(again.status).toBe(201);
+    expect((await parse(again)).id).toBe((await parse(once)).id);
+  });
+
+  it("rejects a malformed base version id", async () => {
+    const t = await createTask();
+    expect((await save(t.id, { body: "x", baseVersionId: "not-a-uuid" })).status).toBe(400);
+  });
+});

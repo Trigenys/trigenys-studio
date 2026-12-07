@@ -14,7 +14,9 @@ if (process.argv.includes("--check")) {
   } catch {
     // Missing contract counts as drift.
   }
-  if (current !== next) {
+  // A checkout with core.autocrlf rewrites the committed LF file as CRLF:
+  // compare content, not line endings, so the gate means the same on every OS.
+  if (current.replace(/\r\n/g, "\n") !== next) {
     console.error(`OpenAPI drift: run "npm run openapi:export -w services/api" and commit ${target}`);
     process.exit(1);
   }
