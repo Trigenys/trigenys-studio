@@ -1,6 +1,9 @@
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
+import { migrate as migratePg } from "drizzle-orm/postgres-js/migrator";
+import postgres from "postgres";
 import type { AuthConfig } from "../../src/auth/auth.ts";
 import type { OidcConfig } from "../../src/auth/oidc.ts";
 import { createApp } from "../../src/app.ts";
@@ -33,14 +36,35 @@ const rawDateGuard = {
   },
 };
 
+const migrations = { migrationsFolder: "./drizzle", migrationsTable: "drizzle_migrations", migrationsSchema: "drizzle" };
+
 // A fresh in-memory Postgres per harness, migrated with the committed SQL so
-// the migrations themselves are exercised by every test run.
+// the migrations themselves are exercised by every test run. PGlite has a
+// single connection: a test that needs concurrent transactions passes the
+// URL of an empty real database instead, served through the production
+// driver (postgres-js) with a pool wide enough for every writer to hold its
+// own transaction.
 export async function createHarness(
-  options: { integrations?: Partial<Integrations>; env?: Partial<Bindings>; oidc?: OidcConfig | null } = {},
+  options: {
+    integrations?: Partial<Integrations>;
+    env?: Partial<Bindings>;
+    oidc?: OidcConfig | null;
+    connectionString?: string;
+  } = {},
 ) {
-  const client = new PGlite();
-  const db = drizzle({ client, schema, logger: rawDateGuard }) as unknown as Db;
-  await migrate(db as never, { migrationsFolder: "./drizzle", migrationsTable: "drizzle_migrations", migrationsSchema: "drizzle" });
+  let db: Db;
+  let closeClient: () => Promise<void>;
+  if (options.connectionString) {
+    const client = postgres(options.connectionString, { max: 10, fetch_types: false, onnotice: () => {} });
+    db = drizzlePg({ client, schema, logger: rawDateGuard }) as unknown as Db;
+    await migratePg(db as never, migrations);
+    closeClient = () => client.end({ timeout: 5 });
+  } else {
+    const client = new PGlite();
+    db = drizzle({ client, schema, logger: rawDateGuard }) as unknown as Db;
+    await migrate(db as never, migrations);
+    closeClient = () => client.close();
+  }
   const mailer = new MockMailer();
   const media = new MemoryMediaStore();
   const app = createApp({
@@ -83,7 +107,7 @@ export async function createHarness(
     await db.insert(roleAssignment).values({ userId, role, productId });
   };
 
-  return { app, db, mailer, media, request, signIn, userIdOf, grant, close: () => client.close() };
+  return { app, db, mailer, media, request, signIn, userIdOf, grant, close: closeClient };
 }
 
 export type Harness = Awaited<ReturnType<typeof createHarness>>;

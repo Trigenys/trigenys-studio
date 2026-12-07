@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 import { product } from "../src/db/schema.ts";
 import { normalizeRoadmap, displayRoadmaps, probeRoadmaps, refreshRoadmaps, refreshRoadmapEvent } from "../src/roadmaps/sync.ts";
 import type { Bindings } from "../src/env.ts";
@@ -129,7 +131,7 @@ it("preflight rejects invalid registry without exposing source payloads",async()
  await expect(probeRoadmaps({...env,ROADMAP_BROKER:{...env.ROADMAP_BROKER!,listRoadmapProjects:async()=>[]}})).rejects.toThrow();
 });
 
-const empiricalPlan=JSON.parse(readFileSync(new URL("./fixtures/empirical-planning.schoolos.json",import.meta.url).pathname).toString("utf8"));
+const empiricalPlan=JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)),"fixtures","empirical-planning.schoolos.json")).toString("utf8"));
 const empiricalNow=Math.max(now,Date.parse(empiricalPlan.asOf)+1000);
 const empiricalSource={...success,observedAt:new Date(empiricalNow).toISOString(),manifest:{...success.manifest,
  phases:[{id:"01",title:"Fixture",tasks:[...new Set<string>(empiricalPlan.packages.flatMap((p:{roadmapTaskIds:string[]})=>p.roadmapTaskIds))].map(id=>({id,title:id,status:"planned"}))},{id:"02",title:"Next",tasks:[]}]},

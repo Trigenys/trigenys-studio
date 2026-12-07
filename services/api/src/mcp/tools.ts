@@ -329,6 +329,13 @@ export const TOOLS: ReadonlyArray<ToolSpec> = [
       channel: z.string().min(1).max(40).describe("linkedin, facebook, instagram, blog, newsletter…"),
       body: z.string().min(1).max(100_000),
       aiAssisted: z.boolean().optional().describe("true si le texte a été rédigé avec une IA"),
+      baseVersionId: z
+        .uuid()
+        .nullable()
+        .optional()
+        .describe(
+          "Id de la dernière version lue (latestVersion.id de get_task), ou null si la tâche n'avait aucun contenu. Si une autre version a été enregistrée entre-temps, l'écriture est refusée (409) au lieu d'écraser le travail d'autrui.",
+        ),
       idempotencyKey,
     },
     annotations: WRITE,

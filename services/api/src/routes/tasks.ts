@@ -154,6 +154,10 @@ const CreateContentVersionSchema = z
     channel: z.string().min(1).max(40).openapi({ example: "linkedin" }),
     body: z.string().min(1).max(100_000),
     aiAssisted: z.boolean().default(false),
+    baseVersionId: z.uuid().nullable().optional().openapi({
+      description:
+        "Optimistic concurrency guard. The id of the latest content version the client edited, or null when it started from an empty task. When set and no longer the task's latest version, the request fails with 409 Stale content version. Omit to append without a check.",
+    }),
   })
   .openapi("CreateContentVersion");
 
@@ -384,10 +388,24 @@ const addVersion = createRoute({
     401: problemResponse("No valid session"),
     403: problemResponse("Not allowed on this product"),
     404: problemResponse("Unknown task"),
-    409: problemResponse("Content is frozen in this state"),
+    409: problemResponse("Content is frozen in this state, or baseVersionId is no longer the latest version"),
     422: problemResponse("Idempotency-Key reused for a different request"),
   },
 });
+
+// Refuses a write based on a version that is no longer the latest one, so two
+// editors (people or agents) never overwrite each other silently. An absent
+// baseVersionId keeps the historical append-only behaviour.
+export function assertBaseVersion(s: TaskSnapshot, baseVersionId: string | null | undefined): void {
+  if (baseVersionId === undefined) return;
+  const latest = s.latestVersion;
+  if ((latest?.id ?? null) === baseVersionId) return;
+  throw new ProblemError(409, "Stale content version", {
+    detail: latest
+      ? `The latest version is ${latest.id} (n=${latest.n}); reload the task before saving`
+      : "The task has no content version yet; send baseVersionId null",
+  });
+}
 
 const listComments = createRoute({
   method: "get",
@@ -644,10 +662,11 @@ export const taskRoutes = new OpenAPIHono<AppEnv>()
 
   .openapi(addVersion, async (c) => {
     const { id } = c.req.valid("param");
-    const body = c.req.valid("json");
+    const { baseVersionId, ...body } = c.req.valid("json");
     const principal = c.var.principal!;
     const db = c.var.db;
-    const result = await idempotent(c, { id, ...body }, async () => {
+    const fingerprint = baseVersionId === undefined ? { id, ...body } : { id, ...body, baseVersionId };
+    const result = await idempotent(c, fingerprint, async () => {
       const created = await audited(
         db,
         {
@@ -655,7 +674,9 @@ export const taskRoutes = new OpenAPIHono<AppEnv>()
           action: "content.version",
           resource: { type: "task", id },
           requestId: c.var.requestId,
-          details: { channel: body.channel, aiAssisted: body.aiAssisted },
+          // baseChecked measures adoption of the guard: a client that omits
+          // baseVersionId still appends without a check (R-02 residual risk).
+          details: { channel: body.channel, aiAssisted: body.aiAssisted, baseChecked: baseVersionId !== undefined },
         },
         async (tx) => {
           const s = await snapshotOr404(tx as unknown as Db, id, true);
@@ -664,6 +685,7 @@ export const taskRoutes = new OpenAPIHono<AppEnv>()
               detail: `No new version while the task is ${s.task.state}`,
             });
           }
+          assertBaseVersion(s, baseVersionId);
           return insertVersion(tx, s, body, principal);
         },
       );
