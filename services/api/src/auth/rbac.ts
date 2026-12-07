@@ -61,6 +61,12 @@ export const policies = {
   // Watch reports carry personal job-search data: admins only.
   "workflow.read": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
   "workflow.dispatch": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
+  // Library documents: organisation-wide ones (no product) are written by a global admin only.
+  "document.read": roleOf(["admin", "operator", "reviewer"], "Reading documents"),
+  "document.write": (p, r) =>
+    r.productId == null
+      ? p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required for organisation documents")
+      : hasRole(p, ["admin", "operator"], r.productId) ? allow : deny("Writing documents requires one of: admin, operator"),
   // The audit trail and connector configuration span every product.
   "audit.read": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
   "roadmap.read": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),

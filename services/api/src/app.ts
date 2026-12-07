@@ -31,6 +31,7 @@ import { workflowRoutes } from "./routes/workflows.ts";
 import { watchRoutes } from "./routes/watch.ts";
 import { editorialSeriesRoutes } from "./routes/editorial-series.ts";
 import { governanceRoutes } from "./routes/governance.ts";
+import { documentRoutes } from "./routes/documents.ts";
 import { operationsRoutes } from "./routes/operations.ts";
 import { workspaceRoutes } from "./routes/workspace.ts";
 import { MCP_PATH, mcpHandler, mcpOriginGuard, mcpRequireSession } from "./mcp/route.ts";
@@ -189,6 +190,7 @@ export function createApp(deps: AppDeps = {}) {
   app.route("/", governanceRoutes);
   app.route("/", workspaceRoutes);
   app.route("/", operationsRoutes);
+  app.route("/", documentRoutes);
 
   // Agent surface: every tool replays a REST route above with the caller's
   // credentials, so policies and audit trail are identical. Mounted with
