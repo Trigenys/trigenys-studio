@@ -975,3 +975,49 @@ export const editorialProductionLease = pgTable("editorial_production_lease", {
   check("editorial_lease_owner_chk", sql`length(btrim(owner_id)) BETWEEN 1 AND 200`),
   check("editorial_lease_window_chk", sql`acquired_at < expires_at AND (released_at IS NULL OR (released_at >= acquired_at AND released_at < expires_at))`),
 ]);
+
+// Document library (GAP-09): general documents beyond editorial content.
+// Temporary local implementation on the MediaStore port until Trigenys Storage
+// is qualified (see docs/backend/HANDOFF.md); bytes never live in the database.
+export const DOCUMENT_CATEGORIES = ["product_sheet", "specification", "financial", "legal", "other"] as const;
+export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
+
+export const document = pgTable(
+  "document",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // null: organisation-wide document, readable by any member, written by a global admin.
+    productId: text("product_id").references(() => product.id, { onDelete: "restrict" }),
+    title: text("title").notNull(),
+    category: text("category").$type<DocumentCategory>().notNull().default("other"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("document_product_idx").on(t.productId, t.updatedAt),
+    check("document_title_chk", sql`length(btrim(${t.title})) BETWEEN 1 AND 200`),
+  ],
+);
+
+export const documentVersion = pgTable(
+  "document_version",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => document.id, { onDelete: "restrict" }),
+    n: integer("n").notNull(),
+    filename: text("filename").notNull(),
+    mime: text("mime").notNull(),
+    bytes: integer("bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    storageKey: text("storage_key").notNull(),
+    uploadedBy: text("uploaded_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("document_version_n_idx").on(t.documentId, t.n),
+    check("document_version_bytes_chk", sql`${t.bytes} > 0`),
+  ],
+);
