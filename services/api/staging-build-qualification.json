@@ -1,10 +1,10 @@
 {
-  "schemaVersion": 1,
-  "contract": "studio-offline-build-qualification:v1",
-  "repository": "Trigenys/trigenys-studio",
-  "environment": "staging",
-  "deploymentAuthorized": false,
-  "releaseReadiness": true,
+  "freshDatabaseEvidence": true,
   "qualificationDiagnostics": "phase-v1",
-  "freshDatabaseEvidence": true
+  "releaseReadiness": true,
+  "deploymentAuthorized": false,
+  "environment": "staging",
+  "repository": "Trigenys/trigenys-studio",
+  "contract": "studio-offline-build-qualification:v1",
+  "schemaVersion": 1
 }
