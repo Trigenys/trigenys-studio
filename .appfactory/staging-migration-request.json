@@ -1,8 +1,8 @@
 {
-  "database": "trigenys_studio_staging",
-  "recipe": "drizzle-migrate",
-  "environment": "staging",
-  "repository": "Trigenys/trigenys-studio",
+  "schemaVersion": 1,
   "contract": "studio-staging-migration:v1",
-  "schemaVersion": 1
+  "repository": "Trigenys/trigenys-studio",
+  "environment": "staging",
+  "recipe": "drizzle-migrate",
+  "database": "trigenys_studio_staging"
 }
