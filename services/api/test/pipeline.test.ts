@@ -276,6 +276,17 @@ describe("content version conflict guard", () => {
     expect((await save(t.id, { body: "v1" })).status).toBe(201);
     expect((await save(t.id, { body: "blind", baseVersionId: null })).status).toBe(409);
     expect((await save(t.id, { body: "legacy append" })).status).toBe(201);
+    const writes = await h.db.select().from(auditEvent).where(eq(auditEvent.resourceId, t.id));
+    const checked = writes.filter((w) => w.action === "content.version").map((w) => w.details?.baseChecked);
+    expect(checked).toEqual([false, false]);
+  });
+
+  it("records in the audit trail whether the guard was used", async () => {
+    const t = await createTask();
+    expect((await move(t.id, "preparing", operator)).status).toBe(200);
+    expect((await save(t.id, { body: "v1", baseVersionId: null })).status).toBe(201);
+    const [write] = await h.db.select().from(auditEvent).where(eq(auditEvent.resourceId, t.id)).then((rows) => rows.filter((r) => r.action === "content.version"));
+    expect(write?.details).toMatchObject({ baseChecked: true });
   });
 
   it("replays an idempotent success even after the base became stale", async () => {

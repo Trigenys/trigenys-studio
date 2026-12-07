@@ -674,7 +674,9 @@ export const taskRoutes = new OpenAPIHono<AppEnv>()
           action: "content.version",
           resource: { type: "task", id },
           requestId: c.var.requestId,
-          details: { channel: body.channel, aiAssisted: body.aiAssisted },
+          // baseChecked measures adoption of the guard: a client that omits
+          // baseVersionId still appends without a check (R-02 residual risk).
+          details: { channel: body.channel, aiAssisted: body.aiAssisted, baseChecked: baseVersionId !== undefined },
         },
         async (tx) => {
           const s = await snapshotOr404(tx as unknown as Db, id, true);

@@ -287,3 +287,17 @@ Mémoire des erreurs et near misses significatifs du projet, selon le standard R
 **Prévention** — `openapi:check` vérifié sur un contrat converti en CRLF (sortie 0) et sur un vrai écart (sortie 1). Pour les tests, construire les chemins par `fileURLToPath`, jamais par `.pathname`, et valider avec `tsc` en plus de Vitest.
 
 **Leçon généralisée** — Un contrôle bloquant doit donner le même verdict sur tout poste supporté. Sinon, l'habitude d'ignorer un rouge « connu » finit par masquer un rouge réel.
+
+### LESSON-STUDIO-2026-020 — Une base mono-connexion ne prouve pas un garde de concurrence
+
+**Contexte** — Garde `baseVersionId` (R-02), PR #143, contre-expertise du 2026-12-07.
+
+**Erreur (near miss)** — Le garde était présenté comme prouvé par des tests PGlite. Or PGlite n'a qu'une connexion : deux transactions n'y sont jamais ouvertes en même temps, si bien qu'un garde sans verrou aurait passé les mêmes tests.
+
+**Cause racine** — Un harnais de test unique, en mémoire, pour toutes les suites. L'affirmation « résiste à une course » n'avait pas de vérificateur capable de la réfuter.
+
+**Résolution** — `createHarness({ connectionString })` sert l'application via postgres-js sur une base jetable. `content-version-race.pg.test.ts` tient le verrou de la tâche dans une transaction « portillon », attend dans `pg_stat_activity` que tous les écrivains soient bloqués, puis libère. Il vérifie ensuite qu'un seul écrivain réussit et que l'écriture refusée ne laisse aucune trace. La CI fournit PostgreSQL 17 en service.
+
+**Prévention** — Le job `api` définit `REQUIRE_REAL_POSTGRES=1`. Une suite `*.pg.test.ts` échoue au lieu d'être ignorée si `TEST_DATABASE_URL` manque, si bien que la preuve ne peut pas disparaître en silence.
+
+**Leçon généralisée** — Une propriété de concurrence ne se prouve que sur un moteur qui exécute réellement plusieurs transactions à la fois. Il faut forcer le chevauchement (portillon) plutôt que l'espérer (boucle de requêtes).
