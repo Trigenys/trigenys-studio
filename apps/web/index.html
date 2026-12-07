@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Trigenys Studio : cockpit de production et de communication" />
     <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        const s = localStorage.getItem("studio:color-scheme");
+        if (s === "light" || s === "dark") {
+          const m = document.querySelector('meta[name="color-scheme"]');
+          if (m) m.setAttribute("content", s);
+          document.documentElement.dataset.theme = s;
+        }
+        const d = localStorage.getItem("studio:density");
+        if (d === "compact" || d === "comfortable") {
+          document.documentElement.dataset.density = d;
+        }
+      } catch {}
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="theme-color" content="#7f2044" />
     <title>Trigenys Studio</title>

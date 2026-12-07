@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ApiError } from "../api/client";
 
 export function Loading({ label = "Chargement…" }: { label?: string }) {
@@ -8,7 +9,7 @@ export function Loading({ label = "Chargement…" }: { label?: string }) {
   );
 }
 
-export function Empty({ children }: { children: React.ReactNode }) {
+export function Empty({ children }: { children: ReactNode }) {
   return (
     <p className="state state-empty" role="status">
       {children}
@@ -16,7 +17,33 @@ export function Empty({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function ErrorState({ error, retry, retryLabel = "Réessayer" }: { error: ApiError | Error; retry?: () => void; retryLabel?: string }) {
+export function EmptyState({
+  title,
+  description,
+  action,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="state state-empty stack" role="status">
+      <strong>{title}</strong>
+      {description ? <span className="state-detail">{description}</span> : null}
+      {action ? <div className="actions" style={{ justifyContent: "center", marginTop: 4 }}>{action}</div> : null}
+    </div>
+  );
+}
+
+export function ErrorState({
+  error,
+  retry,
+  retryLabel = "Réessayer",
+}: {
+  error: ApiError | Error;
+  retry?: () => void;
+  retryLabel?: string;
+}) {
   const problem = "problem" in error ? error.problem : null;
   return (
     <div className="state state-error" role="alert">

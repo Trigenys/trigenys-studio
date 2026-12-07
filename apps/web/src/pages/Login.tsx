@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { authClient } from "../api/client";
+import { BrandMarkIcon, MoonIcon, SunIcon } from "../components/icons";
+import { usePreferences } from "../theme/preferences";
 
 type Status = { kind: "idle" } | { kind: "busy" } | { kind: "sent"; email: string } | { kind: "error"; message: string };
 
@@ -8,6 +10,7 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const navigate = useNavigate();
+  const { resolvedTheme, toggleTheme } = usePreferences();
 
   const sendLink = async (e: FormEvent) => {
     e.preventDefault();
@@ -32,38 +35,59 @@ export function LoginPage() {
 
   const busy = status.kind === "busy";
   return (
-    <main className="login" id="main">
-      <section className="card login-card" aria-labelledby="login-title">
-        <p className="eyebrow">Trigenys Studio</p>
-        <h1 id="login-title">Connexion</h1>
-        <p className="lede">Pas de mot de passe : un lien par e-mail, ou votre passkey.</p>
-        <form onSubmit={sendLink} className="stack">
-          <label htmlFor="email">Adresse e-mail</label>
-          <input
-            id="email"
-            type="email"
-            name="email"
-            autoComplete="email webauthn"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={busy}
-          />
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            Recevoir un lien de connexion
-          </button>
-        </form>
-        <button type="button" className="btn" onClick={usePasskey} disabled={busy}>
-          Utiliser une passkey
+    <div className="login">
+      <header className="login-topbar">
+        <span className="login-brand">
+          <span className="login-brand-mark" aria-hidden="true">
+            <BrandMarkIcon size={17} />
+          </span>
+          <span>Trigenys Studio</span>
+        </span>
+        <button
+          type="button"
+          className="topbar-icon-btn"
+          onClick={toggleTheme}
+          aria-label={resolvedTheme === "dark" ? "Activer le thème clair" : "Activer le thème sombre"}
+        >
+          {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
         </button>
-        <p className="login-link">
-          <Link to="/today">Déjà connecté ? Ouvrir Ma journée</Link>
-        </p>
-        <p role="status" aria-live="polite" className="login-status">
-          {status.kind === "sent" ? `Lien envoyé à ${status.email}. Il est valable 15 minutes.` : null}
-          {status.kind === "error" ? status.message : null}
-        </p>
-      </section>
-    </main>
+      </header>
+      <main className="login-center" id="main">
+        <section className="card login-card" aria-labelledby="login-title">
+          <p className="eyebrow">Trigenys Enterprise OS</p>
+          <h1 id="login-title">Connexion</h1>
+          <p className="lede">Pas de mot de passe : un lien par e-mail, ou votre passkey.</p>
+          <form onSubmit={sendLink} className="stack">
+            <label htmlFor="email">Adresse e-mail</label>
+            <input
+              id="email"
+              type="email"
+              name="email"
+              autoComplete="email webauthn"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={busy}
+            />
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              Recevoir un lien de connexion
+            </button>
+          </form>
+          <button type="button" className="btn" onClick={usePasskey} disabled={busy}>
+            Utiliser une passkey
+          </button>
+          <p className="login-link">
+            <Link to="/today">Déjà connecté ? Ouvrir Ma journée</Link>
+          </p>
+          <p role="status" aria-live="polite" className="login-status">
+            {status.kind === "sent" ? `Lien envoyé à ${status.email}. Il est valable 15 minutes.` : null}
+            {status.kind === "error" ? status.message : null}
+          </p>
+        </section>
+      </main>
+      <footer className="login-foot">
+        Authentification sécurisée Better Auth · Accès réservé aux opérateurs autorisés Trigenys
+      </footer>
+    </div>
   );
 }

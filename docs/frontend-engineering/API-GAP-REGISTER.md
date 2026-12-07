@@ -1,0 +1,112 @@
+# API GAP REGISTER — Trigenys Studio V3 Frontend Engineering
+
+**Date :** 7 décembre 2026  
+**Source contractuelle vérifiée :** `packages/contracts/openapi.json` (**92 opérations REST réparties sur 74 chemins**) + Better Auth (`/api/auth/*`).  
+**Règle d'ingénierie :** Aucun faux backend, aucune route fictive et aucune donnée simulée présentée comme réelle ne doivent être introduits dans `apps/web/src/`. Tout écran ou sous-module bloqué par un contrat absent est répertorié ici avec ses spécifications de contrat cible et les services mutualisés Trigenys candidats.
+
+---
+
+## Vue synthétique des écarts identifiés
+
+| ID Gap | Domaine V3 | Écrans Stitch concernés | Sévérité pour le périmètre actuel | Service mutualisé Trigenys candidat | Statut |
+|---|---|---|---|---|---|
+| `GAP-01` | Annuaire enrichi des membres (noms/e-mails sur `/roles`) | `12_team_management`, `15_governance_audit` | Modérée (`FE-07`) | **Trigenys Auth** (`/directory/sync` déjà branché côté API) | Contrat partiel |
+| `GAP-02` | Lecture & filtrage du journal d'audit (`audit_event`) | `15_governance_audit`, `01_executive_command_center` | Haute pour `FE-07` | **Studio API** (table PostgreSQL `audit_event` déjà peuplée et append-only !) | Route GET absente |
+| `GAP-03` | Registre & pilotage de flotte d'Agents IA autonomes | `10_ai_operations_center`, `12_team_management`, `01` | Basse (hors P0 Tiffany `#66`) | **AppFactory / Studio MCP / AI Gateway** | Contrat absent (`BLOCKED`) |
+| `GAP-04` | Orchestrateur générique de Workflows multi-étapes | `11_workflow_automation_studio` | Basse (`FE-08`) | **AppFactory WorkflowBroker** (`/workflows/status|dispatch` limité à R2 staging) | Contrat partiel |
+| `GAP-05` | CRM, Pipeline commercial, Appels d'offres & Devis XAF | `16_crm_pipeline_commercial`, `22_d_tail_d_opportunit_commerciale`, `01`, `09` | Hors MVP Studio (`FE-08`) | Nouveau domaine ou service **Commerce / Trigenys Sign** | Contrat absent (`BLOCKED`) |
+| `GAP-06` | Finance, Trésorerie, Budgets & Coûts Infra (`Trigenys Flux`) | `17_finance_trigenys_flux`, `01`, `14` | Hors MVP Studio (`FE-08`) | **Trigenys Flux** (externe) | Contrat absent (`BLOCKED`) |
+| `GAP-07` | Observabilité Cluster, Nœuds & Latences inter-services | `13_infrastructure_service_health` | Hors MVP Studio (`FE-08`) | **AppFactory / Cloudflare Telemetry** (`/health` couvre uniquement Studio) | Contrat absent (`BLOCKED`) |
+| `GAP-08` | Explorateur de dépôts Git, ADR & Dossiers R&D techniques | `20_dossiers_r_d`, `27_explorateur_de_fichiers`, `04`, `25` | Basse (`FE-08`) | **AppFactory Roadmaps Broker / TholosVault** | Contrat absent (`BLOCKED`) |
+| `GAP-09` | Bibliothèque documentaire transverse (hors contenus éditoriaux) | `19_biblioth_que_documentaire` | Modérée (`FE-08`) | **Trigenys Storage / TholosVault** | Contrat partiel (`/library` couvre l'éditorial) |
+| `GAP-10` | Préférences utilisateur serveur (fuseau, devise) & statut connecteurs | `23_param_tres_personnels_organisation`, `15` | Faible (`localStorage` suffit pour thème/densité en `FE-02`) | **Studio API (`/me`) / Trigenys Auth** | Contrat partiel |
+
+---
+
+## Spécification détaillée de chaque écart
+
+### `GAP-01` — Enrichissement identité sur `GET /roles` (Annuaire d'équipe)
+- **Écrans impactés :** `12_team_management`, `15_governance_audit`.
+- **Existant dans `openapi.json` :**
+  - `GET /roles` (`role.read`, admin) retourne `{ id, userId, role, productId, grantedBy, createdAt }` (sans `name`, `email` ni `source: "local" | "idp"` alors que la colonne `source` existe dans `role_assignment` en base).
+  - `GET /products/{id}/assignees` retourne `{ userId, name, email, roles }` mais uniquement produit par produit.
+  - `POST /directory/sync` synchronise déjà les membres depuis **Trigenys Auth**.
+- **Besoin exact :** Étendre le schéma de réponse `RoleAssignment` de `GET /roles` (ou exposer `GET /directory/members` protégé par `role.read`) avec `{ userId, name, email, image, source: "local" | "idp", grants: RoleGrant[] }`.
+- **Comportement Frontend en attendant :** Agrégation en lecture via `GET /roles` croisé avec `GET /products/{id}/assignees` des produits visibles, sans inventer de membres ni d'agents IA fictifs.
+
+---
+
+### `GAP-02` — Consultation paginée et filtrable du journal d'audit (`audit_event`)
+- **Écrans impactés :** `15_governance_audit` (onglet *Journal d'audit*), `01_executive_command_center` (*Que s'est-il passé depuis ma dernière connexion ?*).
+- **Existant :** La table PostgreSQL `audit_event` existe, est peuplée transactionnellement par `audited()` et protégée en ajout seul par trigger + ACL Neon (`#117`), mais **aucune route HTTP `GET` ne l'expose dans `openapi.json`**.
+- **Opération nécessaire :**
+  - `GET /audit-events` (protégée par une politique `audit.read` réservée à `admin` global, ou filtrée par `actorId = me.userId` pour lecture propre selon `docs/discovery.md` §4).
+  - Paramètres query : `actorId?`, `action?`, `resourceType?`, `outcome? ("allowed" | "denied")`, `from?`, `to?`, `cursor?`, `limit? (≤ 100)`.
+  - Réponse : `{ items: AuditEvent[], nextCursor: string | null }`.
+- **Comportement Frontend en attendant :** Afficher un état explicite *« Journal d'audit actif en base PostgreSQL (append-only) — route de consultation REST non exposée dans cette version de l'API »*, sans fausses lignes de log.
+
+---
+
+### `GAP-03` — Registre, télémétrie et coupe-circuit des Agents IA autonomes
+- **Écrans impactés :** `10_ai_operations_center` (`BLOCKED`), `12_team_management` (section *Agents IA*), `01_executive_command_center` (*Livrables des agents IA*).
+- **Existant :**
+  - `GET /tasks/{id}/assistant` et `POST /tasks/{id}/assistant` tracent les exécutions LLM contextualisées (`ai_interaction` : `model`, `tokensIn`, `tokensOut`, `status`) **à l'échelle d'une tâche éditoriale**.
+  - `POST /watch/reports` permet à un agent externe (via MCP/OAuth) d'ingérer un rapport de veille.
+- **Manquant :** Aucun registre central d'agents autonomes (`agent_definition`, état `active | paused`, superviseur humain, playbooks, agrégation globale de consommation de tokens, commande `POST /agents/{id}/pause`).
+- **Services candidats :** **AppFactory** / **Cloudflare AI Gateway** / **Studio MCP**.
+
+---
+
+### `GAP-04` — Catalogue et éditeur générique de Workflows d'automatisation
+- **Écrans impactés :** `11_workflow_automation_studio` (`PARTIAL`).
+- **Existant :** `GET /workflows/status` et `POST /workflows/dispatch` (réservés aux administrateurs globaux) pilotent uniquement le workflow AppFactory approuvé de qualification R2 staging (`ADR / PR #104`). Le pipeline éditorial est quant à lui déclaratif dans `services/api/src/pipeline/definition.ts`.
+- **Manquant :** Liste générique de workflows multi-domaines, historique d'exécutions multi-workflows et activation/pause de règles d'automatisation.
+- **Service candidat :** **AppFactory WorkflowBroker** (extension contrôlée de la liste blanche OIDC).
+
+---
+
+### `GAP-05` — Domaine CRM, Pipeline commercial, Appels d'offres & Devis (FCFA / XAF)
+- **Écrans impactés :** `16_crm_pipeline_commercial` (`BLOCKED`), `22_d_tail_d_opportunit_commerciale` (`BLOCKED`), `01` (encart *Commerce & Trésorerie*), `09` (conversion *Signal → Opportunité*), `21` (décisions Go/No-Go commerciales).
+- **Existant :** Seuls les items de veille (`GET /watch/reports/{id}`, `WatchItem.kind ∈ {"prospect", "tender", "funding", "partnership"}` avec `amount: { value, currency }`) remontent des signaux de marché en lecture.
+- **Manquant :** Modèle complet `opportunity`, étapes Kanban commerciales, contacts/autorités contractantes, chiffrage/devis, rattachement de pièces et workflow de décision Go/No-Go.
+- **Services candidats :** Nouveau microservice métier dédié ou intégration **Trigenys Sign** (pour la contractualisation), hors périmètre éditorial P0/P1 de Studio (`docs/discovery.md` §9).
+
+---
+
+### `GAP-06` — Intégration financière & comptable `Trigenys Flux`
+- **Écrans impactés :** `17_finance_trigenys_flux` (`BLOCKED`), `01`, `14`.
+- **Existant :** Aucun endpoint financier ni budgétaire dans `openapi.json`.
+- **Manquant :** Connecteur lecture seule vers **Trigenys Flux** (encaissements XAF, budgets, coûts mensuels d'infrastructure par produit). Conformément au principe de *Télémétrie honnête* des maquettes V3 elles-mêmes, aucune donnée financière simulée ne doit être affichée.
+
+---
+
+### `GAP-07` — Console d'observabilité multi-services & santé d'infrastructure
+- **Écrans impactés :** `13_infrastructure_service_health` (`BLOCKED`).
+- **Existant :** `GET /health` et `GET /health/ready` (santé du Worker Studio et ping PostgreSQL Hyperdrive).
+- **Manquant :** Métriques CPU/mémoire de cluster, statut de nœuds, latences P95/P99 agrégées des services frères (`Trigenys Auth`, `Trigenys Notify`, `Trigenys Sign`, `AppFactory`, `TholosVault`, `SEO Monitor`) et journal des déploiements.
+- **Services candidats :** **AppFactory** (registre d'infrastructure et reçus de déploiement) + **Cloudflare Workers Observability / Analytics API**.
+
+---
+
+### `GAP-08` — Dossiers R&D, Registre ADR & Explorateur de code/preuves Git
+- **Écrans impactés :** `20_dossiers_r_d` (`BLOCKED`), `27_explorateur_de_fichiers` (`BLOCKED`), `04` (onglets *Registre ADR* / *Espace R&D* / *Explorateur*), `25` (*Pull Requests & Preuves CI* détaillées).
+- **Existant :** `GET /roadmaps` et `GET /roadmaps/reconciliation` (admin global) exposent déjà les phases, jalons, snapshots de planification empirique, issues GitHub synchronisées et URLs sources des dépôts via **AppFactory**.
+- **Manquant :** Lecture de l'arborescence de fichiers Git, lecture du contenu d'un fichier/ADR à un SHA donné, registre structuré des dossiers R&D et critères d'acceptation détaillés par livrable technique.
+- **Services candidats :** **AppFactory Roadmaps/Repo Broker** (lecture seule scopée) et **TholosVault** (archives de preuves CI vérifiables, mentionné dans `README.md` l.166).
+
+---
+
+### `GAP-09` — Bibliothèque documentaire d'entreprise multi-domaines
+- **Écrans impactés :** `19_biblioth_que_documentaire` (`PARTIAL`).
+- **Existant :** La vue `/library` (`DashboardPage` + `GET /tasks`) et `/imports` (`GET /imports`) couvrent la **bibliothèque de contenus éditoriaux par produit** (exigence P1 d'Issue `#66`).
+- **Manquant :** Gestion documentaire générale (stockage, versionnement et recherche plein texte de fiches produits PDF, cahiers des charges, documents financiers).
+- **Services candidats :** **Trigenys Storage** et **TholosVault** (`README.md` l.164–166).
+
+---
+
+### `GAP-10` — Profil étendu (fuseau/devise serveur) & état de santé des intégrations
+- **Écrans impactés :** `23_param_tres_personnels_organisation` (`PARTIAL`), `15_governance_audit` (onglet *Intégrations*).
+- **Existant :**
+  - `GET /me` (identité + `grants`), `GET/PATCH /me/notification-preferences` (préférences e-mail par type d'alerte).
+  - Les modes d'intégration (`INTEGRATION_<X>_MODE = mock | live`) sont configurés dans `wrangler*.jsonc`, mais **aucune route `GET /integrations/status`** n'expose à l'interface admin quels connecteurs (CMS Insight, Radar, Buffer, Notify, SEO Monitor, Anthropic, R2) sont actuellement en `live` vs `mock`.
+- **Besoin exact :** Route lecture seule `GET /integrations/status` (admin) retournant `{ connector, mode: "mock" | "live", configured: boolean }` sans jamais exposer d'URL interne sensible ni de secret.
