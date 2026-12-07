@@ -1623,3 +1623,37 @@
   border-radius: 999px;
   background: var(--accent-strong);
 }
+
+/* FE-04 — Executive briefing */
+.v3-kpi-link {
+  text-decoration: none;
+  color: inherit;
+}
+.v3-kpi-link:hover {
+  border-color: var(--line-strong);
+}
+.v3-kpi-value[data-tone="danger"] {
+  color: var(--danger);
+}
+.v3-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1px;
+}
+.v3-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+@media (max-width: 720px) {
+  .v3-list-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

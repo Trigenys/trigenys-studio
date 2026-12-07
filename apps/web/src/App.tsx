@@ -4,6 +4,7 @@ import { useMe } from "./api/queries";
 import { Shell } from "./components/Shell";
 import { ErrorState, Loading } from "./components/States";
 import { AlertsPage } from "./pages/Alerts";
+import { BriefingPage } from "./pages/Briefing";
 import { BrandKitsPage } from "./pages/BrandKits";
 import { CalendarPage } from "./pages/Calendar";
 import { DashboardPage } from "./pages/Dashboard";
@@ -36,6 +37,7 @@ function Authenticated() {
     <Shell me={me.data}>
       <Routes>
         <Route index element={<Navigate to="/today" replace />} />
+        <Route path="briefing" element={<BriefingPage me={me.data} />} />
         <Route path="imports" element={<ImportsPage me={me.data} />} />
         <Route path="brand-kits" element={<BrandKitsPage me={me.data} />} />
         <Route path="calendar" element={<CalendarPage me={me.data} />} />
