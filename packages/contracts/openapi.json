@@ -5583,6 +5583,640 @@
           "documentHash",
           "expiresAt"
         ]
+      },
+      "AuditEventPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEvent"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass back as `cursor` for the next (older) page"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "AuditEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "email"
+            ],
+            "description": "null for system actions (scheduled jobs, webhooks)"
+          },
+          "action": {
+            "type": "string"
+          },
+          "resourceType": {
+            "type": "string"
+          },
+          "resourceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "allowed",
+              "denied"
+            ]
+          },
+          "details": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {}
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "action",
+          "resourceType",
+          "resourceId",
+          "outcome",
+          "details",
+          "requestId"
+        ]
+      },
+      "DirectoryMember": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "admin",
+                    "operator",
+                    "reviewer"
+                  ]
+                },
+                "productId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "local",
+                    "idp"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "role",
+                "productId",
+                "source"
+              ]
+            }
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "email",
+          "image",
+          "createdAt",
+          "grants"
+        ]
+      },
+      "IntegrationStatus": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "mock",
+              "live"
+            ]
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "false when a live mode lacks a binding or secret"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Names the missing configuration, never its value"
+          }
+        },
+        "required": [
+          "kind",
+          "mode",
+          "ready",
+          "problem"
+        ]
+      },
+      "CommandCenter": {
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "products": {
+            "type": "integer"
+          },
+          "tasks": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "integer"
+              },
+              "late": {
+                "type": "integer",
+                "description": "Open tasks past their due date"
+              },
+              "assignedToMe": {
+                "type": "integer"
+              },
+              "awaitingApproval": {
+                "type": "integer"
+              },
+              "byState": {
+                "type": "object",
+                "properties": {
+                  "qualifying": {
+                    "type": "integer"
+                  },
+                  "preparing": {
+                    "type": "integer"
+                  },
+                  "reviewing": {
+                    "type": "integer"
+                  },
+                  "visuals": {
+                    "type": "integer"
+                  },
+                  "awaiting_approval": {
+                    "type": "integer"
+                  },
+                  "approved": {
+                    "type": "integer"
+                  },
+                  "scheduled": {
+                    "type": "integer"
+                  },
+                  "published": {
+                    "type": "integer"
+                  },
+                  "measured": {
+                    "type": "integer"
+                  },
+                  "needs_fix": {
+                    "type": "integer"
+                  },
+                  "rejected": {
+                    "type": "integer"
+                  },
+                  "failed": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "required": [
+              "open",
+              "late",
+              "assignedToMe",
+              "awaitingApproval",
+              "byState"
+            ]
+          },
+          "alerts": {
+            "type": "object",
+            "properties": {
+              "active": {
+                "type": "integer",
+                "description": "Open or acknowledged"
+              },
+              "byPriority": {
+                "type": "object",
+                "properties": {
+                  "p1": {
+                    "type": "integer"
+                  },
+                  "p2": {
+                    "type": "integer"
+                  },
+                  "p3": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "required": [
+              "active",
+              "byPriority"
+            ]
+          },
+          "publishing": {
+            "type": "object",
+            "properties": {
+              "scheduledNext7Days": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "scheduledNext7Days",
+              "failed"
+            ]
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "productId": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "qualifying",
+                    "preparing",
+                    "reviewing",
+                    "visuals",
+                    "awaiting_approval",
+                    "approved",
+                    "scheduled",
+                    "published",
+                    "measured",
+                    "needs_fix",
+                    "rejected",
+                    "failed"
+                  ]
+                },
+                "dueAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "assigneeId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "productId",
+                "title",
+                "state",
+                "dueAt",
+                "assigneeId"
+              ]
+            },
+            "description": "Next open tasks by due date"
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "taskId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "taskTitle": {
+                  "type": "string"
+                },
+                "productId": {
+                  "type": "string"
+                },
+                "fromState": {
+                  "type": "string",
+                  "enum": [
+                    "qualifying",
+                    "preparing",
+                    "reviewing",
+                    "visuals",
+                    "awaiting_approval",
+                    "approved",
+                    "scheduled",
+                    "published",
+                    "measured",
+                    "needs_fix",
+                    "rejected",
+                    "failed"
+                  ]
+                },
+                "toState": {
+                  "type": "string",
+                  "enum": [
+                    "qualifying",
+                    "preparing",
+                    "reviewing",
+                    "visuals",
+                    "awaiting_approval",
+                    "approved",
+                    "scheduled",
+                    "published",
+                    "measured",
+                    "needs_fix",
+                    "rejected",
+                    "failed"
+                  ]
+                },
+                "actor": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "at",
+                "taskId",
+                "taskTitle",
+                "productId",
+                "fromState",
+                "toState",
+                "actor",
+                "reason"
+              ]
+            },
+            "description": "Latest state changes, newest first"
+          }
+        },
+        "required": [
+          "generatedAt",
+          "products",
+          "tasks",
+          "alerts",
+          "publishing",
+          "upcoming",
+          "activity"
+        ]
+      },
+      "Inbox": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "alert": {
+                "type": "integer"
+              },
+              "approval": {
+                "type": "integer"
+              },
+              "assignment": {
+                "type": "integer"
+              },
+              "comment": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "required": [
+          "items",
+          "counts"
+        ]
+      },
+      "InboxItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "`<kind>:<source id>`, stable across calls"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "alert",
+              "approval",
+              "assignment",
+              "comment"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "priority",
+          "title",
+          "detail",
+          "productId",
+          "taskId",
+          "at"
+        ]
+      },
+      "SearchResult": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            }
+          }
+        },
+        "required": [
+          "query",
+          "hits"
+        ]
+      },
+      "SearchHit": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "product",
+              "task",
+              "comment",
+              "watch_action"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "snippet": {
+            "type": "string"
+          },
+          "productId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "taskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "title",
+          "snippet",
+          "productId",
+          "taskId"
+        ]
       }
     },
     "parameters": {}
@@ -14051,6 +14685,486 @@
           },
           "503": {
             "description": "Live revision or signing unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/audit-events": {
+      "get": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "Read the audit trail, newest first (global admin)",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": false,
+            "name": "actorId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Exact action, or a prefix ending with `.` (e.g. `role.`)"
+            },
+            "required": false,
+            "description": "Exact action, or a prefix ending with `.` (e.g. `role.`)",
+            "name": "action",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": false,
+            "name": "resourceType",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": false,
+            "name": "resourceId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "allowed",
+                "denied"
+              ]
+            },
+            "required": false,
+            "name": "outcome",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": false,
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of audit events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or cursor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a global administrator",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/directory/members": {
+      "get": {
+        "tags": [
+          "identity"
+        ],
+        "summary": "List known users with their role grants (admin)",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Members, by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DirectoryMember"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integrations/status": {
+      "get": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "Which connectors run live or mocked, and whether they are configured (global admin)",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One entry per connector",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IntegrationStatus"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a global administrator",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/command-center": {
+      "get": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Executive overview across the products the caller can read",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Only activity after this instant (e.g. last visit)"
+            },
+            "required": false,
+            "description": "Only activity after this instant (e.g. last visit)",
+            "name": "since",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandCenter"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No product role",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inbox": {
+      "get": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "What needs the caller's attention: alerts, approvals, assignments and recent comments",
+        "description": "Derived from live state: an item leaves the inbox when its cause is handled (alert acknowledged or resolved, approval decided, task closed). Comments are those of the last 14 days on tasks the caller is assigned to or created, written by someone else.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "alert",
+                "approval",
+                "assignment",
+                "comment"
+              ]
+            },
+            "required": false,
+            "name": "kind",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Items, most urgent first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No product role",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Search products, tasks, comments and (admins) watch actions the caller can read",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100
+            },
+            "required": true,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated subset of product, task, comment, watch_action"
+            },
+            "required": false,
+            "description": "Comma-separated subset of product, task, comment, watch_action",
+            "name": "types",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "description": "Per type"
+            },
+            "required": false,
+            "description": "Per type",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hits grouped by type, in that order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Query too short or too long",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No product role",
             "content": {
               "application/problem+json": {
                 "schema": {
