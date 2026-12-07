@@ -4,6 +4,17 @@ import type { AppEnv } from "../env.ts";
 import { integrationModes } from "../integrations/registry.ts";
 import { VERSION } from "../version.ts";
 
+const BuildSchema = z
+  .object({
+    versionId: z.string().openapi({ description: "Cloudflare Worker version id actually serving this request" }),
+    tag: z
+      .string()
+      .nullable()
+      .openapi({ description: "Version tag set at release (the commit SHA when the release pipeline provides it), null when unset" }),
+    createdAt: z.string().nullable().openapi({ description: "When this Worker version was created (ISO 8601), null when unknown" }),
+  })
+  .openapi("BuildInfo");
+
 const HealthSchema = z
   .object({
     status: z.enum(["ok", "degraded"]),
@@ -12,8 +23,18 @@ const HealthSchema = z
     time: z.iso.datetime(),
     database: z.enum(["ok", "unavailable", "unconfigured", "unchecked"]),
     integrations: z.record(z.string(), z.enum(["mock", "live"])),
+    build: BuildSchema.nullable().openapi({
+      description: "Identity of the deployed version, null when the runtime exposes no version metadata (local, tests)",
+    }),
   })
   .openapi("Health");
+
+// The served version, as the runtime reports it: the only source that cannot
+// drift from what is actually deployed (unlike a value baked at build time).
+export function buildInfo(meta: WorkerVersionMetadata | undefined): z.infer<typeof BuildSchema> | null {
+  if (!meta?.id) return null;
+  return { versionId: meta.id, tag: meta.tag || null, createdAt: meta.timestamp || null };
+}
 
 const route = createRoute({
   method: "get",
@@ -78,6 +99,7 @@ export const healthRoutes = new OpenAPIHono<AppEnv>()
       time: new Date().toISOString(),
       database,
       integrations: integrationModes(c.env),
+      build: buildInfo(c.env.CF_VERSION_METADATA),
     },
     200,
   );

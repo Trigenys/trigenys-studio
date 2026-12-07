@@ -11,6 +11,9 @@ export type IntegrationMode = "mock" | "live";
 export type Bindings = {
   SERVICE_NAME?: string;
   HYPERDRIVE?: Hyperdrive;
+  // Cloudflare version metadata (id, tag, timestamp of the deployed Worker
+  // version). Optional: absent until the Wrangler config declares it.
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
   ROADMAP_BROKER?: RoadmapBrokerBinding;
   WORKFLOW_BROKER?: WorkflowBrokerBinding;
   WORKFLOW_DISPATCH_ENABLED?: string;

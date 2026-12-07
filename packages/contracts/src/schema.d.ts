@@ -6849,7 +6849,17 @@ export interface components {
             integrations: {
                 [key: string]: "mock" | "live";
             };
+            build: components["schemas"]["BuildInfo"];
         };
+        /** @description Identity of the deployed version, null when the runtime exposes no version metadata (local, tests) */
+        BuildInfo: {
+            /** @description Cloudflare Worker version id actually serving this request */
+            versionId: string;
+            /** @description Version tag set at release (the commit SHA when the release pipeline provides it), null when unset */
+            tag: string | null;
+            /** @description When this Worker version was created (ISO 8601), null when unknown */
+            createdAt: string | null;
+        } | null;
         Me: {
             userId: string;
             /** Format: email */

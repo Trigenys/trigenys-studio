@@ -18,6 +18,22 @@ describe("GET /health", () => {
     });
   });
 
+  it("reports no build identity when the runtime exposes no version metadata", async () => {
+    const res = await app.request("/health", {}, {});
+    expect((await json(res)).build).toBeNull();
+  });
+
+  it("reports the served Worker version from the version metadata binding", async () => {
+    const meta = { id: "5c0d2f6e-1a2b-4c3d-8e9f-0a1b2c3d4e5f", tag: "3914d5e0c1a2b3c4d5e6f708192a3b4c5d6e7f80", timestamp: "2026-12-07T15:00:00.000Z" };
+    const res = await app.request("/health", {}, { CF_VERSION_METADATA: meta });
+    expect((await json(res)).build).toEqual({ versionId: meta.id, tag: meta.tag, createdAt: meta.timestamp });
+  });
+
+  it("maps an untagged version to a null tag", async () => {
+    const res = await app.request("/health", {}, { CF_VERSION_METADATA: { id: "v-1", tag: "", timestamp: "" } });
+    expect((await json(res)).build).toEqual({ versionId: "v-1", tag: null, createdAt: null });
+  });
+
   it("reports an unconfigured database on a deep check without binding", async () => {
     const res = await app.request("/health?deep=true", {}, {});
     expect(res.status).toBe(200);
