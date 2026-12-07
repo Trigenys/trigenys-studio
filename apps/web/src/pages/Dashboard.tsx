@@ -93,6 +93,17 @@ export function DashboardPage({ me }: { me: Me }) {
           <Link className="btn" to={`/mine${productId ? `?product=${encodeURIComponent(productId)}` : ""}`}>Ouvrir mes tâches</Link>
         </section>
       ) : null}
+      {view.id === "review" && tasks.data ? (
+        <section className="card stack" aria-label="Gouvernance des approbations">
+          <div className="ds-section-heading">
+            <h2>File de décisions & validations (règle des 4 yeux)</h2>
+            <span className="chip">{counts.review ?? 0} en attente</span>
+          </div>
+          <p className="muted" style={{ margin: 0 }}>
+            Chaque version de contenu exige une approbation explicite par une personne distincte de son auteur avant toute planification sociale.
+          </p>
+        </section>
+      ) : null}
       {view.id === "library" ? <section className="card stack" aria-label="Ressources du produit"><p>Retrouvez les contenus préparés dans Studio, y compris ceux déjà publiés. Les articles du CMS restent dans les entrées.</p><div className="actions"><Link className="btn" to={"/brand-kits" + (productId ? "?product=" + encodeURIComponent(productId) : "")}>Kits de marque</Link><Link className="btn" to="/imports">Inventaire du CMS</Link></div><div className="form-row"><label>État du contenu<select value={libraryState ?? ""} onChange={(e) => setParam("state", e.target.value || null)}><option value="">Tous les états</option>{Object.entries(STATE_LABELS).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</select></label><label>Type de contenu<select value={libraryType ?? ""} onChange={(e) => setParam("type", e.target.value || null)}><option value="">Tous les types</option>{[...new Set((tasks.data ?? []).map(t => t.type))].sort().map(type => <option key={type} value={type}>{type}</option>)}</select></label></div></section> : null}
       <details className="card card-details"><summary>Premiers pas dans Studio</summary><p>1. Ouvrez une tâche assignée ou une entrée issue du CMS. 2. Vérifiez le brief, rédigez puis enregistrez la version et préparez les visuels. 3. Soumettez le contenu à validation. Après approbation, planifiez uniquement sur un compte autorisé.</p><p className="muted">Ne recréez pas une publication déjà programmée ailleurs. Si une source est indisponible, contactez un administrateur.</p><Link to="/imports">Consulter les entrées</Link></details>
       <div className="toolbar">

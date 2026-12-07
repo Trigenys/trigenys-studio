@@ -2,6 +2,7 @@ import type { Me, Task } from "@trigenys/studio-contracts";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useDecide, useProducts, useTask, useTransition, useTransitionHistory, useUpdateTask } from "../api/queries";
+import { useApprovals } from "../api/v3-queries";
 import { Assistant } from "../components/Assistant";
 import { Comments } from "../components/Comments";
 import { Dossier } from "../components/Dossier";
@@ -218,10 +219,44 @@ export function TaskPage({ me }: { me: Me }) {
         )}
       </section>
 
+      <Collapsible summary="Historique des approbations (4 yeux)" className="card card-details">
+        <ApprovalsHistory taskId={t.id} latestVersionId={t.latestVersion?.id ?? null} />
+      </Collapsible>
+
       <Collapsible summary="Historique des transitions" className="card card-details">
         <TransitionHistory taskId={t.id} />
       </Collapsible>
     </article>
+  );
+}
+
+function ApprovalsHistory({ taskId, latestVersionId }: { taskId: string; latestVersionId: string | null }) {
+  const approvals = useApprovals(taskId);
+  if (approvals.isPending) return <Loading label="Chargement des approbations…" />;
+  if (approvals.isError) return <ErrorState error={approvals.error} retry={() => void approvals.refetch()} />;
+  if (approvals.data.length === 0) return <p className="muted">Aucune décision d’approbation enregistrée pour cette tâche.</p>;
+  return (
+    <ol className="ds-timeline" aria-label="Décisions d'approbation">
+      {[...approvals.data].reverse().map((a) => {
+        const current = latestVersionId !== null && a.contentVersionId === latestVersionId;
+        return (
+          <li
+            key={a.id}
+            className="ds-timeline-item"
+            data-tone={a.decision === "approved" ? "success" : "danger"}
+          >
+            <div className="ds-timeline-meta">
+              <time dateTime={a.createdAt}>{dateFmt.format(new Date(a.createdAt))}</time>
+              <span className={`chip chip-state state-${a.decision === "approved" ? "approved" : "rejected"}`}>
+                {a.decision === "approved" ? "Approuvée" : "Rejetée"}
+              </span>
+              <span className="chip">{current ? "Version actuelle" : "Version antérieure"}</span>
+            </div>
+            {a.comment ? <p className="prose">{a.comment}</p> : <p className="muted">Sans commentaire.</p>}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

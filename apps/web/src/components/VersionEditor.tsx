@@ -1,6 +1,7 @@
 import type { ContentVersion } from "@trigenys/studio-contracts";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useAddVersion, useVersions } from "../api/queries";
+import { keys, useAddVersion, useVersions } from "../api/queries";
 import { CHANNELS } from "../views";
 import { ErrorState, Loading } from "./States";
 import { dateFmt } from "./dates";
@@ -18,6 +19,7 @@ function readDraft(key: string): WorkingDraft | null {
 }
 
 export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBody, visualMission = false }: { taskId: string; userId: string; lastVersionId: string | null; lastChannel: string | null; lastBody?: string; visualMission?: boolean }) {
+  const qc = useQueryClient();
   const add = useAddVersion(taskId);
   const key = draftPrefix + userId + ":" + taskId;
   const fresh = (): WorkingDraft => ({ body: "", channel: lastChannel ?? (visualMission ? "blog" : CHANNELS[0]), aiAssisted: false, baseVersionId: lastVersionId });
@@ -25,6 +27,9 @@ export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBo
   const [storageError, setStorageError] = useState(false);
   const [saved, setSaved] = useState<ContentVersion | null>(null);
   const stale = Boolean(draft.body.trim()) && draft.baseVersionId !== lastVersionId;
+  const conflict409 = add.isError && add.error.status === 409;
+  const wordCount = draft.body.trim() ? draft.body.trim().split(/\s+/).length : 0;
+
   const change = (next: WorkingDraft) => {
     setDraft(next);
     setSaved(null);
@@ -35,11 +40,17 @@ export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBo
     } catch { setStorageError(true); }
   };
 
+  const reloadOnConflict = () => {
+    add.reset();
+    void qc.invalidateQueries({ queryKey: keys.task(taskId) });
+    void qc.invalidateQueries({ queryKey: keys.versions(taskId) });
+  };
+
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (stale) return;
     add.mutate(
-      { channel: draft.channel, body: draft.body, aiAssisted: draft.aiAssisted },
+      { channel: draft.channel, body: draft.body, aiAssisted: draft.aiAssisted, baseVersionId: draft.baseVersionId },
       {
         onSuccess: (v) => {
           change({ body: "", channel: v.channel, aiAssisted: false, baseVersionId: v.id });
@@ -54,7 +65,15 @@ export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBo
       <h3 id="version-form-title">{visualMission ? "Nouveau compte rendu" : "Nouvelle version"}</h3>
       {visualMission ? <p className="muted">Pour une revue de couvertures CMS, le canal blog est proposé par défaut comme référence documentaire. Enregistrer ce compte rendu ne publie aucun contenu.</p> : null}
       <p className="muted">Le brouillon de travail reste dans cet onglet, même après actualisation. Seul l’enregistrement crée une version officielle.</p>
-      {add.isError ? <ErrorState error={add.error} /> : null}
+      {conflict409 ? (
+        <ErrorState
+          error={add.error}
+          retry={reloadOnConflict}
+          retryLabel="Recharger la version actuelle"
+        />
+      ) : add.isError ? (
+        <ErrorState error={add.error} />
+      ) : null}
       {storageError ? <p role="alert">La sauvegarde locale est indisponible. Enregistrez votre version avant de quitter.</p> : null}
       {stale ? <div className="stack"><p role="alert">Une autre version a été enregistrée depuis le début de votre brouillon. Comparez les textes avant de poursuivre.</p><button type="button" className="btn" disabled={add.isPending} onClick={() => change({ ...draft, baseVersionId: lastVersionId })}>J’ai vérifié la version actuelle</button></div> : null}
       <div className="form-row">
@@ -74,7 +93,7 @@ export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBo
       </div>
       <label htmlFor="body">Texte</label>
       <textarea id="body" name="body" rows={8} value={draft.body} onChange={(e) => change({ ...draft, body: e.target.value, baseVersionId: draft.body ? draft.baseVersionId : lastVersionId })} disabled={add.isPending} maxLength={100000} placeholder={visualMission ? "Référence du contenu :\nVisuel proposé :\nSource et droits :\nTexte alternatif :\nBlocage éventuel :" : undefined} required />
-      <p className="muted">{draft.body.length.toLocaleString("fr-FR")} caractères</p>
+      <p className="muted ds-mono">{draft.body.length.toLocaleString("fr-FR")} caractères · {wordCount.toLocaleString("fr-FR")} mots</p>
       {draft.body && ["linkedin", "facebook", "threads", "x", "instagram"].includes(draft.channel) ? (
         <details className="card card-details"><summary>Aperçu du texte social — {draft.channel}</summary><pre className="prose">{draft.body}</pre><p className="muted">Aperçu textuel uniquement : le rendu réel dépend du réseau et des médias.</p></details>
       ) : null}

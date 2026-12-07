@@ -81,8 +81,40 @@ export function ReportingPage({ me }: { me: Me }) {
 function Report({ report, admin, productId }: { report: EditorialReport; admin: boolean; productId: string | null }) {
   const names = new Map(report.products.map((p) => [p.id, p.name]));
   const nameOf = (id: string) => names.get(id) ?? id;
+  const totalDue = report.operational.tasks.reduce((s, r) => s + r.due, 0);
+  const totalDone = report.operational.tasks.reduce((s, r) => s + r.done, 0);
+  const totalLate = report.operational.tasks.reduce((s, r) => s + r.late, 0);
+  const totalSent = report.operational.campaigns.reduce((s, c) => s + c.sent, 0);
+
   return (
     <div className="stack">
+      <div className="v3-kpi-grid">
+        <div className="v3-kpi-card">
+          <span className="v3-kpi-label">Tâches échues</span>
+          <strong className="v3-kpi-value">{totalDue}</strong>
+          <span className="v3-kpi-sub">Comptage interne</span>
+        </div>
+        <div className="v3-kpi-card">
+          <span className="v3-kpi-label">Tâches terminées</span>
+          <strong className="v3-kpi-value">{totalDone}</strong>
+          <span className="v3-kpi-sub">Mois sélectionné</span>
+        </div>
+        <div className="v3-kpi-card">
+          <span className="v3-kpi-label">En retard</span>
+          <strong className="v3-kpi-value">{totalLate}</strong>
+          <span className="v3-kpi-sub">Échéance dépassée</span>
+        </div>
+        <div className="v3-kpi-card">
+          <span className="v3-kpi-label">Articles publiés</span>
+          <strong className="v3-kpi-value">{report.operational.publishedArticles.length}</strong>
+          <span className="v3-kpi-sub">Enregistrés dans Studio</span>
+        </div>
+        <div className="v3-kpi-card">
+          <span className="v3-kpi-label">Diffusions envoyées</span>
+          <strong className="v3-kpi-value">{totalSent}</strong>
+          <span className="v3-kpi-sub">Réseaux sociaux reliés</span>
+        </div>
+      </div>
       <section className="card" aria-labelledby="ops-title">
         <h2 id="ops-title">
           Comptages opérationnels <span className="chip">calculé depuis Studio</span>
