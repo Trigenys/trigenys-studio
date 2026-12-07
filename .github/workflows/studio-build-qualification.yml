@@ -153,13 +153,17 @@ jobs:
               p=await response.json();
             }catch{throw Error('Read-only runtime probe request failed.');}
             const allowed=new Set(['ARTIFACT','ENCODING','TARGET','LEDGER','HEAD']);
+            const targetChecks=new Set(['MARKER','CREDENTIAL','WORKER','VERSIONS','PREVIEWS','SCHEDULES','TRIGGERS','DOMAINS','ZONES','ROUTES','INVENTORY','RECHECK']);
+            const targetFailures=new Set(['DENIED','NOT_FOUND','RATE_LIMITED','PROVIDER_STATUS','RESPONSE_INVALID','TRANSPORT','INVARIANT']);
             const size=v=>Number.isSafeInteger(v)&&v>0;
             if(!response.ok||p?.status!=='STUDIO_READ_ONLY_RUNTIME_PROBE_SUCCEEDED'||
               p.revision!==context.sha||typeof p.archiveSha256!=='string'||!/^[a-f0-9]{64}$/.test(p.archiveSha256)||
               !['wrapperBytes','moduleBytes','sourceMapBytes','moduleBase64Bytes','moduleJsonBytes','assetCount','assetBytes','probeFetches'].every(k=>size(p[k]))||
               p.probeFetches>40||p.moduleJsonBytes<p.moduleBase64Bytes||p.emptyTargetVerified!==true||p.ledgerClaims!==0||
               p.deploymentAuthorized!==false||p.liveBindingsVerified!==false||p.fullUploadCapacityVerified!==false)
-              throw Error('Read-only runtime probe blocked'+(allowed.has(p?.phase)?' [phase '+p.phase+']':'')+' (HTTP '+response.status+').');
+              throw Error('Read-only runtime probe blocked'+(allowed.has(p?.phase)?' [phase '+p.phase+']':'')+
+                (p?.phase==='TARGET'&&targetChecks.has(p.targetCheck)&&targetFailures.has(p.targetFailure)?' ['+p.targetCheck+': '+p.targetFailure+']':'')+
+                ' (HTTP '+response.status+').');
             const receipt={revision:p.revision,archiveSha256:p.archiveSha256,wrapperBytes:p.wrapperBytes,
               moduleBytes:p.moduleBytes,sourceMapBytes:p.sourceMapBytes,moduleBase64Bytes:p.moduleBase64Bytes,
               moduleJsonBytes:p.moduleJsonBytes,assetCount:p.assetCount,assetBytes:p.assetBytes,probeFetches:p.probeFetches,
