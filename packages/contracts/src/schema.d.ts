@@ -7183,6 +7183,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One health line per product the caller can read */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Products, by name */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PortfolioEntry"][];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No product role */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assistant usage, acceptance and token consumption over a window */
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Usage */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AiOperations"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No reporting role */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scheduled jobs of the Worker, their state and latest recorded effect (global admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Jobs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Automation"][];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not a global administrator */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8739,6 +8903,112 @@ export interface components {
             productId: string | null;
             /** Format: uuid */
             taskId: string | null;
+        };
+        PortfolioEntry: {
+            id: string;
+            name: string;
+            seoMonitorUrl: string | null;
+            tasks: {
+                open: number;
+                late: number;
+                awaitingApproval: number;
+                publishedLast30Days: number;
+            };
+            alerts: {
+                active: number;
+                p1: number;
+            };
+            publishing: {
+                scheduled: number;
+                failed: number;
+            };
+            activeObjectives: number;
+            /**
+             * Format: date-time
+             * @description Latest task state change
+             */
+            lastActivityAt: string | null;
+            /**
+             * @description at_risk: a P1 alert or a failed publication; watch: late work
+             * @enum {string}
+             */
+            health: "ok" | "watch" | "at_risk";
+        };
+        AiOperations: {
+            window: {
+                /** Format: date-time */
+                from: string;
+                /** Format: date-time */
+                to: string;
+                days: number;
+            };
+            totals: {
+                interactions: number;
+                byStatus: {
+                    proposed?: number;
+                    accepted?: number;
+                    dismissed?: number;
+                };
+                /** @description accepted / (accepted + dismissed); null without decisions */
+                acceptanceRate: number | null;
+                tokensIn: number;
+                tokensOut: number;
+            };
+            byModel: {
+                model: string;
+                interactions: number;
+                tokensIn: number;
+                tokensOut: number;
+            }[];
+            byAction: {
+                action: string;
+                interactions: number;
+                accepted: number;
+            }[];
+            byDay: {
+                /** @example 2026-12-07 */
+                day: string;
+                interactions: number;
+                tokens: number;
+            }[];
+            recent: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                taskId: string;
+                taskTitle: string;
+                productId: string;
+                action: string;
+                model: string;
+                /** @enum {string} */
+                status: "proposed" | "accepted" | "dismissed";
+                tokensIn: number;
+                tokensOut: number;
+                actor: {
+                    id: string;
+                    name: string;
+                } | null;
+                /** Format: date-time */
+                createdAt: string;
+            }[];
+        };
+        Automation: {
+            key: string;
+            label: string;
+            /** @description When the Worker cron runs it */
+            schedule: string;
+            /** @enum {string} */
+            state: "active" | "probe" | "disabled";
+            /**
+             * @description Connector mode the job relies on, if any
+             * @enum {string|null}
+             */
+            mode: "mock" | "live" | null;
+            /**
+             * Format: date-time
+             * @description Latest effect recorded in the database; null when not traceable
+             */
+            lastActivityAt: string | null;
         };
     };
     responses: never;
