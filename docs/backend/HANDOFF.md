@@ -46,3 +46,12 @@ Règles : ajouter en fin avec `## AAAA-MM-JJ HH:MM — sujet` (heure réelle). C
 - Ne pas toucher aux workflows de staging, qu'un autre agent qualifie (#139, #140, AppFactory #280 à #283).
 - Aucun déploiement en production ni passage d'une intégration en `live` sans accord explicite.
 - L'arbre de travail est partagé : des modifications `apps/web` non commitées appartiennent à l'agent frontend. Ne jamais les indexer, les remiser ni les annuler ; toujours `git add` avec des chemins explicites.
+
+## 2026-12-07 15:35 — Course R-02 prouvée en CI ; BE-10.1a ouverte
+
+- **#143** : CI [47842277584](https://github.com/Trigenys/trigenys-studio/actions/runs/47842277584), commit 607b519.
+  - Job `api` avec un service `postgres:17-alpine` (`--memory 1g --cpus 2`) : 52 fichiers, 364/364 tests, **aucun ignoré**. `content-version-race.pg.test.ts` a donc tourné sur un PostgreSQL réel.
+- **#144** (`feat/health-served-version`, BE-10.1a) : `/health.build` (`versionId`, `tag`, `createdAt`) lu à l'exécution depuis `CF_VERSION_METADATA` ; `null` tant que la liaison n'est pas déclarée.
+  - **BE-10.1b, sur autorisation explicite** : déclarer `version_metadata` dans `wrangler.production.jsonc`. Ce fichier déclenche `appfactory-infrastructure.yml`, donc une **mise en production** dès la fusion.
+  - Le tag de version égal au SHA du commit relève d'AppFactory (platform-first).
+- Suite : BE-02.3 avec #66 (éditeur web : adoption de `baseVersionId`, coordination avec Gemini), puis BE-09.1.
