@@ -769,6 +769,17 @@ export const notificationPreference = pgTable(
   (t) => [uniqueIndex("notification_preference_user_kind_idx").on(t.userId, t.kind)],
 );
 
+// Per-user display preferences. Absent row or null column = the organisation
+// default (see routes/preferences.ts); only explicit choices are stored.
+export const userPreference = pgTable("user_preference", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  timeZone: text("time_zone"),
+  currency: text("currency"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const DISPATCH_STATUSES = ["pending", "sending", "sent", "failed", "skipped"] as const;
 export type DispatchStatus = (typeof DISPATCH_STATUSES)[number];
 
