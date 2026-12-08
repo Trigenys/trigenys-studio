@@ -92,7 +92,8 @@ test.describe("FE-03 — Editorial Workspace", () => {
       );
     });
     await page.goto(`/tasks/${task.id}`);
-    await page.getByText("Historique des approbations (4 yeux)").click();
+    await page.getByRole("tab", { name: /^Versions/ }).click();
+    await expect(page.getByRole("heading", { name: "Historique des approbations (4 yeux)" })).toBeVisible();
     await expect(page.getByText("Validé après relecture.")).toBeVisible();
     await expect(page.getByText("Approuvée", { exact: true })).toBeVisible();
     await expect(page.getByText("Version antérieure")).toBeVisible();

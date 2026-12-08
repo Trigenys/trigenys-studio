@@ -7,6 +7,7 @@ const scheduled = tasks[2]!; // frozen
 test("a source is attached to the dossier and removed again", async ({ page }) => {
   await mockApi(page);
   await page.goto(`/tasks/${preparing.id}`);
+  await page.getByRole("tab", { name: /^Sources/ }).click();
   await expect(page.getByText("Aucune source.")).toBeVisible();
   await page.getByLabel("Nom de la source").fill("Note produit");
   await page.getByLabel("Lien (facultatif)").fill("https://example.com/insight");

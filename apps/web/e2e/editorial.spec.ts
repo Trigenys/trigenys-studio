@@ -29,14 +29,16 @@ test("a second version appears with the previous one in the history", async ({ p
   await page.getByLabel("Canal").selectOption("newsletter");
   await page.getByRole("button", { name: "Enregistrer la version" }).click();
   await expect(page.getByText(/Version 2 · newsletter/)).toBeVisible();
-  await page.getByText("Versions précédentes").click();
-  const history = page.getByRole("list").filter({ hasText: "Version 1 · linkedin" });
+  await page.getByRole("tab", { name: /^Versions/ }).click();
+  await expect(page).toHaveURL(/tab=versions/);
+  const history = page.getByRole("region", { name: "Versions" }).getByRole("list").filter({ hasText: "Version 1 · linkedin" });
   await expect(history.getByRole("listitem")).toHaveCount(2);
 });
 
 test("comments are posted and listed", async ({ page }) => {
   await mockApi(page);
   await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.getByRole("tab", { name: /^Commentaires/ }).click();
   await expect(page.getByText("Aucun commentaire.")).toBeVisible();
   await page.getByLabel("Votre commentaire").fill("Ajouter le lien vers la doc.");
   await page.getByRole("button", { name: "Commenter" }).click();
@@ -88,7 +90,7 @@ test("reviewer sends a task back with a reason", async ({ page }) => {
   await page.getByRole("button", { name: "Confirmer" }).click();
   await expect(page.locator(".chip-state")).toHaveText("À corriger");
   await expect(page.getByRole("button", { name: "→ À corriger" })).toHaveCount(0);
-  await page.getByText("Historique des transitions").click();
+  await page.getByRole("tab", { name: /^Versions/ }).click();
   await expect(page.getByText("Le chiffre du paragraphe 2 est faux.")).toBeVisible();
 });
 
