@@ -166,4 +166,38 @@ test.describe("Réception on a phone", () => {
     await expect(list(page)).toBeVisible();
     await expect(page).toHaveURL(/\/inbox$/);
   });
+
+  test("the phone header links to the inbox with its count, since the bell is hidden", async ({ page }) => {
+    await mockApi(page);
+    await mockInbox(page);
+    await page.goto("/today");
+    await expect(bell(page)).toBeHidden();
+    const link = page.getByRole("banner").getByRole("link", { name: /^Boîte de réception : \d+ en attente$/ });
+    await expect(link).toBeVisible();
+    const box = await link.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(40);
+
+    await link.click();
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(list(page)).toBeVisible();
+    await expect(link).toHaveAttribute("aria-current", "page");
+    expect(await seriousViolations(page)).toEqual([]);
+  });
+
+  test("before /inbox answers, the phone link counts the open alerts", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/today");
+    await expect(page.getByRole("banner").getByRole("link", { name: "Boîte de réception : 2 en attente" })).toBeVisible();
+  });
+});
+
+test.describe("Réception on a wide screen keeps the bell only", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("the phone inbox link is not shown next to the bell", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/today");
+    await expect(bell(page)).toBeVisible();
+    await expect(page.locator(".inbox-link")).toBeHidden();
+  });
 });
