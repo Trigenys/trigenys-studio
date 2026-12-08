@@ -1,26 +1,54 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import { INBOX_KINDS, inboxTotal, kindMeta, sinceLabel, useInbox } from "../../api/inbox";
 import { AlertsIcon } from "../icons";
 
 const PREVIEW = 6;
 const badgeText = (n: number) => (n > 99 ? "99+" : String(n));
 
-/**
- * The topbar bell: a peek at the inbox (screen 18) without leaving the page.
- * Until /inbox answers, the count falls back to the open alerts the shell
- * already loads, so the bell never goes blank.
- */
-export function InboxBell({ fallbackCount }: { fallbackCount: number }) {
+/** Until /inbox answers, the count falls back to the open alerts the shell already loads. */
+function useInboxBadge(fallbackCount: number) {
   const inbox = useInbox();
+  const count = inbox.isSuccess ? inboxTotal(inbox.data) : fallbackCount;
+  const urgent = inbox.data?.items.some((i) => i.priority === "p1") ?? fallbackCount > 0;
+  return { inbox, count, urgent };
+}
+
+function Badge({ count, urgent }: { count: number; urgent: boolean }) {
+  if (count <= 0) return null;
+  return (
+    <>
+      <span className="topbar-badge" data-calm={urgent ? undefined : ""} aria-hidden="true">
+        {badgeText(count)}
+      </span>
+      <span className="visually-hidden"> : {count} en attente</span>
+    </>
+  );
+}
+
+/**
+ * Phones have no topbar and no room for a peek: the header links straight to
+ * the inbox, which is already laid out for small screens, with the same count.
+ */
+export function InboxLink({ fallbackCount }: { fallbackCount: number }) {
+  const { count, urgent } = useInboxBadge(fallbackCount);
+  return (
+    <NavLink to="/inbox" className="topbar-icon-btn inbox-link">
+      <AlertsIcon size={18} />
+      <span className="visually-hidden">Boîte de réception</span>
+      <Badge count={count} urgent={urgent} />
+    </NavLink>
+  );
+}
+
+/** The topbar bell: a peek at the inbox (screen 18) without leaving the page. */
+export function InboxBell({ fallbackCount }: { fallbackCount: number }) {
+  const { inbox, count, urgent } = useInboxBadge(fallbackCount);
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const { pathname, search } = useLocation();
-
-  const count = inbox.isSuccess ? inboxTotal(inbox.data) : fallbackCount;
-  const urgent = inbox.data?.items.some((i) => i.priority === "p1") ?? fallbackCount > 0;
 
   // Any navigation (an item picked, the full inbox opened) closes the peek.
   useEffect(() => setOpen(false), [pathname, search]);
@@ -57,14 +85,7 @@ export function InboxBell({ fallbackCount }: { fallbackCount: number }) {
       >
         <AlertsIcon size={16} />
         <span className="visually-hidden">Boîte de réception</span>
-        {count > 0 ? (
-          <>
-            <span className="topbar-badge" data-calm={urgent ? undefined : ""} aria-hidden="true">
-              {badgeText(count)}
-            </span>
-            <span className="visually-hidden"> : {count} en attente</span>
-          </>
-        ) : null}
+        <Badge count={count} urgent={urgent} />
       </button>
 
       {open ? (
