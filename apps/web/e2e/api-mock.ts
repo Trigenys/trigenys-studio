@@ -393,6 +393,23 @@ export async function mockApi(
     ];
     return json(route, 200, { query: q, hits });
   });
+  // Screens 10 and 11: a quiet window and no announced job by default; specs
+  // needing activity layer e2e/ai-ops-fixtures.ts on top. /automations is
+  // reserved to global admins, like the Worker.
+  await page.route(/\/ai\/operations(\?.*)?$/, (route) => {
+    const days = Number(new URL(route.request().url()).searchParams.get("days") ?? 30);
+    const to = new Date();
+    const from = new Date(to.getTime() - days * 86_400_000);
+    return json(route, 200, {
+      window: { from: from.toISOString(), to: to.toISOString(), days },
+      totals: { interactions: 0, byStatus: {}, acceptanceRate: null, tokensIn: 0, tokensOut: 0 },
+      byModel: [],
+      byAction: [],
+      byDay: [],
+      recent: [],
+    });
+  });
+  await page.route(/\/automations$/, (route) => (admin ? json(route, 200, []) : json(route, 403, problem(403, "Not a global administrator"))));
   // /me/preferences mirrors the server: defaults applied, null restores them,
   // unknown zones or currencies are refused with 400.
   await page.route("**/me/preferences", (route) => {

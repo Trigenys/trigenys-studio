@@ -23,6 +23,8 @@
 | `GAP-11` | Fuseau des semaines du rapport éditorial et origine des préférences | `23_param_tres_personnels_organisation`, rapports | Faible | **Studio API** (`/reports/editorial`, `/me/preferences`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 | `GAP-12` | Nom de l’auteur d’une version de document | `19_biblioth_que_documentaire` | Faible | **Studio API** (`/documents`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 | `GAP-13` | Portée des droits admin : un admin de produit passait les contrôles globaux | `12_team_management`, `23_param_tres_personnels_organisation` | Haute (sécurité, Administration) | **Studio API (RBAC)** | **Résolu** (#183, en production le 8 déc. 2026) |
+| `GAP-14` | Pilotage des automatisations (suspendre, reprendre, lancer maintenant) | `11_workflow_automation_studio` | Moyenne (l'écran reste en lecture seule) | **Studio API / Worker** (`/automations`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
+| `GAP-15` | Coût des interventions de l'assistant en devise | `10_ai_operations_center` | Faible (les tokens sont affichés) | **Studio API** (`/ai/operations`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 | `GAP-16` | Noms des responsables lisibles par les relecteurs | `06_editorial_studio`, `08_calendrier_ditorial` | Faible (libellé neutre « Assignée ») | **Studio API** (`/products/{id}/assignees`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 
 ---
@@ -139,6 +141,18 @@
 - **Correctif backend :** PR #183. Sans `productId`, seul un admin global passe (`POST /products`, `GET/POST /roles` global, `DELETE` d'un droit global, `GET /directory/members`, `POST /directory/sync`, `PUT /visual-formats/{id}`). Avec un `productId`, il faut être admin de ce produit (`POST/DELETE /roles` sur ce produit, `PATCH /products/{id}`). Contrat OpenAPI inchangé ; les cas indûment acceptés répondent désormais `403`.
 - **Côté interface :** l'Administration est réservée à l'admin global (`getPermissions(me).roadmapAdmin`) ; un `403` reste affiché en clair si le serveur refuse.
 - **Statut :** **Résolu** — #183 fusionnée et déployée le 8 déc. 2026 (Workers Build vert, `GET /roles` sans session → 401).
+
+### `GAP-14` — Pilotage des automatisations
+- **Constat (8 déc. 2026) :** `GET /automations` décrit les sept tâches du Worker (planification, état `active | probe | disabled`, mode `live | mock`, dernier effet), mais leur état découle uniquement de la configuration du déploiement. Aucune route ne permet de suspendre, reprendre ou lancer une tâche.
+- **Comportement front :** l'écran 11 est en lecture seule (badge « Lecture seule »). Il n'affiche aucun interrupteur, et l'inspecteur dit que l'état se règle dans la configuration du Worker. `lastActivityAt: null` s'affiche « Non traçable ».
+- **Besoin :** `POST /automations/{key}/pause`, `POST /automations/{key}/resume` et `POST /automations/{key}/run`, réservées à l'admin global, idempotentes et journalisées dans l'audit, avec un état `paused` en plus des trois existants. Changement additif ; le front ajoutera les commandes dans l'inspecteur dès qu'elles existent.
+- **Décision (8 déc. 2026, backend) : reporté après V3**, comme GAP-11 et GAP-12. Aucune commande de pilotage ne s'affiche tant que GAP-14 n'est pas livré.
+
+### `GAP-15` — Coût des interventions de l'assistant
+- **Constat (8 déc. 2026) :** `GET /ai/operations` donne les tokens d'entrée et de sortie par modèle et par jour, sans coût. La maquette 10 montre une dépense.
+- **Comportement front :** l'écran 10 affiche les volumes de tokens, sans estimer de coût côté client : les tarifs changent et ne doivent pas être codés en dur dans l'interface.
+- **Besoin :** `costEstimate: { amount: number, currency: string } | null` dans `totals` et `byModel`, calculé côté serveur à partir d'une grille tarifaire configurée (devise de l'organisation). Changement additif.
+- **Décision (8 déc. 2026, backend) : reporté après V3**, comme GAP-11 et GAP-12. Le front reste sur les volumes de tokens.
 
 ---
 

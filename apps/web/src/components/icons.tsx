@@ -140,6 +140,25 @@ export const ShieldIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const BotIcon = (p: IconProps) => (
+  <Icon size={18} {...p}>
+    <path d="M12 8V4H8" />
+    <rect width="16" height="12" x="4" y="8" rx="2" />
+    <path d="M2 14h2" />
+    <path d="M20 14h2" />
+    <path d="M15 13v2" />
+    <path d="M9 13v2" />
+  </Icon>
+);
+
+export const WorkflowIcon = (p: IconProps) => (
+  <Icon size={18} {...p}>
+    <rect width="8" height="8" x="3" y="3" rx="2" />
+    <path d="M7 11v4a2 2 0 0 0 2 2h4" />
+    <rect width="8" height="8" x="13" y="13" rx="2" />
+  </Icon>
+);
+
 export const DocumentIcon = (p: IconProps) => (
   <Icon size={18} {...p}>
     <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />

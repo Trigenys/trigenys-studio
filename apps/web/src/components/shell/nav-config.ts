@@ -2,6 +2,7 @@ import type { Me } from "@trigenys/studio-contracts";
 import type { ComponentType } from "react";
 import {
   AlertsIcon,
+  BotIcon,
   CalendarIcon,
   DocumentIcon,
   EditorialIcon,
@@ -16,10 +17,11 @@ import {
   ShieldIcon,
   TeamIcon,
   TodayIcon,
+  WorkflowIcon,
   type IconProps,
 } from "../icons";
 
-export type DomainId = "editorial" | "knowledge" | "watch" | "engineering" | "settings";
+export type DomainId = "editorial" | "knowledge" | "watch" | "engineering" | "ai" | "settings";
 
 export type NavEntry = {
   to: string;
@@ -61,7 +63,9 @@ export function getPermissions(me: Me) {
   const admin = me.grants.some((g) => g.role === "admin");
   const roadmapAdmin = me.grants.some((g) => g.role === "admin" && g.productId === null);
   const writer = me.grants.some((g) => g.role === "admin" || g.role === "operator");
-  return { admin, roadmapAdmin, writer };
+  // The Worker's report.read: who may read reports, AI usage included.
+  const reporter = me.grants.some((g) => g.role === "admin" || g.role === "operator" || g.role === "reviewer");
+  return { admin, roadmapAdmin, writer, reporter };
 }
 
 type Requirement = keyof ReturnType<typeof getPermissions> | null;
@@ -118,6 +122,18 @@ const DOMAINS: readonly (NavDomain & { requires: Requirement })[] = [
     items: [{ to: "/roadmaps", label: "Roadmaps", Icon: EngineeringIcon, section: "Vue projet" }],
   },
   {
+    id: "ai",
+    label: "Agents IA",
+    railLabel: "Espace Agents IA & automatisations",
+    defaultTo: "/ai-ops",
+    Icon: BotIcon,
+    requires: "reporter",
+    items: [
+      { to: "/ai-ops", label: "Centre d'opérations IA", Icon: BotIcon },
+      { to: "/automations", label: "Automatisations", Icon: WorkflowIcon, requires: "roadmapAdmin" },
+    ],
+  },
+  {
     id: "settings",
     label: "Réglages",
     railLabel: "Espace Réglages & Gouvernance",
@@ -152,6 +168,8 @@ const VIEW_TITLES: Record<string, string> = {
   "/watch": "Veille",
   "/documents": "Bibliothèque documentaire",
   "/roadmaps": "Roadmaps",
+  "/ai-ops": "Centre d'opérations IA",
+  "/automations": "Automatisations",
   "/brand-kits": "Kits de marque",
   "/social-accounts": "Comptes sociaux",
   "/organisation": "Produits du portefeuille",
