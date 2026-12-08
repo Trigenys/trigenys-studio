@@ -192,9 +192,9 @@ const requireReady = async (
   account: SocialAccountRow,
   scheduledAt: Date | null,
   principal: Principal,
-  options: { ignoreWindow?: boolean } = {},
+  options: { ignoreWindow?: boolean; insightPublishingEnabled?: boolean } = {},
 ) => {
-  const r = await checkDeliveryReadiness(db, s, account, scheduledAt, principal, new Date());
+  const r = await checkDeliveryReadiness(db, s, account, scheduledAt, principal, new Date(), options);
   const failing = Object.entries(r.checks).find(([k, c]) => !c.ok && !(options.ignoreWindow && k === "window"));
   if (failing) {
     const [key, c] = failing;
@@ -404,7 +404,7 @@ export const deliveryRoutes = new OpenAPIHono<AppEnv>()
     const db = c.var.db;
     const s = await snapshotOr404(db, id);
     const account = q.socialAccountId ? ((await db.select().from(socialAccount).where(eq(socialAccount.id, q.socialAccountId)))[0] ?? null) : null;
-    const r = await checkDeliveryReadiness(db, s, account, q.scheduledAt ? new Date(q.scheduledAt) : null, c.var.principal!, new Date());
+    const r = await checkDeliveryReadiness(db, s, account, q.scheduledAt ? new Date(q.scheduledAt) : null, c.var.principal!, new Date(), { insightPublishingEnabled: dispatchTuning(c.env).insightPublishingEnabled && c.var.integrations.publisher.name !== "buffer" });
     return c.json(r, 200);
   })
 
@@ -440,7 +440,7 @@ export const deliveryRoutes = new OpenAPIHono<AppEnv>()
         },
         async (tx) => {
           const s = await snapshotOr404(tx as unknown as Db, id, true);
-          await requireReady(tx, s, account, scheduledAt, principal, { ignoreWindow: !scheduledAt });
+          await requireReady(tx, s, account, scheduledAt, principal, { ignoreWindow: !scheduledAt, insightPublishingEnabled: dispatchTuning(c.env).insightPublishingEnabled && c.var.integrations.publisher.name !== "buffer" });
           const live = await liveDeliveriesOf(tx, id);
           const existing = live.find((d) => d.socialAccountId === account.id);
           if (existing) {
@@ -497,7 +497,7 @@ export const deliveryRoutes = new OpenAPIHono<AppEnv>()
         const s = await snapshotOr404(tx as unknown as Db, d.taskId, true);
         const account = await accountOr404(tx, d.socialAccountId);
         requireCurrent(s, d);
-        await requireReady(tx, s, account, scheduledAt, principal);
+        await requireReady(tx, s, account, scheduledAt, principal, { insightPublishingEnabled: dispatchTuning(c.env).insightPublishingEnabled && c.var.integrations.publisher.name !== "buffer" });
         const [updated] = await tx
           .update(delivery)
           .set({ scheduledAt, status: "scheduled", nextRetryAt: null, version: d.version + 1, updatedAt: new Date() })
@@ -574,7 +574,7 @@ export const deliveryRoutes = new OpenAPIHono<AppEnv>()
         const account = await accountOr404(tx, d.socialAccountId);
         requireCurrent(s, d);
         // The task is failed at this point: readiness looks at approval, account and permission.
-        const r = await checkDeliveryReadiness(tx, s, account, d.scheduledAt, principal, new Date(), { forDispatch: true });
+        const r = await checkDeliveryReadiness(tx, s, account, d.scheduledAt, principal, new Date(), { forDispatch: true, insightPublishingEnabled: dispatchTuning(c.env).insightPublishingEnabled && c.var.integrations.publisher.name !== "buffer" });
         const blocking = Object.entries(r.checks).find(([k, ch]) => !ch.ok && k !== "state");
         if (blocking) throw new ProblemError(422, "Not ready to publish", { detail: blocking[1].reason });
         const scheduledAt = d.scheduledAt && d.scheduledAt.getTime() > Date.now() ? d.scheduledAt : new Date();

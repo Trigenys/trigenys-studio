@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { editorialEpisode, editorialSeason, editorialSeries, product, task } from "../src/db/schema.ts";
 import { dispatch } from "../src/publishing/dispatch.ts";
+import { dispatchTuning } from "../src/publishing/scheduled.ts";
 import { MockPublisher } from "../src/integrations/mock/index.ts";
 import type { ProviderAccount, PublishRequest, PublishResult, Publisher, RemotePost } from "../src/integrations/types.ts";
 import { createHarness, type Harness } from "./support/harness.ts";
@@ -356,5 +357,26 @@ describe("editorial series publication boundary", () => {
     expect(row.lastError).toContain("approved CMS revision");
     expect(publisher.inner.published.size).toBe(before);
     expect((await post(`/deliveries/${d.id}/retry`, { version: row.version }, operator)).status).toBe(422);
+  });
+});
+
+describe("Insight producer ownership", () => {
+  it("does not grant live publishing from the legacy feature flag", () => {
+    expect(dispatchTuning({INTEGRATION_PUBLISHER_MODE:"live"}).insightPublishingEnabled).toBe(false);
+    expect(dispatchTuning({INTEGRATION_PUBLISHER_MODE:"live",INSIGHT_STUDIO_PUBLISHING_ENABLED:"true"}).insightPublishingEnabled).toBe(false);
+    expect(dispatchTuning({INTEGRATION_PUBLISHER_MODE:"mock"}).insightPublishingEnabled).toBe(true);
+  });
+  it("direct Buffer dispatch cannot bypass ownership even with an explicit true option", async () => {
+    at(fixtureTime("2026-12-17T10:00:00Z"));
+    const id=await approvedTask("Single producer regression");
+    const d=await plan(id,fixtureTime("2026-12-17T10:05:00Z"));
+    let sends=0;
+    const direct:Publisher={name:"buffer",publish:async()=>{sends++;throw Error("must not send");},
+      cancel:async()=>{throw Error("must not cancel");}};
+    await dispatch({db:h.db,publisher:direct,trigger:"manual",now:()=>clock.now,insightPublishingEnabled:true});
+    const result=await deliveryOf(id,d.id);
+    expect(result.status).toBe("failed");
+    expect(result.lastError).toContain("coordinated producer cutover");
+    expect(sends).toBe(0);
   });
 });
