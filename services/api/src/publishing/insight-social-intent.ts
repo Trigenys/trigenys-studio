@@ -1,3 +1,4 @@
+import type { InsightCms } from "../integrations/insight/cms.ts";
 import { signEditorialEvidence } from "../editorial/signing.ts";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
@@ -164,4 +165,14 @@ export async function issueBlockedSocialHandoff(db: Db, principal: Principal, ta
     return {envelope:current.envelope,permit,expiresAt:claim.expiresAt,
       publicationAuthorized:false as const,providerCallAuthorized:false as const};
   });
+}
+
+// Internal transport composition only. No UI/route/automatic caller.
+// Fail closed unless explicitly configured and using a distinct key.
+export async function transferBlockedSocialHandoff(db: Db,principal: Principal,taskId:string,cms:InsightCms,
+  config:{enabled:boolean;secret:string|undefined;seriesSecret?:string}) {
+  if(!config.enabled||!config.secret||config.secret===config.seriesSecret)
+    throw new ProblemError(503,"Blocked social reservation transport unavailable");
+  const handoff=await issueBlockedSocialHandoff(db,principal,taskId,cms,config.secret);
+  return cms.reserveBlockedSocialIntent(handoff);
 }
