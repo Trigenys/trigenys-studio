@@ -4,7 +4,7 @@ import { decide, type Principal } from "../auth/rbac.ts";
 import type { Db } from "../db/client.ts";
 import { importItem, socialAccount } from "../db/schema.ts";
 import { approvalIsValid, loadSnapshot, resourceOf, sha256 } from "../pipeline/engine.ts";
-import { SOCIAL_CHANNELS } from "../integrations/types.ts";
+import { SOCIAL_CHANNELS, type Cms } from "../integrations/types.ts";
 import { stableStringify } from "../visuals/canonical.ts";
 import { ProblemError } from "../problem.ts";
 
@@ -71,4 +71,33 @@ export async function deriveInitialSocialIntent(db: Db, principal: Principal, ta
       publicationAuthorized:false as const,providerCallAuthorized:false as const,
     };
   });
+}
+
+
+// Reuse the inventory-only reader. No database lock is held during network IO.
+// Re-read local approval and target after the CMS observation to detect edits.
+// This is an observation, not an atomic cross-service fence or permit.
+export async function observeApprovedPublicRevision(db: Db, principal: Principal, taskId: string, cms: Cms) {
+  const before = await deriveInitialSocialIntent(db, principal, taskId);
+  if (cms.name !== "insight-cms" || !cms.getPublishedRevisionManifest)
+    return reject("Published revision reader unavailable");
+  const started = Date.now();
+  const published = await cms.getPublishedRevisionManifest(before.postId);
+  const digest = /^[a-f0-9]{64}$/;
+  if (published.postId !== before.postId || published.status !== "published" ||
+      published.algorithm !== "insight-post-document-v1-sha256" ||
+      !digest.test(published.localeHashes.fr) || !digest.test(published.localeHashes.en) ||
+      published.documentHash !== await sha256(stableStringify({
+        algorithm:published.algorithm, postId:published.postId, localeHashes:published.localeHashes
+      })) || published.documentHash !== before.documentHash)
+    return reject("Approved document is not the observed public revision");
+  const after = await deriveInitialSocialIntent(db, principal, taskId);
+  if (stableStringify(before) !== stableStringify(after))
+    return reject("Local review evidence changed during CMS observation");
+  if (Date.now() - started > 20000)
+    return reject("Public revision observation expired");
+  return { ...after, publicRevisionVerified: true as const,
+    publicRevisionObservedAt: new Date().toISOString(),
+    consistency: "non_atomic_observation" as const,
+    publicationAuthorized:false as const, providerCallAuthorized:false as const };
 }
