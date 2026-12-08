@@ -590,6 +590,7 @@ export function useUpdateProduct() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.products });
       void qc.invalidateQueries({ queryKey: ["report"] });
+      void qc.invalidateQueries({ queryKey: ["portfolio"] });
     },
   });
 }

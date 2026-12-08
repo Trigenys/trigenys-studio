@@ -46,7 +46,7 @@ export const portfolio: PortfolioEntry[] = [
   {
     id: "insight",
     name: "Trigenys Insight",
-    type: null,
+    type: "MEDIA",
     seoMonitorUrl: null,
     tasks: { open: 12, late: 0, awaitingApproval: 2, publishedLast30Days: 9 },
     alerts: { active: 0, p1: 0 },
@@ -58,7 +58,7 @@ export const portfolio: PortfolioEntry[] = [
   {
     id: "academy",
     name: "Trigenys Academy",
-    type: null,
+    type: "PRODUCT",
     seoMonitorUrl: null,
     tasks: { open: 7, late: 3, awaitingApproval: 1, publishedLast30Days: 2 },
     alerts: { active: 1, p1: 0 },
@@ -85,7 +85,16 @@ export async function mockRoadmaps(page: Page, roadmaps: RoadmapSnapshot[] = [sc
   await page.route("**/roadmaps", (route) =>
     route.request().resourceType() === "document" ? route.continue() : route.fulfill({ json: roadmaps }),
   );
+  // Stateful copy: a PATCH /products/:id {type} reclassifies the entry the next read returns.
+  const state = entries.map((e) => ({ ...e }));
   await page.route(/\/portfolio(\?.*)?$/, (route) =>
-    route.request().resourceType() === "document" ? route.continue() : route.fulfill({ json: entries }),
+    route.request().resourceType() === "document" ? route.continue() : route.fulfill({ json: state }),
   );
+  await page.route(/\/products\/[^/?]+$/, (route) => {
+    const entry = state.find((e) => route.request().url().endsWith("/products/" + e.id));
+    if (route.request().method() !== "PATCH" || !entry) return route.fallback();
+    const body = route.request().postDataJSON() as { type?: PortfolioEntry["type"] };
+    if (body.type !== undefined) entry.type = body.type;
+    return route.fulfill({ json: { id: entry.id, name: entry.name, type: entry.type, seoMonitorUrl: entry.seoMonitorUrl } });
+  });
 }

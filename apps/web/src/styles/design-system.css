@@ -1738,5 +1738,10 @@
 .rm-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .rm-section-head h3 { margin: 0; font-size: 15px; }
 .rm-health-sum { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.pt-strata { margin-bottom: 0; }
+.pt-cell { display: inline-flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pt-select { width: auto; max-width: 100%; min-height: 32px; padding-block: 4px; font-size: 13px; }
+.pt-select[data-unset] { color: var(--muted); border-style: dashed; }
+.pt-error { color: var(--danger); font-size: 12px; }
 [data-alert] { color: var(--danger); font-weight: 600; }
 .v3-page-lede { margin: -8px 0 var(--section-gap); }

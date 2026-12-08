@@ -24,6 +24,18 @@ export function useCommandCenter() {
 }
 
 export type PortfolioHealth = components["schemas"]["PortfolioEntry"];
+export type ProductType = NonNullable<components["schemas"]["Product"]["type"]>;
+
+/** Portfolio strata (mockup 03), in display order; null reads « Non classé ». */
+export const PRODUCT_TYPES: readonly { id: ProductType; label: string; short: string }[] = [
+  { id: "PRODUCT", label: "Produits commerciaux", short: "Produit commercial" },
+  { id: "SHARED_SERVICE", label: "Services techniques mutualisés", short: "Service mutualisé" },
+  { id: "INTERNAL_PLATFORM", label: "Plateformes opérationnelles", short: "Plateforme opérationnelle" },
+  { id: "MEDIA", label: "Média & intelligence", short: "Média & intelligence" },
+  { id: "R_AND_D", label: "R&D", short: "R&D" },
+];
+export const UNCLASSIFIED = "Non classé";
+export const productTypeLabel = (type: ProductType | null) => PRODUCT_TYPES.find((t) => t.id === type)?.short ?? UNCLASSIFIED;
 
 export function usePortfolio() {
   return useQuery<PortfolioHealth[], ApiError>({
