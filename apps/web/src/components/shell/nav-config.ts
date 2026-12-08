@@ -6,10 +6,12 @@ import {
   EditorialIcon,
   EngineeringIcon,
   InboxIcon,
+  ProductsIcon,
   RadarIcon,
   ReportsIcon,
   SeriesIcon,
   SettingsIcon,
+  TeamIcon,
   TodayIcon,
   type IconProps,
 } from "../icons";
@@ -21,6 +23,8 @@ export type NavEntry = {
   label: string;
   Icon?: ComponentType<IconProps>;
   alerts?: boolean;
+  /** Permission this entry needs on top of its domain's (null/absent = the domain's). */
+  requires?: Requirement;
 };
 
 export type NavDomain = {
@@ -43,6 +47,7 @@ export const MOBILE_TABS = [
 export const SETTINGS_ITEMS: readonly NavEntry[] = [
   { to: "/brand-kits", label: "Kits de marque" },
   { to: "/social-accounts", label: "Comptes sociaux" },
+  { to: "/organisation", label: "Produits", Icon: ProductsIcon, requires: "roadmapAdmin" },
 ];
 
 export function getPermissions(me: Me) {
@@ -100,7 +105,8 @@ const DOMAINS: readonly (NavDomain & { requires: Requirement })[] = [
 
 export function getAuthorizedDomains(me: Me): NavDomain[] {
   const permissions = getPermissions(me);
-  return DOMAINS.filter((d) => d.requires === null || permissions[d.requires]).map(({ requires: _requires, ...d }) => d);
+  const allowed = (r: Requirement | undefined) => r == null || permissions[r];
+  return DOMAINS.filter((d) => allowed(d.requires)).map(({ requires: _requires, ...d }) => ({ ...d, items: d.items.filter((i) => allowed(i.requires)) }));
 }
 
 const VIEW_TITLES: Record<string, string> = {
@@ -121,6 +127,7 @@ const VIEW_TITLES: Record<string, string> = {
   "/roadmaps": "Roadmaps",
   "/brand-kits": "Kits de marque",
   "/social-accounts": "Comptes sociaux",
+  "/organisation": "Produits du portefeuille",
 };
 
 const matches = (pathname: string, to: string) => pathname === to || pathname.startsWith(to + "/");

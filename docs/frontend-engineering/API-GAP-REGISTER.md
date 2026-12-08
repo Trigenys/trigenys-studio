@@ -20,6 +20,7 @@
 | `GAP-08` | Explorateur de dépôts Git, ADR & Dossiers R&D techniques | `20_dossiers_r_d`, `27_explorateur_de_fichiers`, `04`, `25` | Basse (`FE-08`) | **AppFactory Roadmaps Broker / TholosVault** | Contrat absent (`BLOCKED`) |
 | `GAP-09` | Bibliothèque documentaire transverse (hors contenus éditoriaux) | `19_biblioth_que_documentaire` | Modérée (`FE-08`) | **Trigenys Storage / TholosVault** | Contrat partiel (`/library` couvre l'éditorial) |
 | `GAP-10` | Préférences utilisateur serveur (fuseau, devise) & statut connecteurs | `23_param_tres_personnels_organisation`, `15` | Faible (`localStorage` suffit pour thème/densité en `FE-02`) | **Studio API (`/me`) / Trigenys Auth** | Contrat partiel |
+| `GAP-13` | Portée des droits admin : un admin de produit passait les contrôles globaux | `12_team_management`, `23_param_tres_personnels_organisation` | Haute (sécurité, Administration) | **Studio API (RBAC)** | En correction (PR #183) |
 
 ---
 
@@ -110,3 +111,12 @@
   - `GET /me` (identité + `grants`), `GET/PATCH /me/notification-preferences` (préférences e-mail par type d'alerte).
   - Les modes d'intégration (`INTEGRATION_<X>_MODE = mock | live`) sont configurés dans `wrangler*.jsonc`, mais **aucune route `GET /integrations/status`** n'expose à l'interface admin quels connecteurs (CMS Insight, Radar, Buffer, Notify, SEO Monitor, Anthropic, R2) sont actuellement en `live` vs `mock`.
 - **Besoin exact :** Route lecture seule `GET /integrations/status` (admin) retournant `{ connector, mode: "mock" | "live", configured: boolean }` sans jamais exposer d'URL interne sensible ni de secret.
+
+---
+
+### `GAP-13` — Portée des droits admin (RBAC)
+- **Écrans impactés :** `23_param_tres_personnels_organisation` (Produits), `12_team_management` (Équipe & rôles).
+- **Constat :** `hasRole(…, "admin")` sans `productId` acceptait tout admin d'un produit : un admin produit pouvait créer un produit, attribuer un rôle global ou synchroniser l'annuaire.
+- **Correctif backend :** PR #183. Sans `productId`, seul un admin global passe (`POST /products`, `GET/POST /roles` global, `DELETE` d'un droit global, `GET /directory/members`, `POST /directory/sync`, `PUT /visual-formats/{id}`). Avec un `productId`, il faut être admin de ce produit (`POST/DELETE /roles` sur ce produit, `PATCH /products/{id}`). Contrat OpenAPI inchangé ; les cas indûment acceptés répondent désormais `403`.
+- **Côté interface :** l'Administration est réservée à l'admin global (`getPermissions(me).roadmapAdmin`) ; un `403` reste affiché en clair si le serveur refuse.
+- **Statut :** en correction ; passer à « Résolu » à la fusion de #183.

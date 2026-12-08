@@ -1743,5 +1743,61 @@
 .pt-select { width: auto; max-width: 100%; min-height: 32px; padding-block: 4px; font-size: 13px; }
 .pt-select[data-unset] { color: var(--muted); border-style: dashed; }
 .pt-error { color: var(--danger); font-size: 12px; }
+
+/* Administration · Produits (screen 23) */
+.org-intro { max-width: 68ch; margin: 0 0 var(--section-gap); }
+.org-notice {
+  margin: 0 0 var(--section-gap);
+  padding: 10px var(--row-px);
+  border: 1px solid color-mix(in srgb, var(--turquoise) 35%, transparent);
+  border-radius: var(--r-sm);
+  background: var(--success-soft);
+  color: var(--success);
+  font-weight: 500;
+}
+.org-strata {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--line);
+  overflow: hidden;
+}
+.org-stratum {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: baseline;
+  flex: 1 1 150px;
+  padding: 14px var(--row-px);
+  background: var(--surface);
+  min-width: 0;
+}
+.org-stratum-count {
+  grid-row: span 2;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.org-stratum-label { font-weight: 600; font-size: 13px; }
+.org-stratum-names { grid-column: 2; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.org-stratum[data-empty] .org-stratum-count { color: var(--line-strong); }
+.org-stratum[data-unset] { background: var(--warn-soft); }
+.org-stratum[data-unset] .org-stratum-count { color: var(--warn); }
+.org-name { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; }
+.org-name .ds-mono, .org-name code { color: var(--muted); font-size: 12px; }
+.org-dialog { width: min(480px, calc(100vw - 32px)); }
+.org-form { display: grid; gap: 14px; }
+.org-hint, .org-error { margin: 4px 0 0; font-size: 12px; }
+.org-hint { color: var(--muted); }
+.org-error { color: var(--danger); }
+.org-form-actions { justify-content: flex-end; margin-top: 4px; }
 [data-alert] { color: var(--danger); font-weight: 600; }
 .v3-page-lede { margin: -8px 0 var(--section-gap); }

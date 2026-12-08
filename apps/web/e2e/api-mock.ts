@@ -417,7 +417,17 @@ export async function mockApi(
     Object.assign(item, { status: "ignored", decidedBy: me.userId, decidedAt: stamp() });
     return json(route, 200, item);
   });
-  await page.route("**/products", (route) => json(route, 200, store.products));
+  await page.route("**/products", (route) => {
+    if (route.request().method() !== "POST") return json(route, 200, store.products);
+    // Idempotent on the slug, as the API: 200 same id+name, 409 id taken by another name.
+    if (!isAdmin()) return json(route, 403, problem(403, "Admins only"));
+    const body = route.request().postDataJSON() as { id: string; name: string; type?: Product["type"] };
+    const existing = store.products.find((p) => p.id === body.id);
+    if (existing) return existing.name === body.name ? json(route, 200, existing) : json(route, 409, problem(409, "Id already used"));
+    const created: Product = { id: body.id, name: body.name, type: body.type ?? null, seoMonitorUrl: null, createdAt: "2026-12-08T09:00:00.000Z" };
+    store.products.push(created);
+    return json(route, 201, created);
+  });
 
   await page.route("**/tasks?**", (route) => {
     if (tasksStatus !== 200) return json(route, tasksStatus, problem(tasksStatus, "Service indisponible"));
