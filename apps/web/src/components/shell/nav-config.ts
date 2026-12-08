@@ -63,6 +63,7 @@ export function getAuthorizedDomains(me: Me): NavDomain[] {
       defaultTo: "/today",
       Icon: EditorialIcon,
       items: [
+        { to: "/briefing", label: "Synthèse", Icon: ReportsIcon },
         ...MOBILE_TABS,
         { to: "/series", label: "Séries éditoriales", Icon: SeriesIcon },
       ],
@@ -115,6 +116,7 @@ const VIEW_TITLES: Record<string, string> = {
   "/imports": "Entrées",
   "/series": "Séries éditoriales",
   "/calendar": "Calendrier",
+  "/briefing": "Synthèse exécutive",
   "/reports": "Rapports",
   "/alerts": "Alertes",
   "/tasks/new": "Nouvelle tâche",
