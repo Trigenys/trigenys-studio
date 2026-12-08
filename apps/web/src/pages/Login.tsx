@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { authClient } from "../api/client";
 import { BrandLockup } from "../components/Brand";
 import { HelixMark } from "../components/HelixMark";
-import { DocumentIcon, EditorialIcon, EngineeringIcon, MoonIcon, RadarIcon, SunIcon } from "../components/icons";
+import { DocumentIcon, EditorialIcon, EngineeringIcon, MoonIcon, RadarIcon, ShieldIcon, SunIcon } from "../components/icons";
 import { usePreferences } from "../theme/preferences";
 
 /** The four workspaces of the shell (see nav-config). */
@@ -47,18 +47,20 @@ export function LoginPage() {
   return (
     <div className="login">
       <header className="login-topbar">
-        <span className="login-brand">
-          <HelixMark size="sm" columns={8} animated={false} />
-          <BrandLockup />
-        </span>
-        <button
-          type="button"
-          className="topbar-icon-btn"
-          onClick={toggleTheme}
-          aria-label={resolvedTheme === "dark" ? "Activer le thème clair" : "Activer le thème sombre"}
-        >
-          {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
-        </button>
+        <div className="login-bar-inner">
+          <span className="login-brand">
+            <HelixMark size="sm" columns={8} animated={false} />
+            <BrandLockup />
+          </span>
+          <button
+            type="button"
+            className="login-theme-btn"
+            onClick={toggleTheme}
+            aria-label={resolvedTheme === "dark" ? "Activer le thème clair" : "Activer le thème sombre"}
+          >
+            {resolvedTheme === "dark" ? <SunIcon size={16} /> : <MoonIcon size={16} />}
+          </button>
+        </div>
       </header>
       <main className="login-center" id="main">
         <div className="login-hero">
@@ -116,8 +118,13 @@ export function LoginPage() {
         </section>
       </main>
       <footer className="login-foot">
-        <span>Authentification sécurisée Better Auth</span>
-        <span>Accès réservé aux opérateurs autorisés Trigenys</span>
+        <div className="login-bar-inner">
+          <span className="login-foot-secure">
+            <ShieldIcon size={13} />
+            Authentification sécurisée Better Auth
+          </span>
+          <span>Accès réservé aux opérateurs autorisés Trigenys</span>
+        </div>
       </footer>
     </div>
   );
