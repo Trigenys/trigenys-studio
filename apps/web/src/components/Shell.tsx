@@ -67,7 +67,7 @@ const GlobalRail = memo(function GlobalRail({
     <aside className="global-rail" aria-label="Domaines">
       <div className="rail-top">
         <span className="rail-brand" aria-hidden="true">
-          <HelixMark size="xs" columns={8} flip={false} />
+          <HelixMark size="xs" columns={8} animated={false} />
         </span>
         {domains.map((d) => {
           const Icon = d.Icon;

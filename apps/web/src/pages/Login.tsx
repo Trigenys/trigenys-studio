@@ -43,7 +43,7 @@ export function LoginPage() {
     <div className="login">
       <header className="login-topbar">
         <span className="login-brand">
-          <HelixMark size="sm" columns={8} flip={false} />
+          <HelixMark size="sm" columns={8} animated={false} />
           <BrandLockup />
         </span>
         <button
@@ -101,7 +101,8 @@ export function LoginPage() {
         </section>
       </main>
       <footer className="login-foot">
-        Authentification sécurisée Better Auth · Accès réservé aux opérateurs autorisés Trigenys
+        <span>Authentification sécurisée Better Auth</span>
+        <span>Accès réservé aux opérateurs autorisés Trigenys</span>
       </footer>
     </div>
   );
