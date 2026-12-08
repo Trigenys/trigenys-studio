@@ -79,7 +79,7 @@ export function DashboardPage({ me }: { me: Me }) {
   const lateCount = inView.filter((t) => isLate(t, now)).length;
   const approvalCount = inView.filter((t) => t.state === "awaiting_approval").length;
   const newTask = writer ? (
-    <Link to={`/tasks/new${productId ? `?product=${productId}` : ""}`} className={isToday && nextTask ? "btn" : "btn btn-primary"}>
+    <Link to={`/tasks/new${productId ? `?product=${productId}` : ""}`} className={isToday && (nextTask || tasks.isPending) ? "btn" : "btn btn-primary"}>
       Nouvelle tâche
     </Link>
   ) : null;
