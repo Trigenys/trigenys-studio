@@ -52,7 +52,7 @@ export async function readInsightSocialInventory(base: string, token: string, fe
       if (!response.body || !response.headers.get("content-type")?.toLowerCase().includes("application/json"))
         throw fail("Expected stored social inventory JSON");
       const stream = response.body.getReader();
-      const decoder = new TextDecoder("utf-8", { fatal: true });
+      const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
       let raw = "";
       try {
         for (;;) {
