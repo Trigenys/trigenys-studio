@@ -252,13 +252,10 @@ img { max-width: 100%; }
   color: var(--text);
   text-wrap: balance;
 }
-/* The three verbs carry the brand gradient; the rest of the sentence stays in text ink. */
+/* The three verbs are set apart by the serif italic and the brand bordeaux; the rest stays in text ink. */
 .login-hero-title em {
   font-style: italic;
-  background: linear-gradient(100deg, light-dark(var(--brand-bordeaux), #e07aa3) 10%, light-dark(var(--brand-turquoise), #63d7d3) 90%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: light-dark(var(--brand-bordeaux), #e9a3bf);
 }
 .login-spaces { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 520px; }
 .login-spaces li {
