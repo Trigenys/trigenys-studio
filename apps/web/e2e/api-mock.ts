@@ -373,6 +373,26 @@ export async function mockApi(
       .map((a) => ({ id: `alert:${a.id}`, kind: "alert" as const, priority: a.priority, title: a.title, detail: a.detail, productId: a.productId, taskId: a.taskId, at: a.firstSeenAt }));
     return json(route, 200, { items, counts: items.length ? { alert: items.length } : {} });
   });
+  // GET /search like the Worker: case-insensitive substring over the store,
+  // grouped product, task, comment; specs needing more use e2e/search-fixtures.ts.
+  await page.route(/\/search\?/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const q = (params.get("q") ?? "").trim();
+    if (q.length < 2 || q.length > 100) return json(route, 400, problem(400, "Query must be 2 to 100 characters"));
+    const types = params.get("types")?.split(",") ?? ["product", "task", "comment"];
+    const limit = Number(params.get("limit") ?? 20);
+    const has = (text: string | null | undefined) => (text ?? "").toLowerCase().includes(q.toLowerCase());
+    const hits = [
+      ...(types.includes("product") ? store.products.filter((p) => has(p.name) || has(p.id)).slice(0, limit).map((p) => ({ type: "product", id: p.id, title: p.name, snippet: p.id, productId: p.id, taskId: null })) : []),
+      ...(types.includes("task") ? store.tasks.filter((t) => has(t.title)).slice(0, limit).map((t) => ({ type: "task", id: t.id, title: t.title, snippet: t.title, productId: t.productId, taskId: t.id })) : []),
+      ...(types.includes("comment")
+        ? [...store.comments.entries()]
+            .flatMap(([taskId, list]) => list.filter((c) => has(c.body)).map((c) => ({ type: "comment", id: c.id, title: find(taskId)?.title ?? "", snippet: c.body, productId: find(taskId)?.productId ?? null, taskId })))
+            .slice(0, limit)
+        : []),
+    ];
+    return json(route, 200, { query: q, hits });
+  });
   // /me/preferences mirrors the server: defaults applied, null restores them,
   // unknown zones or currencies are refused with 400.
   await page.route("**/me/preferences", (route) => {
