@@ -1465,3 +1465,161 @@
     padding-bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 32px);
   }
 }
+
+
+/* ==========================================================================
+   FE-03..FE-08 — V3 Workspace KPIs, Calendar 7-Day Grid & Enterprise Views
+   ========================================================================== */
+
+.v3-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 10px;
+  margin-bottom: var(--section-gap);
+}
+
+.v3-kpi-card {
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: grid;
+  gap: 4px;
+}
+
+.v3-kpi-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.v3-kpi-value {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.v3-kpi-sub {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.v3-split-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--section-gap);
+  margin-bottom: var(--section-gap);
+}
+
+/* 7-day Monday–Sunday Calendar Grid (UX-P1-05) */
+.v3-cal-grid-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.v3-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(128px, 1fr));
+  min-width: 896px;
+}
+
+.v3-cal-dow {
+  padding: 8px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+
+.v3-cal-dow:nth-child(7n) {
+  border-right: 0;
+}
+
+.v3-cal-cell {
+  min-height: 108px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.v3-cal-cell:nth-child(7n) {
+  border-right: 0;
+}
+
+.v3-cal-cell[data-outside="true"] {
+  background: var(--surface-2);
+}
+
+.v3-cal-cell[data-outside="true"] .v3-cal-daynum {
+  color: var(--muted);
+}
+
+.v3-cal-daynum {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 2px;
+}
+
+.v3-cal-cell[data-today="true"] .v3-cal-daynum {
+  color: var(--accent);
+}
+
+.v3-cal-pill {
+  display: block;
+  padding: 3px 6px;
+  border-radius: var(--r-xs);
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v3-cal-pill[data-kind="due"] {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+
+.v3-cal-pill[data-status="sent"] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.v3-cal-pill[data-status="failed"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.v3-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.v3-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-strong);
+}

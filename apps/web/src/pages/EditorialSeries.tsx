@@ -76,9 +76,28 @@ function SeasonView({ scope, season, writable }: { scope: SeasonScope; season: S
     try { return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: season.timeZone }).format(new Date(value)); }
     catch { return value; }
   };
+  const cmsLinked = active.filter(e => Boolean(e.cmsRef)).length;
   return <section className="stack" aria-label="Détail de la saison">
     <h2>{season.seriesTitle} — saison {season.season}</h2>
     <p className="muted">Fuseau : {season.timeZone} · version {season.version}</p>
+    <div className="v3-kpi-grid">
+      <div className="v3-kpi-card">
+        <span className="v3-kpi-label">Épisodes actifs</span>
+        <strong className="v3-kpi-value">{active.length}</strong>
+      </div>
+      <div className="v3-kpi-card">
+        <span className="v3-kpi-label">Tâches liées</span>
+        <strong className="v3-kpi-value">{linked}</strong>
+      </div>
+      <div className="v3-kpi-card">
+        <span className="v3-kpi-label">Rattachés CMS</span>
+        <strong className="v3-kpi-value">{cmsLinked}</strong>
+      </div>
+      <div className="v3-kpi-card">
+        <span className="v3-kpi-label">Annulés</span>
+        <strong className="v3-kpi-value">{season.episodes.length - active.length}</strong>
+      </div>
+    </div>
     <p>{linked} / {active.length} épisodes actifs avec tâche de production · {season.episodes.length - active.length} annulés</p>
     {active.length ? <progress aria-label="Épisodes actifs avec tâche de production" max={active.length} value={linked} /> : null}
     {writable ? <div className="actions">
