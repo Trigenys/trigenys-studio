@@ -25,6 +25,7 @@
 | `GAP-13` | Portée des droits admin : un admin de produit passait les contrôles globaux | `12_team_management`, `23_param_tres_personnels_organisation` | Haute (sécurité, Administration) | **Studio API (RBAC)** | **Résolu** (#183, en production le 8 déc. 2026) |
 | `GAP-14` | Pilotage des automatisations (suspendre, reprendre, lancer maintenant) | `11_workflow_automation_studio` | Moyenne (l'écran reste en lecture seule) | **Studio API / Worker** (`/automations`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 | `GAP-15` | Coût des interventions de l'assistant en devise | `10_ai_operations_center` | Faible (les tokens sont affichés) | **Studio API** (`/ai/operations`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
+| `GAP-16` | Noms des responsables lisibles par les relecteurs | `06_editorial_studio`, `08_calendrier_ditorial` | Faible (libellé neutre « Assignée ») | **Studio API** (`/products/{id}/assignees`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 
 ---
 
@@ -152,3 +153,12 @@
 - **Comportement front :** l'écran 10 affiche les volumes de tokens, sans estimer de coût côté client : les tarifs changent et ne doivent pas être codés en dur dans l'interface.
 - **Besoin :** `costEstimate: { amount: number, currency: string } | null` dans `totals` et `byModel`, calculé côté serveur à partir d'une grille tarifaire configurée (devise de l'organisation). Changement additif.
 - **Décision (8 déc. 2026, backend) : reporté après V3**, comme GAP-11 et GAP-12. Le front reste sur les volumes de tokens.
+
+---
+
+### `GAP-16` — Noms des responsables lisibles par les relecteurs
+- **Écrans impactés :** `06_editorial_studio` (cartes de la file de production, panneau *Brief actif*), `08_calendrier_ditorial`.
+- **Existant :** `GET /products/{id}/assignees` renvoie `{ id, name, email, roles }`, mais exige `content.write` sur le produit. Un relecteur sans droit d'écriture reçoit `403` et ne peut pas afficher le nom de la personne qui tient une tâche (`Task.assigneeId` seul).
+- **Besoin exact :** Lecture des noms des responsables (`{ id, name }`, sans e-mail) ouverte à `content.read` sur le produit, ou `assigneeName` dénormalisé sur `Task`.
+- **Comportement Frontend en attendant :** Les noms sont chargés seulement pour les produits où l'utilisateur peut écrire. Sinon, la carte affiche « Vous », « Assignée » ou « Non assignée », sans inventer de nom.
+- **Décision (8 déc. 2026, backend) : reporté après V3.** Le libellé neutre « Assignée » sans nom est retenu pour V3.

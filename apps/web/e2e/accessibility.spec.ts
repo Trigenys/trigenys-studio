@@ -47,7 +47,7 @@ test("brand kits page has no serious accessibility violation", async ({ page }) 
 
 test("task page with a rendered visual has no serious accessibility violation", async ({ page }) => {
   await mockApi(page);
-  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.goto(`/tasks/${tasks[0]!.id}?tab=diffusion`);
   const section = page.getByRole("region", { name: "Visuels" });
   await section.getByRole("button", { name: "Rendre le visuel" }).click();
   await expect(section.getByRole("img")).toBeVisible();
@@ -56,7 +56,7 @@ test("task page with a rendered visual has no serious accessibility violation", 
 
 test("task page with the publication form has no serious accessibility violation", async ({ page }) => {
   await mockApi(page, { publishable: true });
-  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.goto(`/tasks/${tasks[0]!.id}?tab=diffusion`);
   await expect(page.getByRole("list", { name: "Conditions de publication" })).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });

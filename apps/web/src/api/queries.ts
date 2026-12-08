@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   Alert,
   AlertReconcileReport,
@@ -49,6 +49,7 @@ import type {
   WatchAction,
   WatchReport,
   WatchReportSummary,
+  components,
 } from "@trigenys/studio-contracts";
 import { useEffect } from "react";
 import { API_URL, ApiError, api, idempotencyKey, unwrap } from "./client";
@@ -87,6 +88,25 @@ export function useTasks(productId: string | null) {
     queryKey: keys.tasks(productId),
     queryFn: async () => unwrap(await api.GET("/tasks", { params: { query: productId ? { productId } : {} } })),
     staleTime: 30_000,
+  });
+}
+
+// Display names of the people tasks can be assigned to, for the products the
+// caller may write on (the endpoint requires content.write). Read-only;
+// unknown ids simply stay unnamed.
+export function useAssigneeNames(productIds: string[]) {
+  return useQueries({
+    queries: productIds.map((id) => ({
+      queryKey: ["products", id, "assignees"] as const,
+      queryFn: async (): Promise<components["schemas"]["Assignee"][]> => unwrap(await api.GET("/products/{id}/assignees", { params: { path: { id } } })),
+      staleTime: 5 * 60_000,
+      retry: false,
+    })),
+    combine: (results) => {
+      const names = new Map<string, string>();
+      for (const r of results) for (const a of r.data ?? []) names.set(a.id, a.name);
+      return names;
+    },
   });
 }
 

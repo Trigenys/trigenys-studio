@@ -1,13 +1,14 @@
 import type { Me } from "@trigenys/studio-contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { BrandLockup } from "./Brand";
+import { HelixMark } from "./HelixMark";
 import { authClient } from "../api/client";
 import { useAlerts } from "../api/queries";
 import { usePreferences, type DensityPreference, type ResolvedTheme } from "../theme/preferences";
 import {
   AlertsIcon,
-  BrandMarkIcon,
   DensityIcon,
   InspectorIcon,
   MoonIcon,
@@ -28,6 +29,7 @@ import {
   type NavDomain,
 } from "./shell/nav-config";
 import { ProductScope } from "./shell/ProductScope";
+import { initialsOf } from "./ui/Avatar";
 import { Kbd } from "./ui/Typography";
 
 const SIDEBAR_STORAGE_KEY = "studio:sidebar-collapsed";
@@ -38,13 +40,6 @@ function readSidebarCollapsed(): boolean {
   } catch {
     return false;
   }
-}
-
-function initialsOf(me: Me): string {
-  const source = (me.name || me.email || "TS").trim();
-  const parts = source.split(/[\s.@_-]+/).filter(Boolean);
-  if (parts.length >= 2) return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
-  return source.slice(0, 2).toUpperCase();
 }
 
 function AlertCount({ n }: { n: number }) {
@@ -72,7 +67,7 @@ const GlobalRail = memo(function GlobalRail({
     <aside className="global-rail" aria-label="Domaines">
       <div className="rail-top">
         <span className="rail-brand" aria-hidden="true">
-          <BrandMarkIcon size={18} />
+          <HelixMark size="xs" columns={8} animated={false} />
         </span>
         {domains.map((d) => {
           const Icon = d.Icon;
@@ -126,22 +121,26 @@ const SidebarChrome = memo(function SidebarChrome({
     <header className="sidebar">
       <div className="sidebar-head">
         <Link to="/today" className="brand">
-          Trigenys <span>Studio</span>
+          <BrandLockup />
         </Link>
         <span className="sidebar-domain-tag">{domainLabel}</span>
       </div>
 
       <nav className="global-nav" aria-label="Navigation principale">
-        {(domains.find((d) => d.id === activeDomainId) ?? domains[0])?.items.map((item) => {
+        {(domains.find((d) => d.id === activeDomainId) ?? domains[0])?.items.map((item, i, all) => {
           const ItemIcon = item.Icon;
+          const opensSection = item.section && item.section !== all[i - 1]?.section;
           return (
-            <NavLink key={item.to} to={item.to} className="nav-link">
-              <span className="nav-link-label">
-                {ItemIcon ? <ItemIcon size={15} /> : null}
-                <span>{item.label}</span>
-              </span>
-              {item.alerts ? <AlertCount n={openAlerts} /> : null}
-            </NavLink>
+            <Fragment key={item.to}>
+              {opensSection ? <p className="nav-group-label">{item.section}</p> : null}
+              <NavLink to={item.to} className="nav-link">
+                <span className="nav-link-label">
+                  {ItemIcon ? <ItemIcon size={15} /> : null}
+                  <span>{item.label}</span>
+                </span>
+                {item.alerts ? <AlertCount n={openAlerts} /> : null}
+              </NavLink>
+            </Fragment>
           );
         })}
       </nav>
@@ -190,7 +189,7 @@ const SidebarChrome = memo(function SidebarChrome({
       <div className="account">
         <div className="account-meta">
           <span className="account-avatar" aria-hidden="true">
-            {initialsOf(me)}
+            {initialsOf(me.name || me.email)}
           </span>
           <span className="account-name" title={me.email}>
             {me.name || me.email}

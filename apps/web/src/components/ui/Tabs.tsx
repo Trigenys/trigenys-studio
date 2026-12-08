@@ -17,11 +17,14 @@ export function Tabs({
   tabs,
   activeId,
   onChange,
+  variant = "underline",
 }: {
   ariaLabel: string;
   tabs: readonly TabItem[];
   activeId: string;
   onChange: (nextId: string) => void;
+  /** "segmented": pill group for switching views of the same object (Stitch view switcher). */
+  variant?: "underline" | "segmented";
 }) {
   const baseId = useId();
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -45,7 +48,7 @@ export function Tabs({
 
   return (
     <div>
-      <div className="ds-tablist" role="tablist" aria-label={ariaLabel}>
+      <div className="ds-tablist" role="tablist" aria-label={ariaLabel} data-variant={variant === "segmented" ? variant : undefined}>
         {tabs.map((t, i) => {
           const selected = t.id === activeId;
           return (

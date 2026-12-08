@@ -13,12 +13,20 @@ export type ViewContext = { now: Date; userId: string };
 
 // States where nothing is left to do on the task.
 const DONE = new Set<Task["state"]>(["published", "measured"]);
-const active = (t: Task) => !DONE.has(t.state);
+const active = (t: Pick<Task, "state">) => !DONE.has(t.state);
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const endOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
 
-export const isLate = (t: Task, now: Date) => active(t) && t.dueAt !== null && new Date(t.dueAt) < startOfDay(now);
+// ISO-8601 week number (weeks start on Monday, week 1 holds January 4th).
+export function isoWeek(d: Date) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 3 - ((t.getUTCDay() + 6) % 7));
+  const firstThursday = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+  return 1 + Math.round(((t.getTime() - firstThursday.getTime()) / 86_400_000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
+}
+
+export const isLate = (t: Pick<Task, "state" | "dueAt">, now: Date) => active(t) && t.dueAt !== null && new Date(t.dueAt) < startOfDay(now);
 
 export const VIEWS: View[] = [
   {

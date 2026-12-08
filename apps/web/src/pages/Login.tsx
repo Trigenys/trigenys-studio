@@ -1,8 +1,18 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { authClient } from "../api/client";
-import { BrandMarkIcon, MoonIcon, SunIcon } from "../components/icons";
+import { BrandLockup } from "../components/Brand";
+import { HelixMark } from "../components/HelixMark";
+import { DocumentIcon, EditorialIcon, EngineeringIcon, MoonIcon, RadarIcon, SunIcon } from "../components/icons";
 import { usePreferences } from "../theme/preferences";
+
+/** The four workspaces of the shell (see nav-config). */
+const SPACES = [
+  { name: "Opérations éditoriales", hint: "Calendrier, séries et publication", Icon: EditorialIcon },
+  { name: "Savoirs & documents", hint: "Bibliothèque versionnée", Icon: DocumentIcon },
+  { name: "Veille & intelligence", hint: "Rapports et actions prioritaires", Icon: RadarIcon },
+  { name: "Ingénierie & roadmaps", hint: "Jalons, backlog et portefeuille", Icon: EngineeringIcon },
+];
 
 type Status = { kind: "idle" } | { kind: "busy" } | { kind: "sent"; email: string } | { kind: "error"; message: string };
 
@@ -38,10 +48,8 @@ export function LoginPage() {
     <div className="login">
       <header className="login-topbar">
         <span className="login-brand">
-          <span className="login-brand-mark" aria-hidden="true">
-            <BrandMarkIcon size={17} />
-          </span>
-          <span>Trigenys Studio</span>
+          <HelixMark size="sm" columns={8} animated={false} />
+          <BrandLockup />
         </span>
         <button
           type="button"
@@ -53,8 +61,30 @@ export function LoginPage() {
         </button>
       </header>
       <main className="login-center" id="main">
+        <div className="login-hero">
+          <HelixMark />
+          <p className="login-hero-badge">
+            <span className="login-hero-dot" aria-hidden="true" />
+            Trigenys Enterprise OS
+          </p>
+          <p className="login-hero-title">
+            Un seul poste pour piloter ce que Trigenys <em>publie, construit et surveille.</em>
+          </p>
+          <ul className="login-spaces">
+            {SPACES.map(({ name, hint, Icon }) => (
+              <li key={name}>
+                <span className="login-space-icon">
+                  <Icon size={18} />
+                </span>
+                <span className="login-space-text">
+                  <strong>{name}</strong>
+                  <span>{hint}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
         <section className="card login-card" aria-labelledby="login-title">
-          <p className="eyebrow">Trigenys Enterprise OS</p>
           <h1 id="login-title">Connexion</h1>
           <p className="lede">Pas de mot de passe : un lien par e-mail, ou votre passkey.</p>
           <form onSubmit={sendLink} className="stack">
@@ -86,7 +116,8 @@ export function LoginPage() {
         </section>
       </main>
       <footer className="login-foot">
-        Authentification sécurisée Better Auth · Accès réservé aux opérateurs autorisés Trigenys
+        <span>Authentification sécurisée Better Auth</span>
+        <span>Accès réservé aux opérateurs autorisés Trigenys</span>
       </footer>
     </div>
   );

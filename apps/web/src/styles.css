@@ -101,14 +101,55 @@ img { max-width: 100%; }
 
 /* States */
 .state { padding: 28px 22px; border-radius: var(--r-lg); border: 1px dashed var(--line-strong); color: var(--muted); text-align: center; margin: 0; background: var(--surface); }
-.state-loading { border-style: solid; border-color: var(--line); }
-.state-error { border-style: solid; border-color: var(--danger); color: var(--text); background: var(--danger-soft); text-align: left; }
-.state-error p { margin: 0 0 12px; }
-.state-error strong { display: block; }
-.state-detail { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; }
-.spinner {
-  display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line-strong); border-top-color: var(--accent); border-radius: 50%;
-  animation: spin 0.8s linear infinite; vertical-align: -2px;
+.state-loading { border-style: solid; border-color: var(--line); display: flex; align-items: center; justify-content: center; gap: 12px; }
+
+/* Brand helix (HelixMark): two strands of binary digits in opposite phase, with depth (bordeaux front, teal back). */
+.helix { --hx-col: 13px; --hx-amp: 28px; --hx-h: 84px; --hx-t: 3s; --hx-fs: 16px; position: relative; display: inline-block; flex: none; width: calc(var(--hx-col) * var(--hx-n)); height: var(--hx-h); font-family: var(--font-sans); font-weight: 700; font-size: var(--hx-fs); line-height: 1; vertical-align: middle; }
+.helix-md { --hx-col: 9px; --hx-amp: 12px; --hx-h: 40px; --hx-t: 2.8s; --hx-fs: 11px; }
+.helix-sm { --hx-col: 9px; --hx-amp: 8px; --hx-h: 30px; --hx-t: 2.4s; --hx-fs: 11px; }
+.helix-xs { --hx-col: 4.2px; --hx-amp: 6px; --hx-h: 22px; --hx-t: 4s; --hx-fs: 7px; font-weight: 800; }
+.helix-col { --hx-phase: calc(var(--i) / var(--n) * 1.5turn); position: absolute; top: 50%; left: calc(var(--i) * var(--hx-col)); width: var(--hx-col); text-align: center; }
+.helix-strand { position: absolute; left: 0; right: 0; top: calc(var(--hx-fs) / -2); animation: helix-y var(--hx-t) ease-in-out infinite; animation-delay: calc(var(--i) / var(--n) * var(--hx-t) * -1.5); }
+.helix-b { animation-delay: calc(var(--i) / var(--n) * var(--hx-t) * -1.5 - var(--hx-t) / 2); }
+.helix-strand i { display: block; font-style: normal; animation: helix-z var(--hx-t) ease-in-out infinite; animation-delay: calc(var(--i) / var(--n) * var(--hx-t) * -1.5 - var(--hx-t) / 4); }
+.helix-b i { animation-delay: calc(var(--i) / var(--n) * var(--hx-t) * -1.5 - var(--hx-t) * 0.75); }
+.helix-a i { color: var(--accent); }
+.helix-b i { color: var(--brand-helix-teal); }
+/* Frozen helix (animated={false}, or reduced motion below): the same shape, drawn once with trigonometry. */
+.helix-static .helix-strand, .helix-static .helix-strand i { animation: none; }
+.helix-static .helix-a { transform: translateY(calc(var(--hx-amp) * sin(var(--hx-phase)))); }
+.helix-static .helix-b { transform: translateY(calc(var(--hx-amp) * -1 * sin(var(--hx-phase)))); }
+.helix-static .helix-a i { transform: scale(calc(0.92 + 0.23 * cos(var(--hx-phase)))); opacity: calc(0.68 + 0.32 * cos(var(--hx-phase))); }
+.helix-static .helix-b i { transform: scale(calc(0.92 - 0.23 * cos(var(--hx-phase)))); opacity: calc(0.68 - 0.32 * cos(var(--hx-phase))); }
+@keyframes helix-y { 0%, 100% { transform: translateY(calc(var(--hx-amp) * -1)); } 50% { transform: translateY(var(--hx-amp)); } }
+@keyframes helix-z { 0%, 100% { transform: scale(0.7); opacity: 0.35; } 50% { transform: scale(1.15); opacity: 1; } }
+
+/* Session boot: silhouette of the shell, brand mark at the centre. */
+.boot { position: fixed; inset: 0; display: grid; grid-template-columns: var(--rail-w, 56px) 232px minmax(0, 1fr); background: var(--bg); z-index: 50; }
+.boot-rail { background: var(--rail-bg); display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 18px; }
+.boot-rail span { width: 28px; height: 28px; border-radius: 8px; background: var(--rail-surface); animation: boot-pulse 1.8s ease-in-out infinite; }
+.boot-side { border-right: 1px solid var(--line); background: var(--surface); padding: 22px 16px; display: flex; flex-direction: column; gap: 14px; }
+.boot-side span { height: 10px; border-radius: 5px; background: var(--surface-3); animation: boot-pulse 1.8s ease-in-out infinite; }
+.boot-side hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+.boot-main { position: relative; display: grid; place-items: center; padding: 24px; }
+.boot-ghost { position: absolute; inset: 28px 32px auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; opacity: 0.7; }
+.boot-ghost span { height: 120px; border-radius: var(--r-lg); background: var(--surface-2); border: 1px solid var(--line); animation: boot-pulse 1.8s ease-in-out infinite; }
+.boot-ghost span:nth-child(2) { animation-delay: 0.2s; }
+.boot-ghost span:nth-child(3) { animation-delay: 0.4s; }
+.boot-center { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 36px 44px 30px; border-radius: 20px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(37, 28, 42, 0.1); text-align: center; max-width: calc(100vw - 48px); }
+.boot-label { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+.boot-code { margin: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; color: var(--muted); opacity: 0.7; }
+.boot-slow { margin: 0; font-size: 13px; color: var(--muted); }
+.boot-slow[hidden] { display: none; }
+@keyframes boot-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@media (max-width: 900px) { .boot { grid-template-columns: 1fr; } .boot-rail, .boot-side { display: none; } .boot-ghost { grid-template-columns: 1fr; } .boot-ghost span:nth-child(n+2) { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .boot-rail span, .boot-side span, .boot-ghost span { animation: none; }
+  .helix .helix-strand, .helix .helix-strand i { animation: none; }
+  .helix .helix-a { transform: translateY(calc(var(--hx-amp) * sin(var(--hx-phase)))); }
+  .helix .helix-b { transform: translateY(calc(var(--hx-amp) * -1 * sin(var(--hx-phase)))); }
+  .helix .helix-a i { transform: scale(calc(0.92 + 0.23 * cos(var(--hx-phase)))); opacity: calc(0.68 + 0.32 * cos(var(--hx-phase))); }
+  .helix .helix-b i { transform: scale(calc(0.92 - 0.23 * cos(var(--hx-phase)))); opacity: calc(0.68 - 0.32 * cos(var(--hx-phase))); }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -132,56 +173,217 @@ img { max-width: 100%; }
   min-height: 100svh;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  padding: 16px 24px 24px;
-  background: var(--bg);
+  /* Two soft brand lights behind the page: bordeaux behind the hero, turquoise under the card. */
+  background:
+    radial-gradient(42rem 30rem at 18% 38%, light-dark(rgb(127 32 68 / 0.09), rgb(200 70 125 / 0.12)), transparent 70%),
+    radial-gradient(36rem 28rem at 82% 78%, light-dark(rgb(19 143 141 / 0.1), rgb(63 184 181 / 0.1)), transparent 70%),
+    var(--bg);
 }
+/* Top bar and footer span the whole viewport; only the centre content is capped. */
 .login-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  width: min(960px, 100%);
-  margin: 0 auto;
+  padding: 10px max(24px, env(safe-area-inset-right)) 10px max(24px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
 }
-.login-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 600;
-  font-size: 15px;
-  letter-spacing: -0.02em;
-  color: var(--text);
-}
-.login-brand-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: var(--r-sm);
-  background: var(--brand-bordeaux);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
+.login-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); }
 .login-center {
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 420px);
+  align-items: center;
+  gap: clamp(32px, 6vw, 88px);
+  width: min(1040px, 100% - 48px);
+  margin: 0 auto;
   padding: 20px 0;
 }
+.login-hero { position: relative; display: grid; justify-items: start; gap: 18px; padding: 8px 0; }
+/* Faint dot grid fading out from the helix: texture without noise. */
+.login-hero::before {
+  content: "";
+  position: absolute;
+  inset: -48px -24px -48px -64px;
+  z-index: -1;
+  background-image: radial-gradient(light-dark(rgb(37 28 42 / 0.16), rgb(255 255 255 / 0.1)) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  -webkit-mask-image: radial-gradient(60% 55% at 30% 30%, #000, transparent);
+  mask-image: radial-gradient(60% 55% at 30% 30%, #000, transparent);
+  pointer-events: none;
+}
+.login-hero .helix { margin: 12px 0 22px; transform: scale(1.45); transform-origin: left center; }
+.login-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 5px 12px 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brand-teal-ink);
+}
+.login-hero-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand-helix-teal);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-helix-teal) 50%, transparent);
+  animation: login-dot 2.4s ease-out infinite;
+}
+@keyframes login-dot {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-helix-teal) 55%, transparent); }
+  80%, 100% { box-shadow: 0 0 0 7px transparent; }
+}
+.login-hero-title {
+  margin: 0;
+  max-width: 20ch;
+  font-family: var(--font-brand);
+  font-size: clamp(28px, 3.6vw, 44px);
+  line-height: 1.08;
+  letter-spacing: -0.018em;
+  color: var(--text);
+  text-wrap: balance;
+}
+/* The three verbs are set apart by the serif italic and the brand bordeaux; the rest stays in text ink. */
+.login-hero-title em {
+  font-style: italic;
+  color: light-dark(var(--brand-bordeaux), #e9a3bf);
+}
+.login-spaces { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 520px; }
+.login-spaces li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.05)), 0 1px 2px rgb(14 10 24 / 0.04);
+  transition: translate 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.login-spaces li:hover {
+  translate: 0 -2px;
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.05)), 0 10px 24px -12px rgb(14 10 24 / 0.25);
+}
+.login-space-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--accent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-bordeaux) 14%, transparent), color-mix(in srgb, var(--brand-turquoise) 14%, transparent));
+}
+.login-space-text { display: grid; gap: 1px; min-width: 0; }
+.login-space-text strong { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.login-space-text span { font-size: 12px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .login-hero-dot { animation: none; }
+  .login-spaces li { transition: none; }
+}
+@media (max-width: 900px) {
+  .login-center { grid-template-columns: 1fr; justify-items: center; align-content: center; gap: 28px; }
+  .login-hero { justify-items: center; text-align: center; }
+  .login-hero .helix { transform: none; margin-bottom: 0; }
+  .login-hero-title, .login-spaces { display: none; }
+  .login-hero::before { display: none; }
+}
+/* Card: large radius, soft diffuse shadow, translucent surface, 44px controls. */
 .login-card {
   width: min(420px, 100%);
   display: grid;
-  gap: 12px;
-  box-shadow: var(--shadow);
+  gap: 14px;
   margin-bottom: 0;
-  border-top: 3px solid var(--accent-strong);
+  padding: 36px 32px 28px;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  /* Layered shadows read as height: tight contact, mid falloff, wide ambient; the inset line is the lit top edge. */
+  box-shadow:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.1)),
+    0 1px 1px rgb(14 10 24 / 0.03),
+    0 2px 4px rgb(14 10 24 / 0.04),
+    0 8px 16px -4px rgb(14 10 24 / 0.07),
+    0 24px 48px -12px light-dark(rgb(14 10 24 / 0.14), rgb(0 0 0 / 0.45)),
+    0 56px 96px -28px light-dark(rgb(76 46 140 / 0.22), rgb(200 70 125 / 0.22));
+  justify-self: stretch;
+  position: relative;
+  animation: login-float 7s ease-in-out infinite;
 }
-.login-card h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
-.login-link { margin: 0; font-size: 13.5px; }
+/* Ground shadow: stays on the floor while the card rises, shrinking and fading with the height. */
+.login-card::after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -40px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, light-dark(rgb(14 10 24 / 0.22), rgb(200 70 125 / 0.3)), transparent);
+  filter: blur(6px);
+  pointer-events: none;
+  animation: login-float-shadow 7s ease-in-out infinite;
+}
+@keyframes login-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
+}
+@keyframes login-float-shadow {
+  0%, 100% { translate: 0 0; scale: 1; opacity: 1; }
+  50% { translate: 0 10px; scale: 0.82; opacity: 0.6; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-card, .login-card::after { animation: none; }
+}
+.login-card h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.022em; }
+.login-card .lede { margin: -6px 0 6px; font-size: 14.5px; }
+.login-card .stack { gap: 10px; }
+.login-card input {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 15px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.login-card input:hover { border-color: var(--line); }
+.login-card input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.login-card .btn { min-height: 44px; border-radius: 12px; font-size: 15px; font-weight: 500; justify-content: center; }
+.login-link { margin: 4px 0 0; font-size: 13.5px; text-align: center; }
+/* The live region stays in the DOM (so it is announced) but takes no room while empty. */
+.login-card .login-status:empty { min-height: 0; margin-top: -14px; }
+@media (max-width: 480px) {
+  .login-card { padding: 28px 20px 22px; border-radius: 18px; }
+}
 .login-status { margin: 0; min-height: 1.5em; color: var(--muted); font-size: 13.5px; }
 .login-foot {
-  width: min(960px, 100%);
-  margin: 0 auto;
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 12px max(24px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
   font-size: 12px;
   color: var(--muted);
 }
