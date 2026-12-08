@@ -1,3 +1,4 @@
+import { sendBlockedReservation, type BlockedHandoff } from "./blocked-reservation.ts";
 import { sha256Text, stableStringify } from "../../visuals/canonical.ts";
 import type { Cms, CmsArticle, CmsListQuery, CmsRevisionManifest, CmsSocialInventory } from "../types.ts";
 import { UpstreamError, upstreamJson, defaultFetch } from "../upstream.ts";
@@ -46,6 +47,10 @@ export class InsightCms implements Cms {
     this.base = base.origin;
     this.locale = options.locale ?? "fr";
     this.fetchImpl = options.fetch ?? defaultFetch;
+  }
+
+  async reserveBlockedSocialIntent(handoff: BlockedHandoff) {
+    return sendBlockedReservation(this.base,this.fetchImpl,handoff);
   }
 
   async listSocialExports(): Promise<CmsSocialInventory> {
