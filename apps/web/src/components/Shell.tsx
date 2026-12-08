@@ -2,12 +2,13 @@ import type { Me } from "@trigenys/studio-contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { BrandLockup } from "./Brand";
+import { HelixMark } from "./HelixMark";
 import { authClient } from "../api/client";
 import { useAlerts } from "../api/queries";
 import { usePreferences, type DensityPreference, type ResolvedTheme } from "../theme/preferences";
 import {
   AlertsIcon,
-  BrandMarkIcon,
   DensityIcon,
   InspectorIcon,
   MoonIcon,
@@ -66,7 +67,7 @@ const GlobalRail = memo(function GlobalRail({
     <aside className="global-rail" aria-label="Domaines">
       <div className="rail-top">
         <span className="rail-brand" aria-hidden="true">
-          <BrandMarkIcon size={18} />
+          <HelixMark size="xs" columns={8} flip={false} />
         </span>
         {domains.map((d) => {
           const Icon = d.Icon;
@@ -120,7 +121,7 @@ const SidebarChrome = memo(function SidebarChrome({
     <header className="sidebar">
       <div className="sidebar-head">
         <Link to="/today" className="brand">
-          Trigenys <span>Studio</span>
+          <BrandLockup />
         </Link>
         <span className="sidebar-domain-tag">{domainLabel}</span>
       </div>

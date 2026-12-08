@@ -1,8 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { authClient } from "../api/client";
-import { BrandMarkIcon, MoonIcon, SunIcon } from "../components/icons";
+import { BrandLockup } from "../components/Brand";
+import { HelixMark } from "../components/HelixMark";
+import { MoonIcon, SunIcon } from "../components/icons";
 import { usePreferences } from "../theme/preferences";
+
+/** The four workspaces of the shell (see nav-config). */
+const SPACES = ["Opérations éditoriales", "Savoirs & documents", "Veille & intelligence", "Ingénierie & roadmaps"];
 
 type Status = { kind: "idle" } | { kind: "busy" } | { kind: "sent"; email: string } | { kind: "error"; message: string };
 
@@ -38,10 +43,8 @@ export function LoginPage() {
     <div className="login">
       <header className="login-topbar">
         <span className="login-brand">
-          <span className="login-brand-mark" aria-hidden="true">
-            <BrandMarkIcon size={17} />
-          </span>
-          <span>Trigenys Studio</span>
+          <HelixMark size="sm" columns={8} flip={false} />
+          <BrandLockup />
         </span>
         <button
           type="button"
@@ -53,8 +56,20 @@ export function LoginPage() {
         </button>
       </header>
       <main className="login-center" id="main">
+        <div className="login-hero">
+          <HelixMark />
+          <p className="login-hero-eyebrow">Trigenys Enterprise OS</p>
+          <p className="login-hero-title">Un seul poste pour piloter ce que Trigenys publie, construit et surveille.</p>
+          <ul className="login-spaces">
+            {SPACES.map((space) => (
+              <li key={space}>{space}</li>
+            ))}
+          </ul>
+          <p className="login-hero-code" aria-hidden="true">
+            01010100 01010010 01001001
+          </p>
+        </div>
         <section className="card login-card" aria-labelledby="login-title">
-          <p className="eyebrow">Trigenys Enterprise OS</p>
           <h1 id="login-title">Connexion</h1>
           <p className="lede">Pas de mot de passe : un lien par e-mail, ou votre passkey.</p>
           <form onSubmit={sendLink} className="stack">

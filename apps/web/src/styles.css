@@ -103,17 +103,24 @@ img { max-width: 100%; }
 .state { padding: 28px 22px; border-radius: var(--r-lg); border: 1px dashed var(--line-strong); color: var(--muted); text-align: center; margin: 0; background: var(--surface); }
 .state-loading { border-style: solid; border-color: var(--line); display: flex; align-items: center; justify-content: center; gap: 12px; }
 
-/* Brand helix: two strands of binary digits in opposite phase, with depth (bordeaux front, teal back). */
-.helix { --hx-col: 13px; --hx-amp: 28px; --hx-h: 84px; --hx-t: 3s; --hx-fs: 16px; --brand-teal: #138f8d; position: relative; display: inline-block; width: calc(var(--hx-col) * 20); height: var(--hx-h); font-family: var(--font-sans); font-weight: 700; font-size: var(--hx-fs); line-height: 1; }
-.helix-sm { --hx-col: 9px; --hx-amp: 8px; --hx-h: 30px; --hx-t: 2.4s; --hx-fs: 11px; width: calc(var(--hx-col) * 10); flex: none; }
-.helix-col { position: absolute; top: 50%; left: calc(var(--i) * var(--hx-col)); width: var(--hx-col); text-align: center; }
+/* Brand helix (HelixMark): two strands of binary digits in opposite phase, with depth (bordeaux front, teal back). */
+.helix { --hx-col: 13px; --hx-amp: 28px; --hx-h: 84px; --hx-t: 3s; --hx-fs: 16px; position: relative; display: inline-block; flex: none; width: calc(var(--hx-col) * var(--hx-n)); height: var(--hx-h); font-family: var(--font-sans); font-weight: 700; font-size: var(--hx-fs); line-height: 1; vertical-align: middle; }
+.helix-md { --hx-col: 9px; --hx-amp: 12px; --hx-h: 40px; --hx-t: 2.8s; --hx-fs: 11px; }
+.helix-sm { --hx-col: 9px; --hx-amp: 8px; --hx-h: 30px; --hx-t: 2.4s; --hx-fs: 11px; }
+.helix-xs { --hx-col: 4.2px; --hx-amp: 6px; --hx-h: 22px; --hx-t: 4s; --hx-fs: 7px; font-weight: 800; }
+.helix-col { --hx-phase: calc(var(--i) / var(--n) * 1.5turn); position: absolute; top: 50%; left: calc(var(--i) * var(--hx-col)); width: var(--hx-col); text-align: center; }
 .helix-strand { position: absolute; left: 0; right: 0; top: calc(var(--hx-fs) / -2); animation: helix-y var(--hx-t) ease-in-out infinite; animation-delay: calc(var(--i) / var(--n) * var(--hx-t) * -1.5); }
 .helix-b { animation-delay: calc(var(--i) / var(--n) * var(--hx-t) * -1.5 - var(--hx-t) / 2); }
-.helix-strand i { display: block; font-style: normal; animation: helix-z var(--hx-t) ease-in-out infinite; }
-.helix-a i { color: var(--accent); }
-.helix-b i { color: var(--brand-teal); }
-.helix-strand i { animation-delay: calc(var(--i) / var(--n) * var(--hx-t) * -1.5 - var(--hx-t) / 4); }
+.helix-strand i { display: block; font-style: normal; animation: helix-z var(--hx-t) ease-in-out infinite; animation-delay: calc(var(--i) / var(--n) * var(--hx-t) * -1.5 - var(--hx-t) / 4); }
 .helix-b i { animation-delay: calc(var(--i) / var(--n) * var(--hx-t) * -1.5 - var(--hx-t) * 0.75); }
+.helix-a i { color: var(--accent); }
+.helix-b i { color: var(--brand-helix-teal); }
+/* Frozen helix (animated={false}, or reduced motion below): the same shape, drawn once with trigonometry. */
+.helix-static .helix-strand, .helix-static .helix-strand i { animation: none; }
+.helix-static .helix-a { transform: translateY(calc(var(--hx-amp) * sin(var(--hx-phase)))); }
+.helix-static .helix-b { transform: translateY(calc(var(--hx-amp) * -1 * sin(var(--hx-phase)))); }
+.helix-static .helix-a i { transform: scale(calc(0.92 + 0.23 * cos(var(--hx-phase)))); opacity: calc(0.68 + 0.32 * cos(var(--hx-phase))); }
+.helix-static .helix-b i { transform: scale(calc(0.92 - 0.23 * cos(var(--hx-phase)))); opacity: calc(0.68 - 0.32 * cos(var(--hx-phase))); }
 @keyframes helix-y { 0%, 100% { transform: translateY(calc(var(--hx-amp) * -1)); } 50% { transform: translateY(var(--hx-amp)); } }
 @keyframes helix-z { 0%, 100% { transform: scale(0.7); opacity: 0.35; } 50% { transform: scale(1.15); opacity: 1; } }
 
@@ -137,7 +144,12 @@ img { max-width: 100%; }
 @keyframes boot-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 @media (max-width: 900px) { .boot { grid-template-columns: 1fr; } .boot-rail, .boot-side { display: none; } .boot-ghost { grid-template-columns: 1fr; } .boot-ghost span:nth-child(n+2) { display: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .helix-strand, .helix-strand i, .boot-rail span, .boot-side span, .boot-ghost span { animation-play-state: paused; }
+  .boot-rail span, .boot-side span, .boot-ghost span { animation: none; }
+  .helix .helix-strand, .helix .helix-strand i { animation: none; }
+  .helix .helix-a { transform: translateY(calc(var(--hx-amp) * sin(var(--hx-phase)))); }
+  .helix .helix-b { transform: translateY(calc(var(--hx-amp) * -1 * sin(var(--hx-phase)))); }
+  .helix .helix-a i { transform: scale(calc(0.92 + 0.23 * cos(var(--hx-phase)))); opacity: calc(0.68 + 0.32 * cos(var(--hx-phase))); }
+  .helix .helix-b i { transform: scale(calc(0.92 - 0.23 * cos(var(--hx-phase)))); opacity: calc(0.68 - 0.32 * cos(var(--hx-phase))); }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -172,29 +184,29 @@ img { max-width: 100%; }
   width: min(960px, 100%);
   margin: 0 auto;
 }
-.login-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 600;
-  font-size: 15px;
-  letter-spacing: -0.02em;
-  color: var(--text);
-}
-.login-brand-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: var(--r-sm);
-  background: var(--brand-bordeaux);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
+.login-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); }
 .login-center {
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 420px);
+  align-items: center;
+  gap: clamp(32px, 6vw, 88px);
+  width: min(1040px, 100%);
+  margin: 0 auto;
   padding: 20px 0;
+}
+.login-hero { position: relative; display: grid; justify-items: start; gap: 14px; padding: 8px 0; }
+.login-hero::before { content: ""; position: absolute; inset: -60px -40px -40px -80px; z-index: -1; background: radial-gradient(closest-side, var(--accent-soft), transparent 75%); pointer-events: none; }
+.login-hero .helix { margin: 20px 0 32px; transform: scale(1.45); transform-origin: left center; }
+.login-hero-eyebrow { margin: 0; font-size: 11.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--brand-teal-ink); }
+.login-hero-title { margin: 0; max-width: 22ch; font-family: var(--font-brand); font-size: clamp(26px, 3.2vw, 38px); line-height: 1.15; letter-spacing: -0.01em; color: var(--text); text-wrap: balance; }
+.login-spaces { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.login-spaces li { padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; font-size: 12.5px; color: var(--muted); background: var(--surface); }
+.login-hero-code { margin: 10px 0 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; color: var(--muted); }
+@media (max-width: 900px) {
+  .login-center { grid-template-columns: 1fr; justify-items: center; align-content: center; gap: 28px; }
+  .login-hero { justify-items: center; text-align: center; }
+  .login-hero .helix { transform: none; margin-bottom: 0; }
+  .login-hero-title, .login-spaces, .login-hero-code { display: none; }
 }
 .login-card {
   width: min(420px, 100%);
@@ -203,6 +215,7 @@ img { max-width: 100%; }
   box-shadow: var(--shadow);
   margin-bottom: 0;
   border-top: 3px solid var(--accent-strong);
+  justify-self: stretch;
 }
 .login-card h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
 .login-link { margin: 0; font-size: 13.5px; }

@@ -21,6 +21,10 @@
   --brand-turquoise: #138f8d;
   --brand-encre: #251c2a;
   --brand-creme: #fcfafb;
+  /* Brand marks: teal ink for text, helix teal for the 0/1 strand, serif for the wordmark */
+  --brand-teal-ink: #0d6b69;
+  --brand-helix-teal: #138f8d;
+  --font-brand: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
 
   /* Typography */
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -103,6 +107,8 @@
 /* System Dark fallback when no explicit light override is set */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not(:has(> head > meta[name="color-scheme"][content="light"])) {
+    --brand-teal-ink: #63d7d3;
+    --brand-helix-teal: #3fb8b5;
     --bg: #151018;
     --canvas: #151018;
     --surface: #1e1722;
@@ -147,6 +153,8 @@
 :root[data-theme="dark"],
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   color-scheme: dark;
+  --brand-teal-ink: #63d7d3;
+  --brand-helix-teal: #3fb8b5;
   --bg: #151018;
   --canvas: #151018;
   --surface: #1e1722;
@@ -246,8 +254,8 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--r-md);
-  background: var(--brand-bordeaux);
-  color: #ffffff;
+  background: #f4eff2;
+  color: var(--brand-bordeaux);
   text-decoration: none;
   margin-bottom: 6px;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -357,10 +365,14 @@
   white-space: nowrap;
 }
 
-.brand span {
-  color: var(--accent);
-  font-weight: 600;
-}
+.brand { align-items: center; }
+.brand-lockup { display: inline-grid; justify-items: start; line-height: 1; }
+.brand-word { font-family: var(--font-brand); font-weight: 700; font-size: 19px; letter-spacing: -0.01em; color: var(--brand-word, var(--accent)); }
+.brand-product { margin-top: 3px; padding-top: 3px; border-top: 1px solid currentColor; font-size: 9px; font-weight: 600; letter-spacing: 0.32em; text-transform: uppercase; color: var(--brand-teal-ink); }
+.brand-lockup-lg .brand-word { font-size: 34px; }
+.brand-lockup-lg .brand-product { font-size: 12px; }
+.rail-brand .helix-a i { color: var(--brand-bordeaux); }
+.rail-brand .helix-b i { color: #138f8d; }
 
 .sidebar-domain-tag {
   flex: none;
