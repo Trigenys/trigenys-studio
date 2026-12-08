@@ -3,7 +3,7 @@ import type { Db, Tx } from "../db/client.ts";
 import { delivery, deliveryAttempt, socialAccount, type ATTEMPT_TRIGGERS } from "../db/schema.ts";
 import { isSocialChannel, type Publisher, type PublishResult, type RemotePost } from "../integrations/types.ts";
 import { loadSnapshot } from "../pipeline/engine.ts";
-import { checkDeliveryReadiness, firstFailure, type SocialAccountRow } from "./readiness.ts";
+import { checkDeliveryReadiness, firstFailure, INSIGHT_PRODUCER_BLOCK, type SocialAccountRow } from "./readiness.ts";
 import { settleTask } from "./settle.ts";
 
 // Transactional outbox for deliveries, in three phases per row:
@@ -27,7 +27,8 @@ export type DispatchOptions = {
   limit?: number;
   leadMinutes?: number;
   leaseMinutes?: number;
-  // Explicit cutover gate for Insight; the existing producer remains authoritative.
+  // Simulation may explicitly disable Insight. The direct Buffer adapter is
+  // never authorized to create Insight posts until a coordinated cutover.
   insightPublishingEnabled?: boolean;
 };
 
@@ -89,7 +90,7 @@ export async function dispatch(options: DispatchOptions): Promise<DispatchReport
     .limit(limit);
 
   for (const { id } of candidates) {
-    const claimed = await db.transaction((tx) => claim(tx, id, now(), leadMs, leaseMs, options.trigger, report, options.insightPublishingEnabled ?? true));
+    const claimed = await db.transaction((tx) => claim(tx, id, now(), leadMs, leaseMs, options.trigger, report, publisher.name !== "buffer" && (options.insightPublishingEnabled ?? true)));
     if (!claimed) continue;
     report.claimed += 1;
 
@@ -184,7 +185,7 @@ async function claim(
   // Only when sending for the first time: a stuck delivery is reconciled on
   // what the provider already holds, whatever the task looks like now.
   if (!stuck) {
-    if (account.productId === "insight" && !insightPublishingEnabled) return fail("Insight publishing is disabled until the coordinated producer cutover");
+    if (s.task.productId === "insight" && !insightPublishingEnabled) return fail(INSIGHT_PRODUCER_BLOCK);
     const readiness = await checkDeliveryReadiness(tx, s, account, row.scheduledAt, null, now, { forDispatch: true });
     if (!readiness.ready) return fail(firstFailure(readiness) ?? "Not ready");
     if (s.latestVersion?.id !== row.contentVersionId || s.latestApproval?.id !== row.approvalId) {

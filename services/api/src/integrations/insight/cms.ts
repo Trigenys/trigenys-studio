@@ -1,5 +1,6 @@
-import type { Cms, CmsArticle, CmsListQuery, CmsRevisionManifest } from "../types.ts";
+import type { Cms, CmsArticle, CmsListQuery, CmsRevisionManifest, CmsSocialInventory } from "../types.ts";
 import { UpstreamError, upstreamJson, defaultFetch } from "../upstream.ts";
+import { readInsightSocialInventory } from "./social-inventory.ts";
 
 // Trigenys Insight CMS, read through its automation endpoint
 // (`POST {base}/api/editorial-os`, operation "list-posts", service bearer).
@@ -44,6 +45,10 @@ export class InsightCms implements Cms {
     this.base = base.origin;
     this.locale = options.locale ?? "fr";
     this.fetchImpl = options.fetch ?? defaultFetch;
+  }
+
+  async listSocialExports(): Promise<CmsSocialInventory> {
+    return readInsightSocialInventory(this.base, this.token, this.fetchImpl);
   }
 
   async getRevisionManifest(postId: number): Promise<CmsRevisionManifest> {

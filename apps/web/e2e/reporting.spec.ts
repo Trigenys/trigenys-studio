@@ -112,3 +112,18 @@ test("historical exports do not imply a live or mapped social account", async ({
   await expect(inventory.getByText(/Référence Buffer historique : ch-insight-linkedin/)).toBeVisible();
   await expect(inventory.getByRole("link", { name: "Gérer les comptes sociaux" })).toBeVisible();
 });
+
+test("operator sees observed sent failure without retry authority", async ({ page }) => {
+  await mockApi(page, { socialInventory: {
+    observedAt:"2026-12-08T08:00:00Z",complete:true,total:3,
+    accounts:[{accountRef:"channel1",name:"Insight",channel:"linkedin",states:{failed:3}}],
+    reconciliation:{sourceMatched:3,mappingMatched:2,linkedExports:0,observedSent:1,
+      failedObservedSent:1,existingRemote:1,unconfirmedRemote:1,identityConflicts:0},
+  } });
+  await page.goto("/reports");
+  const section=page.getByRole("region",{name:"Rapprochement des exports"});
+  await expect(section.getByText("Articles sources concordants", {exact:false})).toBeVisible();
+  await expect(section.getByText("Ne pas relancer.",{exact:false})).toBeVisible();
+  await expect(section.getByText("Aucun droit de relance ou de publication",{exact:false})).toBeVisible();
+  await expect(section.getByRole("button")).toHaveCount(0);
+});

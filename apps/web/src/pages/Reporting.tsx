@@ -250,6 +250,15 @@ function SocialInventory({ inventory, admin }: { inventory: EditorialReport["soc
     {!inventory ? <Empty>Inventaire social indisponible.</Empty> : <>
       <p>{inventory.total} enregistrements annoncés par Insight · consulté le {dateFmt.format(new Date(inventory.observedAt))}</p>
       {!inventory.complete ? <p className="muted">Inventaire partiel : ne pas utiliser ces compteurs comme bilan contractuel.</p> : null}
+      {inventory.reconciliation ? <section className="kit-card stack" aria-label="Rapprochement des exports">
+        <h3>Rapprochement des exports</h3>
+        <p>Articles sources concordants : <strong>{inventory.reconciliation.sourceMatched} / {inventory.total}</strong></p>
+        <p>Comptes associés : <strong>{inventory.reconciliation.mappingMatched} / {inventory.total}</strong> · Exports liés à une tâche : <strong>{inventory.reconciliation.linkedExports}</strong></p>
+        <p>Statut distant envoyé observé : <strong>{inventory.reconciliation.observedSent}</strong> · Identifiant distant existant (hors envoyés) : <strong>{inventory.reconciliation.existingRemote}</strong> · État distant non confirmé : <strong>{inventory.reconciliation.unconfirmedRemote}</strong></p>
+        {inventory.reconciliation.failedObservedSent > 0 ? <p role="status">Attention : {inventory.reconciliation.failedObservedSent} échec(s) local(aux) avec statut distant envoyé. Ne pas relancer.</p> : null}
+        {inventory.reconciliation.identityConflicts > 0 ? <p role="status">Conflits d'identité : {inventory.reconciliation.identityConflicts}. À vérifier.</p> : null}
+        <p className="muted">Relevé borné non transactionnel, en lecture seule. Aucun droit de relance ou de publication ; absence de preuve ne signifie pas absence de diffusion.</p>
+      </section> : <p className="muted">Rapprochement détaillé indisponible.</p>}
       {mappings.isError ? <p role="status">Rapprochement Studio indisponible.</p> : null}
       {inventory.accounts.map(a => {
         const match = a.accountRef ? mappings.data?.find(m => m.provider === "buffer" && m.externalRef === a.accountRef && m.channel === a.channel) : undefined;

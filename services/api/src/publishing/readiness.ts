@@ -23,6 +23,7 @@ export type ReadinessOptions = {
   // The outbox checks a delivery that is already due: the window is the date's
   // presence, not its position relative to now.
   forDispatch?: boolean;
+  insightPublishingEnabled?: boolean;
 };
 
 const ok = (reason: string): ReadinessCheck => ({ ok: true, reason });
@@ -72,6 +73,7 @@ export async function checkReadiness(
 
 export const firstFailure = (r: Readiness): string | null => Object.values(r.checks).find((c) => !c.ok)?.reason ?? null;
 
+export const INSIGHT_PRODUCER_BLOCK = "Insight publishing is disabled until the coordinated producer cutover";
 export const SERIES_DELIVERY_BLOCK = "Editorial series requires verified publication of the approved CMS revision before social distribution";
 
 // The generic social publisher is not the owner of series publication.
@@ -90,6 +92,8 @@ export async function checkDeliveryReadiness(
   const result = await checkReadiness(s, account, scheduledAt, principal, now, options);
   const [episode] = await db.select({ key: editorialEpisode.episodeKey }).from(editorialEpisode)
     .where(and(eq(editorialEpisode.productId, s.task.productId), eq(editorialEpisode.taskId, s.task.id))).limit(1);
-  if (!episode) return result;
-  return { ready: false, checks: { ...result.checks, permission: ko(SERIES_DELIVERY_BLOCK) } };
+  if (episode) return { ready: false, checks: { ...result.checks, permission: ko(SERIES_DELIVERY_BLOCK) } };
+  if (s.task.productId === "insight" && options.insightPublishingEnabled === false)
+    return { ready: false, checks: { ...result.checks, permission: ko(INSIGHT_PRODUCER_BLOCK) } };
+  return result;
 }

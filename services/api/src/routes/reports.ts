@@ -170,7 +170,7 @@ export const reportRoutes = new OpenAPIHono<AppEnv>()
     const month = q.month ?? monthOf(now);
     const report = await buildOperationalReport(db, { month, productIds, now });
     const weeklyEvidence = await weeklyDeliveryEvidence(db, month, productIds);
-    const [seoSummary, socialInventory] = await Promise.all([readSeoSummary(c.env, products.map(p => p.id)), readSocialInventory(c.env, products.map(p => p.id))]);
+    const [seoSummary, socialInventory] = await Promise.all([readSeoSummary(c.env, products.map(p => p.id)), readSocialInventory(c.env, products.map(p => p.id), undefined, db)]);
     const verified = await verifiedSection(db, c.var.integrations.metrics, {
       productIds: products.map((p) => p.id),
       sentDeliveryIds: report.sentDeliveryIds,
