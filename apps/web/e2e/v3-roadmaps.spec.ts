@@ -18,23 +18,27 @@ test.describe("FE-05 — Roadmaps", () => {
     await mockRoadmaps(page);
   });
 
-  test("the masthead states sync status and shows progress per phase", async ({ page }) => {
+  test("the header states the source, sync status and progress per phase", async ({ page }) => {
     await page.goto("/roadmaps");
-    const masthead = page.getByRole("region", { name: "SchoolOS" });
-    await expect(masthead.getByRole("status")).toContainText("Synchronisé avec GitHub");
-    await expect(masthead.getByRole("link", { name: "Roadmap officielle GitHub" })).toHaveAttribute("href", schoolRoadmap.sourceUrl);
-    const track = masthead.getByRole("list", { name: "Progression des phases" });
-    await expect(track.getByRole("listitem")).toHaveCount(3);
-    await expect(track.getByRole("listitem").nth(0)).toContainText("2/2 préparés");
-    await expect(track.getByRole("listitem").nth(1)).toContainText("Phase actuelle");
-    await expect(track.getByRole("listitem").nth(1)).toContainText("1/3 préparés · 1 partiel");
-    await expect(track.getByRole("listitem").nth(2)).toContainText("Prochaine étape");
+    await expect(page.getByRole("heading", { level: 1, name: "Roadmap d'exécution — SchoolOS" })).toBeVisible();
+    await expect(page.getByText("example/schoolos → SchoolOS — Delivery")).toBeVisible();
+    await expect(page.getByRole("status")).toContainText("Synchronisé avec GitHub");
+    await expect(page.getByText("3 / 7", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Roadmap officielle GitHub/ })).toHaveAttribute("href", schoolRoadmap.sourceUrl);
+    const phases = page.getByRole("list", { name: "Phases de la roadmap" }).getByRole("listitem").filter({ has: page.locator("summary") });
+    await expect(phases).toHaveCount(3);
+    await expect(phases.nth(0).locator("summary")).toContainText("PH-01");
+    await expect(phases.nth(0).locator("summary")).toContainText("2 / 2");
+    await expect(phases.nth(0).locator("summary")).toContainText("Préparée");
+    await expect(phases.nth(1).locator("summary")).toContainText("1 / 3");
+    await expect(phases.nth(1).locator("summary")).toContainText("Phase actuelle");
+    await expect(phases.nth(2).locator("summary")).toContainText("Prochaine étape");
   });
 
   test("a stale snapshot is announced as the last known state", async ({ page }) => {
     await mockRoadmaps(page, [{ ...schoolRoadmap, syncStatus: "stale" }]);
     await page.goto("/roadmaps");
-    await expect(page.getByRole("region", { name: "SchoolOS" }).getByRole("status")).toContainText("Dernier état connu");
+    await expect(page.getByRole("status")).toContainText("Dernier état connu");
   });
 
   test("phases tab opens current and next phases, filters tasks and lists forecast windows", async ({ page }) => {
@@ -42,7 +46,9 @@ test.describe("FE-05 — Roadmaps", () => {
     await expect(page.getByRole("tab", { name: /Phases & jalons/ })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByText("Cahier de liaison")).toBeVisible();
     await expect(page.getByText("Authentification SSO")).toBeHidden();
-    await expect(page.getByRole("complementary", { name: "Fenêtres prévisionnelles" })).toContainText("Pilote parents sur deux écoles");
+    const context = page.getByRole("complementary", { name: "Contexte de la roadmap" });
+    await expect(context.getByRole("region", { name: "Fenêtres prévisionnelles" })).toContainText("Pilote parents sur deux écoles");
+    await expect(context.getByRole("region", { name: "Avancement" })).toContainText("PH-02 · Portail parents");
 
     await page.getByLabel("Rechercher une phase ou une tâche").fill("bulletins");
     await expect(page.getByText("Bulletins", { exact: true })).toBeVisible();
@@ -59,28 +65,37 @@ test.describe("FE-05 — Roadmaps", () => {
     await expect(page.getByRole("tab", { name: /Backlog GitHub/ })).toHaveAttribute("aria-selected", "true");
   });
 
-  test("backlog defaults to open issues and filters by state and text", async ({ page }) => {
+  test("backlog groups open issues by phase, priority first, and filters by state and text", async ({ page }) => {
     await page.goto("/roadmaps?tab=backlog");
-    const table = page.getByRole("table", { name: "Backlog GitHub" });
-    await expect(table.getByRole("link")).toHaveCount(3);
+    const backlog = page.getByRole("region", { name: "Backlog GitHub" });
+    await expect(backlog.getByRole("link")).toHaveCount(3);
+    const current = backlog.getByRole("region", { name: "PH-02 · Portail parents" });
+    await expect(current.getByRole("listitem")).toHaveCount(2);
+    await expect(current.getByRole("listitem").nth(0)).toContainText("#38");
+    await expect(current.getByRole("listitem").nth(0)).toContainText("P1");
+    await expect(current.getByRole("listitem").nth(0)).toContainText("Epic");
     await page.getByRole("button", { name: "Fermées (1)" }).click();
-    await expect(table.getByRole("link", { name: /#35/ })).toHaveAttribute("href", /issues\/35$/);
+    await expect(backlog.getByRole("link", { name: "SSO : déconnexion globale" })).toHaveAttribute("href", /issues\/35$/);
     await page.getByRole("button", { name: "Toutes (4)" }).click();
     await page.getByLabel("Rechercher une issue").fill("csv");
-    await expect(table.getByRole("link")).toHaveCount(1);
-    await expect(table).toContainText("Grilles : import CSV");
+    await expect(backlog.getByRole("link")).toHaveCount(1);
+    await expect(backlog.getByRole("region", { name: "PH-03 · Évaluations" })).toContainText("Grilles : import CSV");
+    await page.getByLabel("Rechercher une issue").fill("zzz");
+    await expect(backlog).toContainText("Aucune issue ne correspond aux filtres.");
+    await expect(page.getByRole("complementary", { name: "Synthèse du backlog" })).toContainText("Epics ouverts");
   });
 
   test("portfolio ranks products by health, riskiest first", async ({ page }) => {
     await page.goto("/roadmaps?tab=portfolio");
-    const table = page.getByRole("table", { name: "Santé des produits" });
-    const rows = table.getByRole("row").filter({ hasText: "Trigenys" });
-    await expect(rows).toHaveCount(3);
-    await expect(rows.nth(0)).toContainText("Trigenys Studio");
-    await expect(rows.nth(0)).toContainText("À risque");
-    await expect(rows.nth(0)).toContainText("2 dont 1 P1");
-    await expect(rows.nth(1)).toContainText("À surveiller");
-    await expect(rows.nth(2)).toContainText("Sain");
+    const cards = page.getByRole("list", { name: "Produits, du plus à risque au plus sain" }).getByRole("listitem");
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(0)).toContainText("Trigenys Studio");
+    await expect(cards.nth(0)).toContainText("À risque");
+    await expect(cards.nth(0)).toContainText("2 alertes dont 1 P1 · 1 publication en échec");
+    await expect(cards.nth(0).getByRole("link", { name: "Ouvrir Trigenys Studio" })).toHaveAttribute("href", "/today?product=studio");
+    await expect(cards.nth(1)).toContainText("À surveiller");
+    await expect(cards.nth(2)).toContainText("Sain");
+    await expect(page.getByText("1 à risque", { exact: true })).toBeVisible();
   });
 
   test("portfolio health reports a failed load with a retry", async ({ page }) => {
@@ -91,7 +106,7 @@ test.describe("FE-05 — Roadmaps", () => {
     );
     await page.goto("/roadmaps?tab=portfolio");
     await expect(page.getByRole("button", { name: "Réessayer" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Santé des produits" })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Produits, du plus à risque au plus sain" })).toHaveCount(0);
   });
 
   test("several projects get a switcher that keeps the choice in the URL", async ({ page }) => {
@@ -100,8 +115,8 @@ test.describe("FE-05 — Roadmaps", () => {
     const projects = page.getByRole("navigation", { name: "Projets" });
     await projects.getByRole("button", { name: "Insight" }).click();
     await expect(page).toHaveURL(/project=insight/);
-    await expect(page.getByRole("heading", { level: 2, name: "Insight" })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Progression des phases" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Roadmap d'exécution — Insight" })).toBeVisible();
+    await expect(page.getByText("Aucune phase publiée")).toBeVisible();
   });
 
   for (const scheme of ["light", "dark"] as const) {
