@@ -17,6 +17,7 @@ import {
 } from "./icons";
 import { Breadcrumb } from "./shell/Breadcrumb";
 import { CommandPalette } from "./shell/CommandPalette";
+import { InboxBell } from "./shell/InboxBell";
 import { InspectorPanel } from "./shell/InspectorPanel";
 import {
   getAuthorizedDomains,
@@ -386,21 +387,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
               <Kbd aria-hidden="true">Ctrl K</Kbd>
             </button>
 
-            <button
-              type="button"
-              className="topbar-icon-btn"
-              onClick={() => navigate("/alerts")}
-              title="Centre de notifications"
-            >
-              <AlertsIcon size={16} />
-              <span className="visually-hidden">Centre de notifications</span>
-              {openAlerts > 0 ? (
-                <>
-                  <span className="topbar-badge">{openAlerts}</span>
-                  <span className="visually-hidden"> alertes ouvertes</span>
-                </>
-              ) : null}
-            </button>
+            <InboxBell fallbackCount={openAlerts} />
 
             <button
               type="button"
