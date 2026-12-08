@@ -115,3 +115,36 @@ test.describe("FE-01 & FE-02 — V3 Design System & Application Shell", () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+test.describe("contextual sidebar", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("the sidebar lists only the domain chosen in the rail", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await page.goto("/today");
+    const nav = page.getByRole("navigation", { name: "Navigation principale" });
+    const rail = page.getByRole("complementary", { name: "Domaines" });
+    await expect(nav.getByRole("link", { name: "Ma journée" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Roadmaps" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Kits de marque" })).toHaveCount(0);
+
+    await rail.getByRole("button", { name: "Espace Réglages & Gouvernance" }).click();
+    await expect(page).toHaveURL(/\/brand-kits$/);
+    await expect(nav.getByRole("link")).toHaveText(["Kits de marque", "Comptes sociaux"]);
+
+    await rail.getByRole("button", { name: "Espace Ingénierie & Roadmaps" }).click();
+    await expect(page).toHaveURL(/\/roadmaps$/);
+    await expect(nav.getByRole("link")).toHaveText(["Roadmaps"]);
+    await expect(rail.getByRole("button", { name: "Espace Ingénierie & Roadmaps" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("deep links resolve their domain from the navigation config", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await page.goto("/late");
+    await expect(page.getByRole("complementary", { name: "Domaines" }).getByRole("button", { name: "Espace Opérations éditoriales" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Ma journée" })).toBeVisible();
+  });
+});

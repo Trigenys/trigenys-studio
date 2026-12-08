@@ -379,23 +379,6 @@
   flex: 1;
 }
 
-.nav-section {
-  margin: 12px 8px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.nav-section:first-child {
-  margin-top: 2px;
-}
-
-.nav-section[data-active-domain="true"] {
-  color: var(--accent);
-}
-
 .nav-link {
   display: flex;
   align-items: center;
