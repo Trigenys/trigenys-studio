@@ -122,7 +122,10 @@ const fromArticle = (a: CmsArticle): Incoming => ({
   url: a.url,
   summary: a.excerpt,
   sources: a.url ? [a.url] : [],
-  payload: { locale: a.locale, status: a.status, publishedAt: a.publishedAt, updatedAt: a.updatedAt },
+  // Latest revision status does not establish public visibility. Preserve
+  // the explicit upstream fact (including false); legacy adapters stay unknown.
+  payload: { locale: a.locale, status: a.status, publishedAt: a.publishedAt, updatedAt: a.updatedAt,
+    ...(typeof a.isPublic === "boolean" ? { isPublic: a.isPublic } : {}) },
   observedAt: new Date(a.status === "published" && a.url ? (a.publishedAt ?? a.updatedAt) : a.updatedAt),
 });
 
