@@ -100,6 +100,7 @@ export interface Cms {
   readonly name: string;
   listArticles(query: CmsListQuery): Promise<CmsArticle[]>;
   getRevisionManifest?(postId: number): Promise<CmsRevisionManifest>;
+  getPublishedRevisionManifest?(postId: number): Promise<CmsRevisionManifest>;
   listSocialExports?(): Promise<CmsSocialInventory>;
 }
 
