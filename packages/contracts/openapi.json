@@ -3486,6 +3486,53 @@
                     "states"
                   ]
                 }
+              },
+              "reconciliation": {
+                "type": "object",
+                "properties": {
+                  "sourceMatched": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "mappingMatched": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "linkedExports": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "observedSent": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "failedObservedSent": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "existingRemote": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "unconfirmedRemote": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "identityConflicts": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "sourceMatched",
+                  "mappingMatched",
+                  "linkedExports",
+                  "observedSent",
+                  "failedObservedSent",
+                  "existingRemote",
+                  "unconfirmedRemote",
+                  "identityConflicts"
+                ]
               }
             },
             "required": [
