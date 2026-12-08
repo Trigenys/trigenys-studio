@@ -17,6 +17,7 @@ import { OrganisationPage } from "./pages/Organisation";
 import { RoadmapsPage } from "./pages/Roadmaps";
 import { SocialAccountsPage } from "./pages/SocialAccounts";
 import { TaskPage } from "./pages/TaskPage";
+import { SettingsPage } from "./pages/Settings";
 import { WatchPage } from "./pages/Watch";
 import { PreferencesProvider } from "./theme/preferences";
 
@@ -51,6 +52,7 @@ function Authenticated() {
         <Route path="alerts" element={<AlertsPage me={me.data} />} />
         <Route path="roadmaps" element={<RoadmapsPage me={me.data} />} />
         <Route path="watch" element={<WatchPage me={me.data} />} />
+        <Route path="settings" element={<SettingsPage me={me.data} />} />
         <Route path=":view" element={<DashboardPage me={me.data} />} />
       </Routes>
     </Shell>

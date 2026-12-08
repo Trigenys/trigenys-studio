@@ -128,6 +128,7 @@ const VIEW_TITLES: Record<string, string> = {
   "/brand-kits": "Kits de marque",
   "/social-accounts": "Comptes sociaux",
   "/organisation": "Produits du portefeuille",
+  "/settings": "Paramètres",
 };
 
 const matches = (pathname: string, to: string) => pathname === to || pathname.startsWith(to + "/");

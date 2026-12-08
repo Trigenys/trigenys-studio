@@ -83,10 +83,10 @@ img { max-width: 100%; }
 .nav-link[aria-current="page"] .count { background: var(--accent-strong); color: var(--on-accent); }
 .search { display: grid; gap: 4px; padding-bottom: 8px; flex: 1 1 220px; max-width: 320px; }
 .search label { font-size: 12px; font-weight: 500; color: var(--muted); }
-.search input, .stack input, .stack textarea, .stack select {
+.search input, .stack input, .stack textarea, .stack select, .set-field input, .set-field select {
   width: 100%; padding: 7px var(--ctrl-px); min-height: var(--ctrl-h); border-radius: var(--r-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
 }
-.search input:focus-visible, .stack input:focus-visible, .stack textarea:focus-visible, .stack select:focus-visible { border-color: var(--accent); }
+.search input:focus-visible, .stack input:focus-visible, .stack textarea:focus-visible, .stack select:focus-visible, .set-field input:focus-visible, .set-field select:focus-visible { border-color: var(--accent); }
 
 .task-list { list-style: none; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
 .task + .task { border-top: 1px solid var(--line); }
@@ -188,7 +188,7 @@ img { max-width: 100%; }
 
 /* Editorial forms */
 .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
-.stack select { appearance: auto; }
+.stack select, .set-field select { appearance: auto; }
 .stack h3 { margin: 12px 0 0; font-size: 15px; }
 .check { display: flex; align-items: center; gap: 8px; min-height: var(--ctrl-h); color: var(--muted); font-size: 13px; }
 .check input { width: 18px; height: 18px; min-height: 0; accent-color: var(--accent-strong); }

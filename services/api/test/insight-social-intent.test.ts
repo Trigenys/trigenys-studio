@@ -2,7 +2,7 @@ import { describe,expect,it } from "vitest";
 import { eq } from "drizzle-orm";
 import { approval, contentVersion, importItem, product, socialAccount, task } from "../src/db/schema.ts";
 import { sha256 } from "../src/pipeline/engine.ts";
-import { deriveInitialSocialIntent, observeApprovedPublicRevision } from "../src/publishing/insight-social-intent.ts";
+import { deriveInitialSocialIntent, observeApprovedPublicRevision, hashSocialIntentReview, SocialIntentReview } from "../src/publishing/insight-social-intent.ts";
 import { createHarness } from "./support/harness.ts";
 import type { Cms } from "../src/integrations/types.ts";
 import { stableStringify } from "../src/visuals/canonical.ts";
@@ -22,8 +22,9 @@ describe("review-bound initial Insight intent",()=>{
       const localeHashes={fr:"a".repeat(64),en:"b".repeat(64)};
       const algorithm="insight-post-document-v1-sha256" as const;
       const documentHash=await sha256(stableStringify({algorithm,postId:42,localeHashes}));
-      const reviewed={contract:"insight-social-intent-review-v1",postId:42,locale:"fr",accountId:account!.id,
-        channelId:"fixture-channel",channel:"linkedin",documentHash,text:"Reviewed social text"};
+      const reviewed={contract:"insight-social-intent-review-v2",postId:42,locale:"fr",accountId:account!.id,
+        channelId:"fixture-channel",channel:"linkedin",documentHash,text:"Reviewed social text",mediaId:7,imageSha256:"a".repeat(64),
+        imageURL:"https://insight.example/media/fixture.png",altText:"Reviewed banner",mimeType:"image/png"};
       const body=JSON.stringify(reviewed);
       const [v]=await h.db.insert(contentVersion).values({taskId:t!.id,n:1,channel:"linkedin",body,contentHash:await sha256(body)}).returning();
       const [a]=await h.db.insert(approval).values({taskId:t!.id,contentVersionId:v!.id,contentHash:v!.contentHash,
@@ -66,4 +67,27 @@ describe("review-bound initial Insight intent",()=>{
       await expect(read()).rejects.toMatchObject({status:409});
     } finally {await h.close()}
   });
+});
+
+// Shared fixed vector independently computed from sorted UTF-8 JSON.
+it("matches the Insight v2 cross-runtime golden contract",async()=>{
+  const vector={
+  "reviewBody": "{\"accountId\":\"11111111-1111-4111-8111-111111111111\",\"altText\":\"Bannière approuvée\",\"channel\":\"facebook\",\"channelId\":\"fixture-channel\",\"contract\":\"insight-social-intent-review-v2\",\"documentHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"imageSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"imageURL\":\"https://insight.trigenys.com/media/fixture.png\",\"locale\":\"fr\",\"mediaId\":7,\"mimeType\":\"image/png\",\"postId\":42,\"text\":\"Épreuve — texte approuvé\\nhttps://insight.trigenys.com/fr/posts/fixture\"}",
+  "taskId": "22222222-2222-4222-8222-222222222222",
+  "approvalId": "33333333-3333-4333-8333-333333333333",
+  "contentVersionId": "44444444-4444-4444-8444-444444444444",
+  "assetSetHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "contentHash": "d5eafd8db2f866c3a1a43bcb25d1bf670349e857a9d92697ead8b78a00f75972",
+  "providerPayloadSha256": "ebd9b7b39c3bda865f4bd7a2e1cddf371d951ec6194ed22273c6cdba26e71094",
+  "payloadSha256": "b3367818c53840d438b4289e9dcc255bed18648b741a0a585feab5a1de58d7ac"
+};
+  const {reviewBody,providerPayloadSha256,payloadSha256,...binding}=vector;
+  const review=SocialIntentReview.parse(JSON.parse(reviewBody));
+  expect(await sha256(reviewBody)).toBe(binding.contentHash);
+  expect(await hashSocialIntentReview(review,binding)).toEqual({providerPayloadSha256,payloadSha256});
+  for(const changed of [{...review,text:review.text+"!"},{...review,imageSha256:"d".repeat(64)},{...review,altText:"Changed"},{...review,channelId:"other"}]) {
+    const result=await hashSocialIntentReview(changed,binding);
+    expect(result.providerPayloadSha256).not.toBe(providerPayloadSha256);
+    expect(result.payloadSha256).not.toBe(payloadSha256);
+  }
 });
