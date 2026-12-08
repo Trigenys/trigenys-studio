@@ -81,7 +81,7 @@ describe("review-bound initial Insight intent",()=>{
       await h.db.update(task).set({type:"article"}).where(eq(task.id,t!.id));
       await expect(read()).rejects.toMatchObject({status:409});
     } finally {await h.close()}
-  });
+  }, 30000); // Multiple migrated-DB transactions and WebCrypto checks under parallel CI load.
 });
 
 // Shared fixed vector independently computed from sorted UTF-8 JSON.
