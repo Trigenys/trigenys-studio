@@ -6,6 +6,7 @@ import "./project-planning.css";
 import { RiskForecast } from "./RiskForecast";
 import { CalendarGantt } from "./PlanningVisuals";
 import { ScenarioEditor } from "./ScenarioEditor";
+import { ExecutionReview } from "./ExecutionReview";
 
 type Source=RoadmapSnapshot & {planning:NonNullable<RoadmapSnapshot["planning"]>};
 type Result=ReturnType<typeof optimizePortfolio>;
@@ -72,6 +73,10 @@ export function PortfolioPlanning({roadmaps}:{roadmaps:RoadmapSnapshot[]}) {
     <h3>Capacités et goulots potentiels</h3>
     <ul>{[...result.loads].sort((a,b)=>b.occupiedWeeks-a.occupiedWeeks).map(l=><li key={l.id}>{l.id} : {fmt(l.effort)} h · {fmt(l.hoursPerWeek)} h/sem. · {fmt(l.occupiedWeeks)} semaines occupées · occupation {fmt(result.scheduledWeeks?100*l.occupiedWeeks/result.scheduledWeeks:0)} %</li>)}</ul>
     {lastInput===draft&&<RiskForecast key={lastInput} inputs={sources.map(r=>({id:r.id,plan:parsePlan(r.planning)}))} scenario={lastInput}/>}
+    {lastInput===draft&&<ExecutionReview key={lastInput} inputs={sources.map(r=>({id:r.id,plan:parsePlan(r.planning)}))} scenario={lastInput} jobs={result.placements}
+     initialOrigin={sources.filter(s=>result.projects.some(p=>p.id===s.id)).map(s=>s.planning.asOf).sort()[0]??""}
+     initialDeadline={(()=>{const targets=sources.filter(s=>result.projects.some(p=>p.id===s.id)).map(s=>s.planning.targetDate);return targets.length>0&&targets.every(t=>t===targets[0])?targets[0]??"":"";})()}
+     projectTitles={Object.fromEntries(sources.map(s=>[s.id,s.title]))}/>}
     <h3>Gantt du portefeuille</h3>
     <CalendarGantt label="Gantt multiprojet" origin={sources.map(s=>s.planning.asOf).sort()[0]??""} weeks={result.scheduledWeeks} rows={result.placements.map(j=>({...j,title:(sources.find(s=>s.id===j.projectId)?.title??j.projectId)+" · "+j.activityId+" — "+j.title,resource:j.pool}))}/>
    </>}
