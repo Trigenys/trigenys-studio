@@ -12,6 +12,7 @@ import {
   ReportsIcon,
   SeriesIcon,
   SettingsIcon,
+  ShieldIcon,
   TeamIcon,
   TodayIcon,
   type IconProps,
@@ -50,6 +51,7 @@ export const SETTINGS_ITEMS: readonly NavEntry[] = [
   { to: "/social-accounts", label: "Comptes sociaux" },
   { to: "/organisation", label: "Produits", Icon: ProductsIcon, requires: "roadmapAdmin" },
   { to: "/team", label: "Équipe & rôles", Icon: TeamIcon, requires: "roadmapAdmin" },
+  { to: "/governance", label: "Audit & intégrations", Icon: ShieldIcon, requires: "roadmapAdmin" },
 ];
 
 export function getPermissions(me: Me) {
@@ -141,6 +143,7 @@ const VIEW_TITLES: Record<string, string> = {
   "/social-accounts": "Comptes sociaux",
   "/organisation": "Produits du portefeuille",
   "/team": "Équipe & rôles",
+  "/governance": "Audit & intégrations",
   "/settings": "Paramètres",
 };
 
