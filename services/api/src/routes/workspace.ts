@@ -113,7 +113,7 @@ const commandCenterRoute = createRoute({
 
 // ---------------------------------------------------------------- inbox
 
-const INBOX_KINDS = ["alert", "approval", "assignment", "comment"] as const;
+export const INBOX_KINDS = ["alert", "approval", "assignment", "comment"] as const;
 
 const InboxItemSchema = z
   .object({
@@ -155,7 +155,7 @@ const inboxRoute = createRoute({
 
 // --------------------------------------------------------------- search
 
-const SEARCH_TYPES = ["product", "task", "comment", "watch_action"] as const;
+export const SEARCH_TYPES = ["product", "task", "comment", "watch_action"] as const;
 
 const SearchHitSchema = z
   .object({
