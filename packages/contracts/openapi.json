@@ -500,6 +500,21 @@
           "name": {
             "type": "string"
           },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PRODUCT",
+              "SHARED_SERVICE",
+              "INTERNAL_PLATFORM",
+              "MEDIA",
+              "R_AND_D",
+              null
+            ],
+            "description": "Typology, independent of maturity and business model; null = not classified"
+          },
           "seoMonitorUrl": {
             "type": [
               "string",
@@ -515,6 +530,7 @@
         "required": [
           "id",
           "name",
+          "type",
           "seoMonitorUrl",
           "createdAt"
         ]
@@ -531,6 +547,16 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 120
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "PRODUCT",
+              "SHARED_SERVICE",
+              "INTERNAL_PLATFORM",
+              "MEDIA",
+              "R_AND_D"
+            ]
           }
         },
         "required": [
@@ -579,11 +605,24 @@
             ],
             "maxLength": 500,
             "format": "uri"
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PRODUCT",
+              "SHARED_SERVICE",
+              "INTERNAL_PLATFORM",
+              "MEDIA",
+              "R_AND_D",
+              null
+            ],
+            "description": "null clears the classification"
           }
         },
-        "required": [
-          "seoMonitorUrl"
-        ]
+        "additionalProperties": false
       },
       "Task": {
         "type": "object",
@@ -6373,6 +6412,21 @@
           "name": {
             "type": "string"
           },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PRODUCT",
+              "SHARED_SERVICE",
+              "INTERNAL_PLATFORM",
+              "MEDIA",
+              "R_AND_D",
+              null
+            ],
+            "description": "Typology; null = not classified"
+          },
           "seoMonitorUrl": {
             "type": [
               "string",
@@ -6456,6 +6510,7 @@
         "required": [
           "id",
           "name",
+          "type",
           "seoMonitorUrl",
           "tasks",
           "alerts",

@@ -16,12 +16,29 @@ Cette note met à jour `docs/frontend-engineering/API-GAP-REGISTER.md` (état au
 | GAP-04 (partiel) | 11 Automatisations | `GET /automations` (jobs planifiés du Worker, état, dernier effet) | admin global | #147 |
 | GAP-09 | 19 Bibliothèque documentaire | `GET/POST /documents`, `GET /documents/{id}`, `POST /documents/{id}/versions`, `GET /documents/{id}/versions/{n}/content` | `document.read` / `document.write` | #149 |
 | GAP-10 | 23 Paramètres personnels | `GET/PATCH /me/preferences` (fuseau IANA, devise ISO 4217 ; défauts `Africa/Douala` et `XAF` ; `null` restaure le défaut ; rejeu sans écriture, audité) | session | #175 |
+| BE-03.1 | 03 à 05 Portefeuille | `type` sur `GET/POST/PATCH /products` et `GET /portfolio` : `PRODUCT`, `SHARED_SERVICE`, `INTERNAL_PLATFORM`, `MEDIA`, `R_AND_D` ; `null` = non classé (produits existants) | lecture : rôle produit ; écriture : admin | #177 |
 
 ## Points d'attention pour le frontend
 - Aucun faux backend : un champ `null` (ex. `lastActivityAt` d'une automatisation non traçable) s'affiche tel quel.
 - Documents : envoi en JSON `{ filename, mime, base64 }`, 5 Mio max, types PDF/PNG/JPEG/texte/CSV/Markdown/DOCX/XLSX. `productId: null` = document d'organisation (admin global). Renvoyer le même contenu en nouvelle version est un no-op (200). Rejouer une création : en-tête `Idempotency-Key`. Téléchargement : réponse `attachment`.
 - Recherche documentaire : titre ou nom de fichier uniquement (le plein texte est au backlog).
 - Stockage documentaire provisoire sur le port MediaStore ; contrat conçu pour survivre à la bascule vers Trigenys Storage (#148).
+
+## Raccordement frontend restant (constat du 2026-12-08 sur `main`)
+
+Le client web ne consomme aujourd'hui que `/command-center` et `/portfolio` parmi les API V3. Restent à raccorder, sans faux backend, avant la recette finale :
+
+| Écran | Endpoint(s) | Point d'attention |
+|---|---|---|
+| 23 Paramètres personnels | `GET/PATCH /me/preferences` | Remplacer le fuseau `Africa/Douala` codé en dur (calendrier, rapports, saisie des dates éditoriales) et la devise par la préférence ; `null` remet le défaut |
+| 19 Bibliothèque documentaire | `/documents` (liste, création, versions, téléchargement) | JSON `{ filename, mime, base64 }`, 5 Mio max, en-tête `Idempotency-Key` à la création |
+| 03 à 05 Portefeuille | `type` sur `/products` et `/portfolio` | Filtre par typologie ; `null` s'affiche « Non classé » ; modification réservée aux admins |
+| 12 Équipe | `GET /directory/members` | Admin seulement |
+| 15 Gouvernance | `GET /audit-events`, `GET /integrations/status` | Pagination par curseur ; aucun secret exposé |
+| Boîte de réception, ⌘K | `GET /inbox`, `GET /search?q=` | Résultats déjà filtrés par périmètre |
+| 10 Opérations IA, 11 Automatisations | `GET /ai/operations?days=`, `GET /automations` | `lastActivityAt: null` s'affiche tel quel |
+
+Recette : chaque écran raccordé est vérifié avec un compte admin et un compte limité à un produit (401 sans session, 403 hors rôle, périmètre respecté).
 
 ## Toujours absents (hors périmètre ou service externe)
 - GAP-03 registre d'agents autonomes et coupe-circuit : service transverse à qualifier (AppFactory / AI Gateway).

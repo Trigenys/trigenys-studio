@@ -12,6 +12,7 @@ import {
   deliveryAttempt,
   metricSnapshot,
   product,
+  PRODUCT_TYPES,
   task,
   taskTransition,
   user,
@@ -41,6 +42,7 @@ const PortfolioEntrySchema = z
   .object({
     id: z.string(),
     name: z.string(),
+    type: z.enum(PRODUCT_TYPES).nullable().openapi({ description: "Typology; null = not classified" }),
     seoMonitorUrl: z.string().nullable(),
     tasks: z.object({
       open: z.number().int(),
@@ -236,6 +238,7 @@ export const operationsRoutes = new OpenAPIHono<AppEnv>()
         return {
           id: p.id,
           name: p.name,
+          type: p.type,
           seoMonitorUrl: p.seoMonitorUrl,
           tasks,
           alerts,
