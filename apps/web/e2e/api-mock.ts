@@ -356,6 +356,14 @@ export async function mockApi(
     );
     return json(route, 200, list);
   });
+  // Screen 18: by default the inbox is just the caller's open alerts; specs that
+  // need approvals, assignments or comments layer e2e/inbox-fixtures.ts on top.
+  await page.route(/\/inbox(\?.*)?$/, (route) => {
+    const items = store.alerts
+      .filter((a) => a.state === "open")
+      .map((a) => ({ id: `alert:${a.id}`, kind: "alert" as const, priority: a.priority, title: a.title, detail: a.detail, productId: a.productId, taskId: a.taskId, at: a.firstSeenAt }));
+    return json(route, 200, { items, counts: items.length ? { alert: items.length } : {} });
+  });
   await page.route("**/me/notification-preferences", (route) => {
     if (!signedIn) return json(route, 401, problem(401, "No valid session"));
     const current = () => ALERT_KINDS.map((kind) => store.preferences.find((p) => p.kind === kind) ?? { kind, email: DEFAULT_EMAIL[kind], source: "default" as const });

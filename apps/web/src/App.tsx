@@ -15,6 +15,7 @@ import { NewTaskPage } from "./pages/NewTask";
 import { ReportingPage } from "./pages/Reporting";
 import { OrganisationPage } from "./pages/Organisation";
 import { GovernancePage } from "./pages/Governance";
+import { InboxPage } from "./pages/Inbox";
 import { TeamPage } from "./pages/Team";
 import { RoadmapsPage } from "./pages/Roadmaps";
 import { SocialAccountsPage } from "./pages/SocialAccounts";
@@ -52,6 +53,7 @@ function Authenticated() {
         <Route path="governance" element={<GovernancePage me={me.data} />} />
         <Route path="tasks/new" element={<NewTaskPage me={me.data} />} />
         <Route path="tasks/:id" element={<TaskPage me={me.data} />} />
+        <Route path="inbox" element={<InboxPage />} />
         <Route path="alerts" element={<AlertsPage me={me.data} />} />
         <Route path="roadmaps" element={<RoadmapsPage me={me.data} />} />
         <Route path="watch" element={<WatchPage me={me.data} />} />
