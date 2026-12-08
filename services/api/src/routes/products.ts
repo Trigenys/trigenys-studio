@@ -2,7 +2,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { eq, isNull, or } from "drizzle-orm";
 import { audited } from "../auth/audit.ts";
 import { authorize } from "../auth/middleware.ts";
-import { product, ROLES, roleAssignment, user } from "../db/schema.ts";
+import { product, PRODUCT_TYPES, ROLES, roleAssignment, user } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { ProblemError, ProblemSchema } from "../problem.ts";
 
@@ -10,6 +10,7 @@ export const ProductSchema = z
   .object({
     id: z.string(),
     name: z.string(),
+    type: z.enum(PRODUCT_TYPES).nullable().openapi({ description: "Typology, independent of maturity and business model; null = not classified" }),
     seoMonitorUrl: z.string().nullable().openapi({ description: "External SEO Monitor page for this product (ADR 0010)" }),
     createdAt: z.iso.datetime(),
   })
@@ -17,8 +18,11 @@ export const ProductSchema = z
 
 const UpdateProductSchema = z
   .object({
-    seoMonitorUrl: z.url({ protocol: /^https$/ }).max(500).nullable(),
+    seoMonitorUrl: z.url({ protocol: /^https$/ }).max(500).nullable().optional(),
+    type: z.enum(PRODUCT_TYPES).nullable().optional().openapi({ description: "null clears the classification" }),
   })
+  .strict()
+  .refine((b) => b.seoMonitorUrl !== undefined || b.type !== undefined, "Nothing to update")
   .openapi("UpdateProduct");
 
 const CreateProductSchema = z
@@ -28,6 +32,7 @@ const CreateProductSchema = z
       .regex(/^[a-z0-9][a-z0-9-]{1,62}$/, "lowercase slug")
       .openapi({ example: "insight" }),
     name: z.string().min(1).max(120),
+    type: z.enum(PRODUCT_TYPES).optional(),
   })
   .openapi("CreateProduct");
 
@@ -123,8 +128,8 @@ export const productRoutes = new OpenAPIHono<AppEnv>()
     const body = c.req.valid("json");
     const [existing] = await c.var.db.select().from(product).where(eq(product.id, body.id));
     if (existing) {
-      if (existing.name === body.name) return c.json(serialise(existing), 200);
-      throw new ProblemError(409, "Product id already used", { detail: `"${body.id}" is named "${existing.name}"` });
+      if (existing.name === body.name && (body.type === undefined || body.type === existing.type)) return c.json(serialise(existing), 200);
+      throw new ProblemError(409, "Product id already used", { detail: `"${body.id}" is named "${existing.name}" (type ${existing.type ?? "unclassified"})` });
     }
     const created = await audited(
       c.var.db,
@@ -133,7 +138,7 @@ export const productRoutes = new OpenAPIHono<AppEnv>()
         action: "product.manage",
         resource: { type: "product", id: body.id, productId: body.id },
         requestId: c.var.requestId,
-        details: { name: body.name },
+        details: { name: body.name, type: body.type ?? null },
       },
       async (tx) => (await tx.insert(product).values(body).returning())[0]!,
     );
@@ -162,7 +167,10 @@ export const productRoutes = new OpenAPIHono<AppEnv>()
     const body = c.req.valid("json");
     const [existing] = await c.var.db.select().from(product).where(eq(product.id, id));
     if (!existing) throw new ProblemError(404, "Unknown product");
-    if (existing.seoMonitorUrl === body.seoMonitorUrl) return c.json(serialise(existing), 200);
+    const set: Partial<Pick<typeof existing, "seoMonitorUrl" | "type">> = {};
+    if (body.seoMonitorUrl !== undefined && body.seoMonitorUrl !== existing.seoMonitorUrl) set.seoMonitorUrl = body.seoMonitorUrl;
+    if (body.type !== undefined && body.type !== existing.type) set.type = body.type;
+    if (Object.keys(set).length === 0) return c.json(serialise(existing), 200);
     const updated = await audited(
       c.var.db,
       {
@@ -170,9 +178,9 @@ export const productRoutes = new OpenAPIHono<AppEnv>()
         action: "product.manage",
         resource: { type: "product", id, productId: id },
         requestId: c.var.requestId,
-        details: { seoMonitorUrl: body.seoMonitorUrl },
+        details: set,
       },
-      async (tx) => (await tx.update(product).set({ seoMonitorUrl: body.seoMonitorUrl }).where(eq(product.id, id)).returning())[0]!,
+      async (tx) => (await tx.update(product).set(set).where(eq(product.id, id)).returning())[0]!,
     );
     return c.json(serialise(updated), 200);
   });

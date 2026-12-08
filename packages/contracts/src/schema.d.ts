@@ -7917,6 +7917,11 @@ export interface components {
         Product: {
             id: string;
             name: string;
+            /**
+             * @description Typology, independent of maturity and business model; null = not classified
+             * @enum {string|null}
+             */
+            type: "PRODUCT" | "SHARED_SERVICE" | "INTERNAL_PLATFORM" | "MEDIA" | "R_AND_D" | null;
             /** @description External SEO Monitor page for this product (ADR 0010) */
             seoMonitorUrl: string | null;
             /** Format: date-time */
@@ -7926,6 +7931,8 @@ export interface components {
             /** @example insight */
             id: string;
             name: string;
+            /** @enum {string} */
+            type?: "PRODUCT" | "SHARED_SERVICE" | "INTERNAL_PLATFORM" | "MEDIA" | "R_AND_D";
         };
         Assignee: {
             id: string;
@@ -7935,7 +7942,12 @@ export interface components {
         };
         UpdateProduct: {
             /** Format: uri */
-            seoMonitorUrl: string | null;
+            seoMonitorUrl?: string | null;
+            /**
+             * @description null clears the classification
+             * @enum {string|null}
+             */
+            type?: "PRODUCT" | "SHARED_SERVICE" | "INTERNAL_PLATFORM" | "MEDIA" | "R_AND_D" | null;
         };
         Task: {
             /** Format: uuid */
@@ -9384,6 +9396,11 @@ export interface components {
         PortfolioEntry: {
             id: string;
             name: string;
+            /**
+             * @description Typology; null = not classified
+             * @enum {string|null}
+             */
+            type: "PRODUCT" | "SHARED_SERVICE" | "INTERNAL_PLATFORM" | "MEDIA" | "R_AND_D" | null;
             seoMonitorUrl: string | null;
             tasks: {
                 open: number;

@@ -202,9 +202,15 @@ export const roleAssignmentRelations = relations(roleAssignment, ({ one }) => ({
 // take them and under which guard. Labels belong to the clients.
 // ---------------------------------------------------------------------------
 
+// Product typology (owner decision 2026-12-08), independent of maturity and
+// business model. null = not classified yet: existing rows are never guessed.
+export const PRODUCT_TYPES = ["PRODUCT", "SHARED_SERVICE", "INTERNAL_PLATFORM", "MEDIA", "R_AND_D"] as const;
+export type ProductType = (typeof PRODUCT_TYPES)[number];
+
 export const product = pgTable("product", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  type: text("type", { enum: PRODUCT_TYPES }),
   // External SEO Monitor page for the product (link only; metrics come through the port).
   seoMonitorUrl: text("seo_monitor_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

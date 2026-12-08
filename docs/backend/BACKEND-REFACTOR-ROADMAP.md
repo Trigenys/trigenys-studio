@@ -18,6 +18,8 @@
 | M3 — Portfolio et veille | BE-03, BE-05 | Contrats publiés, provenance exposée | 2027-02-17 |
 | M4 — Hors P0 | BE-06, BE-07, BE-08 | Cadrage validé par le propriétaire avant tout code | après M3 |
 
+> **Arbitrage du 2026-12-08 (propriétaire).** Typologie des produits (BE-03.1) décidée : `PRODUCT`, `SHARED_SERVICE`, `INTERNAL_PLATFORM`, `MEDIA`, `R_AND_D`, indépendante de la maturité et du modèle économique (#176). Le SSO web (BE-01.1) et la traçabilité mutualisée du SHA servi (BE-10.1b) sont **reportés après la livraison V3**. Aucun nouveau chantier non bloquant avant la livraison.
+
 ## P0
 
 | ID | Tâche | Dépend de | Critères d'acceptation | Preuve attendue |
