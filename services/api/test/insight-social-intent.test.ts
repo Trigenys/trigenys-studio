@@ -2,7 +2,7 @@ import { describe,expect,it } from "vitest";
 import { eq } from "drizzle-orm";
 import { approval, contentVersion, importItem, product, socialAccount, task } from "../src/db/schema.ts";
 import { sha256 } from "../src/pipeline/engine.ts";
-import { deriveInitialSocialIntent, observeApprovedPublicRevision, hashSocialIntentReview, SocialIntentReview } from "../src/publishing/insight-social-intent.ts";
+import { deriveInitialSocialIntent, observeApprovedPublicRevision, hashSocialIntentReview, SocialIntentReview, issueBlockedSocialHandoff } from "../src/publishing/insight-social-intent.ts";
 import { createHarness } from "./support/harness.ts";
 import type { Cms } from "../src/integrations/types.ts";
 import { stableStringify } from "../src/visuals/canonical.ts";
@@ -42,6 +42,21 @@ describe("review-bound initial Insight intent",()=>{
       const verify=(adapter:Cms=cms)=>observeApprovedPublicRevision(h.db,principal,t!.id,adapter);
       expect(await verify()).toMatchObject({publicRevisionVerified:true,consistency:"non_atomic_observation",
         mediaVerified:false,publicationAuthorized:false,providerCallAuthorized:false});
+      const secret="fixture-social-reservation-key-only-123456";
+      const issuedAt=1760000000000;
+      const handoff=await issueBlockedSocialHandoff(h.db,principal,t!.id,cms,secret,()=>issuedAt);
+      expect(handoff.envelope).toMatchObject({reviewBody:body,taskId:t!.id,approvalId:a!.id,
+        payloadSha256:first.payloadSha256,providerPayloadSha256:first.providerPayloadSha256});
+      expect(handoff).toMatchObject({expiresAt:issuedAt+120000,publicationAuthorized:false,providerCallAuthorized:false});
+      const [encoded,signature]=handoff.permit.split(".");
+      const claim=JSON.parse(atob(encoded!.replace(/-/g,"+").replace(/_/g,"/")));
+      expect(claim).toEqual({v:1,purpose:"reserve-blocked-social-intent",aud:"trigenys-insight",
+        payloadSha256:first.payloadSha256,providerPayloadSha256:first.providerPayloadSha256,issuedAt,expiresAt:issuedAt+120000});
+      const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+      const bytes=Uint8Array.from(signature!.match(/../g)!,x=>parseInt(x,16));
+      expect(await crypto.subtle.verify("HMAC",key,bytes,new TextEncoder().encode("studio-social-reservation-v1."+encoded))).toBe(true);
+      expect(await crypto.subtle.verify("HMAC",key,bytes,new TextEncoder().encode("studio-series-v1."+encoded))).toBe(false);
+      await expect(issueBlockedSocialHandoff(h.db,principal,t!.id,cms,undefined)).rejects.toMatchObject({status:503});
       await expect(verify({...cms,name:"mock-cms"})).rejects.toMatchObject({status:409});
       await expect(verify({...cms,getPublishedRevisionManifest:async()=>({...manifest,status:"draft"})})).rejects.toMatchObject({status:409});
       await expect(verify({...cms,getPublishedRevisionManifest:async()=>({...manifest,localeHashes:{...localeHashes,en:"c".repeat(64)}})})).rejects.toMatchObject({status:409});
@@ -66,7 +81,7 @@ describe("review-bound initial Insight intent",()=>{
       await h.db.update(task).set({type:"article"}).where(eq(task.id,t!.id));
       await expect(read()).rejects.toMatchObject({status:409});
     } finally {await h.close()}
-  });
+  }, 30000); // Multiple migrated-DB transactions and WebCrypto checks under parallel CI load.
 });
 
 // Shared fixed vector independently computed from sorted UTF-8 JSON.

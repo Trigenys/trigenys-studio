@@ -1,7 +1,9 @@
 import { defineConfig } from "vitest/config";
 
-// Routes are exercised through app.request() against the Web Standard runtime.
-// Database access is not covered here: it requires a Hyperdrive binding and a lease.
+// Route and service integration tests migrate a fresh PGlite database or use
+// isolated PostgreSQL. Parallel CI load can exceed Vitest's 5s default even
+// when all assertions pass. Bound the suite uniformly; production timeouts
+// and explicit scenario-specific test limits are unchanged.
 export default defineConfig({
-  test: { include: ["test/**/*.test.ts"] },
+  test: { include: ["test/**/*.test.ts"], testTimeout: 30000 },
 });

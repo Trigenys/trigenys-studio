@@ -8,6 +8,7 @@ import { BriefingPage } from "./pages/Briefing";
 import { BrandKitsPage } from "./pages/BrandKits";
 import { CalendarPage } from "./pages/Calendar";
 import { DashboardPage } from "./pages/Dashboard";
+import { DocumentsPage } from "./pages/Documents";
 import { EditorialSeriesPage } from "./pages/EditorialSeries";
 import { ImportsPage } from "./pages/Imports";
 import { LoginPage } from "./pages/Login";
@@ -52,6 +53,7 @@ function Authenticated() {
         <Route path="alerts" element={<AlertsPage me={me.data} />} />
         <Route path="roadmaps" element={<RoadmapsPage me={me.data} />} />
         <Route path="watch" element={<WatchPage me={me.data} />} />
+        <Route path="documents" element={<DocumentsPage me={me.data} />} />
         <Route path="settings" element={<SettingsPage me={me.data} />} />
         <Route path=":view" element={<DashboardPage me={me.data} />} />
       </Routes>
