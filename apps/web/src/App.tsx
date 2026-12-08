@@ -19,6 +19,8 @@ import { GovernancePage } from "./pages/Governance";
 import { InboxPage } from "./pages/Inbox";
 import { TeamPage } from "./pages/Team";
 import { RoadmapsPage } from "./pages/Roadmaps";
+import { AiOperationsPage } from "./pages/AiOperations";
+import { AutomationsPage } from "./pages/Automations";
 import { SocialAccountsPage } from "./pages/SocialAccounts";
 import { TaskPage } from "./pages/TaskPage";
 import { SettingsPage } from "./pages/Settings";
@@ -58,6 +60,8 @@ function Authenticated() {
         <Route path="inbox" element={<InboxPage />} />
         <Route path="alerts" element={<AlertsPage me={me.data} />} />
         <Route path="roadmaps" element={<RoadmapsPage me={me.data} />} />
+        <Route path="ai-ops" element={<AiOperationsPage me={me.data} />} />
+        <Route path="automations" element={<AutomationsPage me={me.data} />} />
         <Route path="watch" element={<WatchPage me={me.data} />} />
         <Route path="documents" element={<DocumentsPage me={me.data} />} />
         <Route path="settings" element={<SettingsPage me={me.data} />} />

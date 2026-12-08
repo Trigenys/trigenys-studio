@@ -1,0 +1,200 @@
+import type { Me } from "@trigenys/studio-contracts";
+import { useId } from "react";
+import { Link, Navigate, useSearchParams } from "react-router";
+import { CONNECTORS } from "../api/governance";
+import { JOB_STATE, attention, jobMeta, relativeTime, scheduleLabel, useAutomations, type Automation } from "../api/ai-ops";
+import { ChevronRightIcon, WorkflowIcon } from "../components/icons";
+import { getPermissions } from "../components/shell/nav-config";
+import { Drawer, EmptyState, ErrorState, PageHeader, SkeletonStack, StatusBadge } from "../components/ui";
+
+// Screen 11 « Automatisations »: the jobs the Worker runs on its own, each read
+// as a small flow (trigger, condition, connector, effect) and inspectable in a
+// drawer. Their state comes from the deployment's configuration, so this page
+// shows it honestly and offers no switch that would not do anything.
+
+const stampFmt = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+const MODE: Record<NonNullable<Automation["mode"]>, { label: string; tone: "success" | "warn" }> = {
+  live: { label: "Connecteur réel", tone: "success" },
+  mock: { label: "Connecteur simulé", tone: "warn" },
+};
+
+const sortJobs = (jobs: readonly Automation[]) =>
+  [...jobs].sort((a, b) => attention(a) - attention(b) || jobMeta(a).label.localeCompare(jobMeta(b).label, "fr"));
+
+export function AutomationsPage({ me }: { me: Me }) {
+  const permitted = getPermissions(me).roadmapAdmin;
+  const [params, setParams] = useSearchParams();
+  const jobs = useAutomations(permitted);
+  if (!permitted) return <Navigate to="/today" replace />;
+
+  const selected = jobs.data?.find((j) => j.key === params.get("job")) ?? null;
+  const select = (key: string | null) => {
+    const next = new URLSearchParams(params);
+    if (key) next.set("job", key);
+    else next.delete("job");
+    setParams(next, { replace: true });
+  };
+
+  return (
+    <article className="auto-page" aria-labelledby="auto-title">
+      <PageHeader title={<span id="auto-title">Automatisations</span>} actions={<StatusBadge>Lecture seule</StatusBadge>} />
+      <p className="org-intro">
+        Les tâches que le Worker exécute seul, à heure fixe. Leur état découle de la configuration du déploiement : on les suit ici, elles ne se mettent pas en
+        pause depuis Studio. Les connecteurs dont elles dépendent se vérifient dans <Link to="/governance?tab=integrations">Audit & intégrations</Link>.
+      </p>
+
+      {jobs.isPending ? <SkeletonStack rows={4} /> : null}
+      {jobs.isError ? <ErrorState error={jobs.error} retry={() => void jobs.refetch()} /> : null}
+      {jobs.data && jobs.data.length === 0 ? (
+        <EmptyState title="Aucune tâche planifiée" description="Ce déploiement du Worker n'annonce aucune automatisation." />
+      ) : null}
+      {jobs.data && jobs.data.length > 0 ? (
+        <>
+          <Summary jobs={jobs.data} />
+          <ul className="auto-grid" aria-label="Tâches planifiées">
+            {sortJobs(jobs.data).map((job) => (
+              <li key={job.key}>
+                <JobCard job={job} onOpen={() => select(job.key)} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+
+      <Drawer open={selected !== null} onClose={() => select(null)} title={selected ? jobMeta(selected).label : "Automatisation"} className="auto-drawer">
+        {selected ? <Inspector job={selected} /> : null}
+      </Drawer>
+    </article>
+  );
+}
+
+function Summary({ jobs }: { jobs: readonly Automation[] }) {
+  const n = (state: Automation["state"]) => jobs.filter((j) => j.state === state).length;
+  const mocked = jobs.filter((j) => j.mode === "mock" && j.state !== "disabled").length;
+  const parts = [
+    `${n("active")} active${n("active") > 1 ? "s" : ""}`,
+    n("probe") ? `${n("probe")} en sonde` : null,
+    n("disabled") ? `${n("disabled")} désactivée${n("disabled") > 1 ? "s" : ""}` : null,
+    mocked ? `${mocked} sur connecteur simulé` : null,
+  ].filter(Boolean);
+  return (
+    <p className="auto-summary" role="status">
+      <strong>
+        {jobs.length} tâche{jobs.length > 1 ? "s" : ""} planifiée{jobs.length > 1 ? "s" : ""}
+      </strong>{" "}
+      · {parts.join(" · ")}
+    </p>
+  );
+}
+
+function LastEffect({ at }: { at: string | null }) {
+  if (!at) return <span className="muted">Non traçable</span>;
+  return (
+    <time dateTime={at} title={stampFmt.format(new Date(at))}>
+      {relativeTime(at)}
+    </time>
+  );
+}
+
+function JobCard({ job, onOpen }: { job: Automation; onOpen: () => void }) {
+  const meta = jobMeta(job);
+  const state = JOB_STATE[job.state];
+  const doesId = useId();
+  // The title is the button; its ::after stretches over the card so the whole
+  // card stays clickable while the accessible name remains the visible title.
+  return (
+    <div className="auto-card" data-state={job.state}>
+      <span className="auto-card-top">
+        <span className="ds-mono auto-key">{job.key}</span>
+        <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
+      </span>
+      <h2 className="auto-card-title">
+        <button type="button" className="auto-card-open" aria-haspopup="dialog" aria-describedby={doesId} onClick={onOpen}>
+          {meta.label}
+        </button>
+      </h2>
+      <span className="auto-card-does" id={doesId}>
+        {meta.does}
+      </span>
+      <span className="auto-flow" aria-hidden="true">
+        <span className="auto-flow-node">{scheduleLabel(job.schedule)}</span>
+        <ChevronRightIcon size={14} className="auto-flow-arrow" />
+        <span className="auto-flow-node">{meta.effect}</span>
+      </span>
+      <span className="auto-card-foot">
+        <span>
+          Dernier effet : <LastEffect at={job.lastActivityAt} />
+        </span>
+        {job.mode ? <StatusBadge tone={MODE[job.mode].tone}>{MODE[job.mode].label}</StatusBadge> : null}
+      </span>
+    </div>
+  );
+}
+
+/** The job as a four-step flow, the way screen 11 draws a workflow. */
+function Inspector({ job }: { job: Automation }) {
+  const meta = jobMeta(job);
+  const state = JOB_STATE[job.state];
+  const connector = meta.connector ? (CONNECTORS[meta.connector]?.label ?? meta.connector) : null;
+  return (
+    <div className="auto-inspector">
+      <p className="auto-inspector-lead">
+        <WorkflowIcon size={16} className="auto-inspector-icon" />
+        {meta.does}
+      </p>
+      <ol className="auto-steps" aria-label="Déroulé de la tâche">
+        <li className="auto-step">
+          <span className="auto-step-kicker ds-mono">01 · Déclencheur</span>
+          <strong>{scheduleLabel(job.schedule)}</strong>
+          <span className="muted">Horloge du Worker · {job.schedule}</span>
+        </li>
+        <li className="auto-step" data-state={job.state}>
+          <span className="auto-step-kicker ds-mono">02 · Condition</span>
+          <strong>
+            <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
+          </strong>
+          <span className="muted">{state.hint}</span>
+        </li>
+        <li className="auto-step">
+          <span className="auto-step-kicker ds-mono">03 · Connecteur</span>
+          {connector ? (
+            <>
+              <strong>{connector}</strong>
+              {job.mode ? <StatusBadge tone={MODE[job.mode].tone}>{MODE[job.mode].label}</StatusBadge> : null}
+              {job.mode === "mock" ? <span className="muted">Les effets sont simulés : rien ne sort de Studio.</span> : null}
+            </>
+          ) : (
+            <span className="muted">Aucun : la tâche travaille sur les données de Studio.</span>
+          )}
+        </li>
+        <li className="auto-step">
+          <span className="auto-step-kicker ds-mono">04 · Effet</span>
+          <strong>{meta.effect}</strong>
+          <span className="muted">
+            Dernier effet enregistré : <LastEffect at={job.lastActivityAt} />
+          </span>
+        </li>
+      </ol>
+      <dl className="auto-facts">
+        <div>
+          <dt>Identifiant</dt>
+          <dd className="ds-mono">{job.key}</dd>
+        </div>
+        <div>
+          <dt>Libellé du Worker</dt>
+          <dd>{job.label}</dd>
+        </div>
+      </dl>
+      <p className="auto-note">
+        Suspendre ou lancer une tâche à la demande n'est pas encore possible depuis Studio : son état se règle dans la configuration du Worker.
+        {connector ? (
+          <>
+            {" "}
+            <Link to="/governance?tab=integrations">Vérifier le connecteur</Link>
+          </>
+        ) : null}
+      </p>
+    </div>
+  );
+}
