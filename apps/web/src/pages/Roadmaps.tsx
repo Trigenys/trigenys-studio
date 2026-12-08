@@ -1,59 +1,429 @@
 import type { Me, RoadmapSnapshot } from "@trigenys/studio-contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useSearchParams } from "react-router";
 import { api, unwrap } from "../api/client";
-import { ErrorState, Loading } from "../components/States";
-import { ProjectPlanning } from "../components/ProjectPlanning";
-import { PortfolioPlanning } from "../components/PortfolioPlanning";
-import { ReconciliationPanel } from "../components/ReconciliationPanel";
+import { type PortfolioHealth, usePortfolio } from "../api/v3-queries";
 import { EmpiricalPlanning, isHistoricalPlanning } from "../components/EmpiricalPlanning";
+import { PortfolioPlanning } from "../components/PortfolioPlanning";
+import { ProjectPlanning } from "../components/ProjectPlanning";
+import { ReconciliationPanel } from "../components/ReconciliationPanel";
+import { dateFmt } from "../components/dates";
+import { type BadgeTone, DataTable, type DataColumn, EmptyState, ErrorState, MonoText, PageHeader, SkeletonStack, StatusBadge, Tabs } from "../components/ui";
 
-const labels = { planned: "À traiter", prepared: "Préparé", partial: "Partiel" } as const;
-function Roadmap({ roadmap }: { roadmap: RoadmapSnapshot }) {
-  const [filter, setFilter] = useState("");
-  const visible = roadmap.phases.filter(p => [p.title, ...p.tasks.map(t => t.title)].some(s => s.toLocaleLowerCase("fr").includes(filter.toLocaleLowerCase("fr"))));
-  return <section className="stack">
-    <h2>{roadmap.title}</h2>
-    <p className="muted">Plan du {roadmap.asOf} · commit {roadmap.sourceCommit.slice(0, 8)}</p>
-    <p role="status"><strong>{roadmap.syncStatus === "stale" ? "Dernier état connu — données non actualisées" : "Synchronisé avec GitHub"}</strong> · {new Date(roadmap.syncedAt).toLocaleString("fr-FR")}</p>
-    <p>{roadmap.note}</p>
-    {roadmap.projectName ? <p className="muted">Projet AppFactory : {roadmap.projectName}</p> : null}
-    <p><a href={roadmap.sourceUrl} target="_blank" rel="noreferrer">Roadmap officielle GitHub</a></p>
-    <label>Rechercher une phase, une tâche ou une issue <input value={filter} onChange={e => setFilter(e.target.value)} /></label>
-    <p className="muted">Préparé = conception disponible, et non fonctionnalité validée.</p>
-    {visible.length === 0 ? <p role="status">Aucun résultat.</p> : null}
-    {visible.map(p => <details key={p.id} className="card" open={p.id === roadmap.currentPhase || p.id === roadmap.nextPhase || !!filter ? true : undefined}>
-      <summary><strong>{p.id} — {p.title}</strong> · {p.tasks.filter(t => t.status === "prepared").length}/{p.tasks.length} préparés {p.id === roadmap.currentPhase ? " · Phase actuelle" : p.id === roadmap.nextPhase ? " · Prochaine étape" : ""}</summary>
-      <ul className="stack">{p.tasks.map(t => <li key={t.id}>{t.title} — <strong>{labels[t.status]}</strong></li>)}</ul>
-    </details>)}
-    <EmpiricalPlanning key={roadmap.sourceCommit+":"+roadmap.empiricalPlanningState} roadmap={roadmap}/>
-    {isHistoricalPlanning(roadmap)?<details className="card"><summary>Simulation PERT/Gantt historique — comparaison uniquement</summary><p>Ce scénario ne représente pas la prévision empirique du reste à faire.</p><ProjectPlanning key={roadmap.id+":"+roadmap.sourceCommit+":"+roadmap.planningState} roadmap={roadmap} /></details>:<ProjectPlanning key={roadmap.id+":"+roadmap.sourceCommit+":"+roadmap.planningState} roadmap={roadmap} />}
-    <h3>Fenêtres prévisionnelles</h3>
-    <ol className="stack">{roadmap.milestones.map(m => <li key={m.window}><strong>{m.window}</strong> — {m.goal}</li>)}</ol>
-    <h3>Backlog GitHub</h3>
-    <p>{roadmap.backlog.filter(i=>i.state==="open").length} ouvertes · {roadmap.backlog.filter(i=>i.state==="closed").length} fermées</p>
-    <p className="muted">Phase et priorité issues de la configuration AppFactory et des métadonnées des issues. Fermée ne signifie pas validée ; ce ne sont pas les colonnes du tableau GitHub Projects.</p>
-    {roadmap.backlog.length === 0 ? <p>Aucune issue.</p> : null}
-    <ul className="stack">{roadmap.backlog.filter(i=>("#"+i.number+" "+i.title+" "+(i.phase??"")+" "+(i.priority??"")).toLocaleLowerCase("fr").includes(filter.toLocaleLowerCase("fr"))).map(i => <li key={i.number}><a href={i.url} target="_blank" rel="noreferrer">#{i.number} — {i.title}</a> · {i.state==="open"?"Ouverte":"Fermée"}{i.phase?" · "+i.phase:""}{i.priority?" · "+i.priority:""}</li>)}</ul>
-  </section>;
+type Phase = RoadmapSnapshot["phases"][number];
+type TaskStatus = Phase["tasks"][number]["status"];
+type Issue = RoadmapSnapshot["backlog"][number];
+
+const STATUS: Record<TaskStatus, { label: string; tone: BadgeTone }> = {
+  prepared: { label: "Préparé", tone: "success" },
+  partial: { label: "Partiel", tone: "warn" },
+  planned: { label: "À traiter", tone: "neutral" },
+};
+const KIND: Record<Issue["kind"], string> = { epic: "Epic", story: "Story", issue: "Issue" };
+const HEALTH: Record<PortfolioHealth["health"], { label: string; tone: BadgeTone; hint: string }> = {
+  ok: { label: "Sain", tone: "success", hint: "Aucun retard ni incident" },
+  watch: { label: "À surveiller", tone: "warn", hint: "Travail en retard" },
+  at_risk: { label: "À risque", tone: "danger", hint: "Alerte P1 ou publication en échec" },
+};
+const TABS = ["phases", "planning", "backlog", "portfolio"] as const;
+type TabId = (typeof TABS)[number];
+
+const norm = (s: string) => s.toLocaleLowerCase("fr");
+const countBy = (p: Phase) => ({
+  prepared: p.tasks.filter((t) => t.status === "prepared").length,
+  partial: p.tasks.filter((t) => t.status === "partial").length,
+  planned: p.tasks.filter((t) => t.status === "planned").length,
+});
+
+function SegmentBar({ phase }: { phase: Phase }) {
+  const c = countBy(phase);
+  const total = phase.tasks.length;
+  if (total === 0) return <span className="rm-bar" data-empty="true" aria-hidden="true" />;
+  return (
+    <span className="rm-bar" aria-hidden="true">
+      {(["prepared", "partial", "planned"] as const).map((k) =>
+        c[k] > 0 ? <span key={k} className="rm-bar-seg" data-status={k} style={{ flexGrow: c[k] }} /> : null,
+      )}
+    </span>
+  );
 }
+
+function phaseRole(roadmap: RoadmapSnapshot, id: string) {
+  if (id === roadmap.currentPhase) return "current" as const;
+  if (id === roadmap.nextPhase) return "next" as const;
+  return undefined;
+}
+
+function PhaseTrack({ roadmap }: { roadmap: RoadmapSnapshot }) {
+  return (
+    <ol className="rm-track" aria-label="Progression des phases">
+      {roadmap.phases.map((p) => {
+        const c = countBy(p);
+        const role = phaseRole(roadmap, p.id);
+        return (
+          <li key={p.id} className="rm-track-step" data-role={role} style={{ flexGrow: Math.max(p.tasks.length, 1) }}>
+            <span className="rm-track-head">
+              <MonoText>{p.id}</MonoText>
+              {role === "current" ? <StatusBadge tone="accent">Phase actuelle</StatusBadge> : null}
+              {role === "next" ? <StatusBadge>Prochaine étape</StatusBadge> : null}
+            </span>
+            <span className="rm-track-title">{p.title}</span>
+            <SegmentBar phase={p} />
+            <span className="rm-track-count">
+              {c.prepared}/{p.tasks.length} préparés{c.partial ? ` · ${c.partial} partiel${c.partial > 1 ? "s" : ""}` : ""}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Masthead({ roadmap }: { roadmap: RoadmapSnapshot }) {
+  const stale = roadmap.syncStatus === "stale";
+  return (
+    <section className="rm-masthead" aria-labelledby="rm-project-title">
+      <div className="rm-masthead-top">
+        <div className="rm-masthead-id">
+          <h2 id="rm-project-title">{roadmap.title}</h2>
+          <p role="status" className="rm-sync">
+            <StatusBadge tone={stale ? "warn" : "success"}>
+              {stale ? "Dernier état connu — données non actualisées" : "Synchronisé avec GitHub"}
+            </StatusBadge>
+            <span className="muted">{dateFmt.format(new Date(roadmap.syncedAt))}</span>
+          </p>
+        </div>
+        <a className="btn btn-sm" href={roadmap.sourceUrl} target="_blank" rel="noreferrer">
+          Roadmap officielle GitHub
+        </a>
+      </div>
+      {roadmap.note ? <p className="rm-note">{roadmap.note}</p> : null}
+      <dl className="rm-meta">
+        <div>
+          <dt>Plan du</dt>
+          <dd>{roadmap.asOf}</dd>
+        </div>
+        <div>
+          <dt>Commit</dt>
+          <dd>
+            <MonoText>{roadmap.sourceCommit.slice(0, 8)}</MonoText>
+          </dd>
+        </div>
+        <div>
+          <dt>Dépôt</dt>
+          <dd>
+            <MonoText>{roadmap.repository}</MonoText>
+          </dd>
+        </div>
+        {roadmap.projectName ? (
+          <div>
+            <dt>Projet AppFactory</dt>
+            <dd>{roadmap.projectName}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {roadmap.phases.length > 0 ? <PhaseTrack roadmap={roadmap} /> : null}
+    </section>
+  );
+}
+
+function PhasesTab({ roadmap }: { roadmap: RoadmapSnapshot }) {
+  const [filter, setFilter] = useState("");
+  const q = norm(filter);
+  const visible = roadmap.phases.filter((p) => [p.title, ...p.tasks.map((t) => t.title)].some((s) => norm(s).includes(q)));
+  return (
+    <div className="rm-split">
+      <div className="stack">
+        <label className="rm-search">
+          Rechercher une phase ou une tâche
+          <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        </label>
+        <p className="muted">Préparé = conception disponible, et non fonctionnalité validée.</p>
+        {visible.length === 0 ? <EmptyState title="Aucun résultat" description="Aucune phase ni tâche ne correspond à la recherche." /> : null}
+        <div className="rm-phases">
+          {visible.map((p) => {
+            const role = phaseRole(roadmap, p.id);
+            const c = countBy(p);
+            return (
+              <details key={p.id} className="rm-phase" data-role={role} open={role !== undefined || !!filter ? true : undefined}>
+                <summary>
+                  <MonoText className="rm-phase-id">{p.id}</MonoText>
+                  <strong className="rm-phase-title">{p.title}</strong>
+                  {role === "current" ? <StatusBadge tone="accent">Phase actuelle</StatusBadge> : null}
+                  {role === "next" ? <StatusBadge>Prochaine étape</StatusBadge> : null}
+                  <span className="rm-phase-count">
+                    {c.prepared}/{p.tasks.length} préparés
+                  </span>
+                  <SegmentBar phase={p} />
+                </summary>
+                {p.tasks.length === 0 ? (
+                  <p className="muted rm-phase-empty">Aucune tâche décrite pour cette phase.</p>
+                ) : (
+                  <ul className="rm-tasks">
+                    {p.tasks.map((t) => (
+                      <li key={t.id}>
+                        <span>{t.title}</span>
+                        <StatusBadge tone={STATUS[t.status].tone}>{STATUS[t.status].label}</StatusBadge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </details>
+            );
+          })}
+        </div>
+      </div>
+      <aside className="rm-aside" aria-labelledby="rm-windows">
+        <h3 id="rm-windows">Fenêtres prévisionnelles</h3>
+        {roadmap.milestones.length === 0 ? (
+          <p className="muted">Aucune fenêtre publiée dans la roadmap.</p>
+        ) : (
+          <ol className="rm-windows">
+            {roadmap.milestones.map((m) => (
+              <li key={m.window}>
+                <strong>{m.window}</strong>
+                <span>{m.goal}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        <p className="muted">Fenêtres indicatives issues de la roadmap, non des engagements datés.</p>
+      </aside>
+    </div>
+  );
+}
+
+function PlanningTab({ roadmap }: { roadmap: RoadmapSnapshot }) {
+  const project = <ProjectPlanning key={roadmap.id + ":" + roadmap.sourceCommit + ":" + roadmap.planningState} roadmap={roadmap} />;
+  return (
+    <div className="stack">
+      <EmpiricalPlanning key={roadmap.sourceCommit + ":" + roadmap.empiricalPlanningState} roadmap={roadmap} />
+      {isHistoricalPlanning(roadmap) ? (
+        <details className="card">
+          <summary>Simulation PERT/Gantt historique — comparaison uniquement</summary>
+          <p>Ce scénario ne représente pas la prévision empirique du reste à faire.</p>
+          {project}
+        </details>
+      ) : (
+        project
+      )}
+    </div>
+  );
+}
+
+const issueColumns: DataColumn<Issue>[] = [
+  {
+    id: "issue",
+    header: "Issue",
+    sortValue: (i) => i.number,
+    render: (i) => (
+      <a href={i.url} target="_blank" rel="noreferrer">
+        #{i.number} — {i.title}
+      </a>
+    ),
+  },
+  { id: "kind", header: "Type", sortValue: (i) => i.kind, render: (i) => KIND[i.kind] },
+  { id: "phase", header: "Phase", sortValue: (i) => i.phase ?? "", render: (i) => (i.phase ? <MonoText>{i.phase}</MonoText> : <span className="muted">—</span>) },
+  { id: "priority", header: "Priorité", sortValue: (i) => i.priority ?? "~", render: (i) => i.priority ?? <span className="muted">—</span> },
+  {
+    id: "state",
+    header: "État",
+    sortValue: (i) => i.state,
+    render: (i) => <StatusBadge tone={i.state === "open" ? "accent" : "neutral"}>{i.state === "open" ? "Ouverte" : "Fermée"}</StatusBadge>,
+  },
+];
+
+function BacklogTab({ roadmap, userId }: { roadmap: RoadmapSnapshot; userId: string }) {
+  const [state, setState] = useState<"all" | Issue["state"]>("open");
+  const [filter, setFilter] = useState("");
+  const open = roadmap.backlog.filter((i) => i.state === "open").length;
+  const closed = roadmap.backlog.length - open;
+  const q = norm(filter);
+  const rows = roadmap.backlog.filter(
+    (i) => (state === "all" || i.state === state) && norm(`#${i.number} ${i.title} ${i.phase ?? ""} ${i.priority ?? ""}`).includes(q),
+  );
+  const choices = [
+    ["open", `Ouvertes (${open})`],
+    ["closed", `Fermées (${closed})`],
+    ["all", `Toutes (${roadmap.backlog.length})`],
+  ] as const;
+  return (
+    <div className="stack">
+      <div className="rm-toolbar">
+        <div className="product-filter" role="group" aria-label="État des issues">
+          {choices.map(([id, label]) => (
+            <button key={id} type="button" className="chip-btn" aria-pressed={state === id} onClick={() => setState(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className="rm-search">
+          Rechercher une issue
+          <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        </label>
+      </div>
+      <DataTable
+        ariaLabel="Backlog GitHub"
+        columns={issueColumns}
+        rows={rows}
+        rowKey={(i) => String(i.number)}
+        stackable
+        emptyLabel={roadmap.backlog.length === 0 ? "Aucune issue synchronisée." : "Aucune issue ne correspond aux filtres."}
+      />
+      <p className="muted">
+        Phase et priorité issues de la configuration AppFactory et des métadonnées des issues. Fermée ne signifie pas validée ; ce ne sont pas les
+        colonnes du tableau GitHub Projects.
+      </p>
+      <ReconciliationPanel userId={userId} />
+    </div>
+  );
+}
+
+const healthColumns: DataColumn<PortfolioHealth>[] = [
+  { id: "name", header: "Produit", sortValue: (p) => p.name, render: (p) => <strong>{p.name}</strong> },
+  {
+    id: "health",
+    header: "Santé",
+    sortValue: (p) => ({ at_risk: 0, watch: 1, ok: 2 })[p.health],
+    render: (p) => (
+      <StatusBadge tone={HEALTH[p.health].tone} title={HEALTH[p.health].hint}>
+        {HEALTH[p.health].label}
+      </StatusBadge>
+    ),
+  },
+  { id: "open", header: "Ouvertes", numeric: true, sortValue: (p) => p.tasks.open, render: (p) => p.tasks.open },
+  { id: "late", header: "En retard", numeric: true, sortValue: (p) => p.tasks.late, render: (p) => <span data-alert={p.tasks.late > 0 || undefined}>{p.tasks.late}</span> },
+  { id: "approval", header: "À valider", numeric: true, sortValue: (p) => p.tasks.awaitingApproval, render: (p) => p.tasks.awaitingApproval },
+  { id: "published", header: "Publiées 30 j", numeric: true, sortValue: (p) => p.tasks.publishedLast30Days, render: (p) => p.tasks.publishedLast30Days },
+  {
+    id: "alerts",
+    header: "Alertes",
+    numeric: true,
+    sortValue: (p) => p.alerts.p1 * 100 + p.alerts.active,
+    render: (p) => (p.alerts.p1 > 0 ? `${p.alerts.active} dont ${p.alerts.p1} P1` : p.alerts.active),
+  },
+  {
+    id: "activity",
+    header: "Dernière activité",
+    sortValue: (p) => p.lastActivityAt ?? "",
+    render: (p) => (p.lastActivityAt ? dateFmt.format(new Date(p.lastActivityAt)) : <span className="muted">Aucune</span>),
+  },
+];
+
+function PortfolioTab({ roadmaps }: { roadmaps: RoadmapSnapshot[] }) {
+  const health = usePortfolio();
+  const planningKey = roadmaps.map((r) => r.id + ":" + r.sourceCommit + ":" + r.planningState).join("|");
+  const counts = health.data
+    ? (["at_risk", "watch", "ok"] as const).map((h) => [h, health.data.filter((p) => p.health === h).length] as const)
+    : [];
+  return (
+    <div className="stack">
+      <section aria-labelledby="rm-health" className="stack">
+        <div className="rm-section-head">
+          <h3 id="rm-health">Santé opérationnelle des produits</h3>
+          {counts.length ? (
+            <p className="rm-health-sum">
+              {counts.map(([h, n]) => (
+                <StatusBadge key={h} tone={HEALTH[h].tone}>
+                  {n} {HEALTH[h].label.toLocaleLowerCase("fr")}
+                </StatusBadge>
+              ))}
+            </p>
+          ) : null}
+        </div>
+        {health.isPending ? <SkeletonStack rows={3} label="Chargement du portefeuille" /> : null}
+        {health.isError ? <ErrorState error={health.error} retry={() => void health.refetch()} /> : null}
+        {health.data ? (
+          <DataTable
+            ariaLabel="Santé des produits"
+            columns={healthColumns}
+            rows={[...health.data].sort((a, b) => healthColumns[1]!.sortValue!(a) as number - (healthColumns[1]!.sortValue!(b) as number))}
+            rowKey={(p) => p.id}
+            stackable
+            emptyLabel="Aucun produit lisible."
+          />
+        ) : null}
+        <p className="muted">Calculé depuis les tâches, alertes et publications de Studio. Ce n'est pas un indicateur d'avancement des roadmaps.</p>
+      </section>
+      {roadmaps.some(isHistoricalPlanning) ? (
+        <details className="card">
+          <summary>Simulation du portefeuille — scénarios historiques</summary>
+          <p>Au moins un plan source est historique. Les résultats ne sont pas une prévision empirique du lancement conjoint.</p>
+          <PortfolioPlanning key={planningKey} roadmaps={roadmaps} />
+        </details>
+      ) : (
+        <PortfolioPlanning key={planningKey} roadmaps={roadmaps} />
+      )}
+    </div>
+  );
+}
+
 export function RoadmapsPage({ me }: { me: Me }) {
-  const permitted = me.grants.some(g => g.role === "admin" && g.productId === null);
-  const roadmaps = useQuery({ queryKey: ["roadmaps", me.userId], queryFn: async () => unwrap(await api.GET("/roadmaps")), enabled: permitted });
-  const [selected, setSelected] = useState<string>();
+  const permitted = me.grants.some((g) => g.role === "admin" && g.productId === null);
+  const roadmaps = useQuery({
+    queryKey: ["roadmaps", me.userId],
+    queryFn: async () => unwrap(await api.GET("/roadmaps")),
+    enabled: permitted,
+  });
+  const [params, setParams] = useSearchParams();
   if (!permitted) return <Navigate to="/today" replace />;
-  const current = roadmaps.data?.find(r => r.id === selected) ?? roadmaps.data?.[0];
-  return <article className="stack" aria-labelledby="roadmaps-title">
-    <h1 id="roadmaps-title" className="page-title">Roadmaps</h1>
-    <ReconciliationPanel userId={me.userId}/>
-    {roadmaps.isPending ? <Loading label="Chargement des roadmaps…" /> : null}
-    {roadmaps.isError ? <ErrorState error={roadmaps.error} retry={() => void roadmaps.refetch()} /> : null}
-    {roadmaps.data?.length === 0 ? <p role="status">Aucune roadmap disponible. Vérifiez la synchronisation et les autorisations GitHub.</p> : null}
-    {current && roadmaps.data ? <>
-      <nav className="product-filter" aria-label="Projets">{roadmaps.data.map(r => <button key={r.id} className="chip-btn" type="button" aria-pressed={current.id === r.id} onClick={() => setSelected(r.id)}>{r.title}</button>)}</nav>
-      {roadmaps.data.some(isHistoricalPlanning)?<details className="card"><summary>Simulation du portefeuille — scénarios historiques</summary><p>Au moins un plan source est historique. Les résultats ne sont pas une prévision empirique du lancement conjoint.</p><PortfolioPlanning key={roadmaps.data.map(r=>r.id+":"+r.sourceCommit+":"+r.planningState).join("|")} roadmaps={roadmaps.data} /></details>:<PortfolioPlanning key={roadmaps.data.map(r=>r.id+":"+r.sourceCommit+":"+r.planningState).join("|")} roadmaps={roadmaps.data} />}
-      <Roadmap key={current.id} roadmap={current} />
-    </> : null}
-  </article>;
+
+  const set = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    next.set(key, value);
+    setParams(next, { replace: true });
+  };
+  const rawTab = params.get("tab");
+  const tab: TabId = TABS.includes(rawTab as TabId) ? (rawTab as TabId) : "phases";
+  const list = roadmaps.data ?? [];
+  const current = list.find((r) => r.id === params.get("project")) ?? list[0];
+
+  return (
+    <article className="rm-page" aria-labelledby="roadmaps-title">
+      <PageHeader
+        title={<span id="roadmaps-title">Roadmaps</span>}
+        actions={
+          list.length > 1 ? (
+            <nav className="product-filter" aria-label="Projets">
+              {list.map((r) => (
+                <button key={r.id} className="chip-btn" type="button" aria-pressed={current?.id === r.id} onClick={() => set("project", r.id)}>
+                  {r.title}
+                </button>
+              ))}
+            </nav>
+          ) : null
+        }
+      />
+      {roadmaps.isPending ? <SkeletonStack rows={5} label="Chargement des roadmaps" /> : null}
+      {roadmaps.isError ? <ErrorState error={roadmaps.error} retry={() => void roadmaps.refetch()} /> : null}
+      {roadmaps.data?.length === 0 ? (
+        <>
+          <EmptyState title="Aucune roadmap disponible" description="Vérifiez la synchronisation et les autorisations GitHub." />
+          <ReconciliationPanel userId={me.userId} />
+        </>
+      ) : null}
+      {current ? (
+        <>
+          <Masthead roadmap={current} />
+          <Tabs
+            ariaLabel="Vues de la roadmap"
+            activeId={tab}
+            onChange={(id) => set("tab", id)}
+            tabs={[
+              { id: "phases", label: "Phases & jalons", badge: current.phases.length, content: <PhasesTab key={current.id} roadmap={current} /> },
+              { id: "planning", label: "Planification", content: <PlanningTab roadmap={current} /> },
+              {
+                id: "backlog",
+                label: "Backlog GitHub",
+                badge: current.backlog.filter((i) => i.state === "open").length,
+                content: <BacklogTab key={current.id} roadmap={current} userId={me.userId} />,
+              },
+              { id: "portfolio", label: "Portefeuille", content: <PortfolioTab roadmaps={list} /> },
+            ]}
+          />
+        </>
+      ) : null}
+    </article>
+  );
 }

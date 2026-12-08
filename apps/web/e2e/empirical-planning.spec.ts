@@ -20,7 +20,7 @@ const fixture:RoadmapSnapshot={
 test("empirical reference displays unknowns, source evidence and conditional lots without a fabricated forecast",async({page})=>{
  await mockApi(page,{admin:true});
  await page.route("**/roadmaps",route=>route.request().resourceType()==="document"?route.continue():route.fulfill({json:[fixture]}));
- await page.goto("/roadmaps");
+ await page.goto("/roadmaps?tab=planning");
  const panel=page.getByRole("region",{name:"Pilotage empirique — SchoolOS"});
  await expect(panel).toBeVisible();
  await expect(panel.getByText("Date technique non établie.",{exact:true})).toBeVisible();
@@ -48,7 +48,7 @@ test("empirical reference displays unknowns, source evidence and conditional lot
 test("missing or invalid empirical source never promotes a historical estimate to forecast",async({page})=>{
  await mockApi(page,{admin:true});
  await page.route("**/roadmaps",route=>route.request().resourceType()==="document"?route.continue():route.fulfill({json:[{...fixture,empiricalPlanning:undefined,empiricalPlanningState:"invalid"}]}));
- await page.goto("/roadmaps");
+ await page.goto("/roadmaps?tab=planning");
  await expect(page.getByText("Manifeste empirique invalide.",{exact:false})).toBeVisible();
  await expect(page.getByText("Simulation PERT/Gantt historique — comparaison uniquement",{exact:true})).toBeVisible();
  await expect(page.getByRole("region",{name:"Project Planning — SchoolOS"})).not.toBeVisible();

@@ -1657,3 +1657,103 @@
     gap: 4px;
   }
 }
+
+/* FE-05 — Roadmaps: project masthead, phase track, tabbed workspace */
+.rm-page { display: grid; gap: var(--section-gap); }
+.rm-page > * { min-width: 0; }
+.rm-masthead {
+  container-type: inline-size;
+  display: grid;
+  gap: 14px;
+  padding: var(--card-pad);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.rm-masthead-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.rm-masthead-id { display: grid; gap: 6px; min-width: 0; }
+.rm-masthead h2 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+.rm-sync { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; }
+.rm-note { margin: 0; max-width: 70ch; color: var(--text); }
+.rm-meta { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0; font-size: 13px; }
+.rm-meta > div { display: grid; gap: 2px; min-width: 0; }
+.rm-meta dt { color: var(--muted); }
+.rm-meta dd { margin: 0; overflow-wrap: anywhere; }
+
+.rm-track { display: flex; gap: 4px; margin: 4px 0 0; padding: 12px 0 0; list-style: none; border-top: 1px solid var(--line); }
+.rm-track-step { flex-basis: 0; min-width: 0; display: grid; gap: 6px; align-content: start; padding: 8px 10px 10px; border-radius: var(--r-md); }
+.rm-track-step[data-role="current"] { background: var(--accent-soft); }
+.rm-track-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.rm-track-title { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.rm-track-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+@container (max-width: 560px) {
+  .rm-track { flex-direction: column; }
+}
+
+.rm-bar { display: flex; gap: 2px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--surface-3); }
+.rm-bar-seg { flex-basis: 0; min-width: 4px; }
+.rm-bar-seg[data-status="prepared"] { background: var(--success); }
+.rm-bar-seg[data-status="partial"] { background: var(--warn); }
+.rm-bar-seg[data-status="planned"] { background: var(--line-strong); }
+
+.rm-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 24px; align-items: start; }
+@media (max-width: 960px) {
+  .rm-split { grid-template-columns: minmax(0, 1fr); }
+}
+.rm-search { display: grid; gap: 4px; max-width: 420px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.rm-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.rm-toolbar .product-filter { margin-bottom: 0; }
+
+.rm-phases { display: grid; gap: 8px; }
+.rm-phase { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.rm-phase[data-role="current"] { border-color: var(--accent); }
+.rm-phase > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto minmax(80px, 140px);
+  align-items: center;
+  gap: 10px;
+  padding: 10px var(--row-px, 14px);
+  cursor: pointer;
+  list-style: none;
+}
+.rm-phase > summary::-webkit-details-marker { display: none; }
+.rm-phase > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-md); }
+.rm-phase-id { color: var(--muted); }
+.rm-phase-title { overflow-wrap: anywhere; }
+.rm-phase-count { grid-column: 4; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rm-phase > summary .rm-bar { grid-column: 5; }
+.rm-phase-empty { margin: 0; padding: 0 14px 12px; }
+.rm-tasks { margin: 0; padding: 0 14px 6px; list-style: none; border-top: 1px solid var(--line); }
+.rm-tasks li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.rm-tasks li:last-child { border-bottom: 0; }
+@media (max-width: 720px) {
+  .rm-phase > summary { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .rm-phase-count { grid-column: 3; grid-row: 1; }
+  .rm-phase > summary .rm-bar { grid-column: 1 / -1; }
+  .rm-phase > summary .ds-badge { grid-column: 2; justify-self: start; }
+}
+
+.rm-aside { display: grid; gap: 10px; align-content: start; }
+.rm-aside h3 { margin: 0; font-size: 15px; }
+.rm-aside > .muted { margin: 0; font-size: 13px; }
+.rm-windows { margin: 0; padding: 0; list-style: none; display: grid; }
+.rm-windows li { display: grid; gap: 2px; padding: 10px 0 10px 16px; border-left: 2px solid var(--line); position: relative; }
+.rm-windows li::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 15px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+}
+.rm-windows strong { font-size: 13px; }
+.rm-windows span { color: var(--muted); font-size: 14px; }
+
+.rm-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.rm-section-head h3 { margin: 0; font-size: 15px; }
+.rm-health-sum { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+[data-alert] { color: var(--danger); font-weight: 600; }
+.v3-page-lede { margin: -8px 0 var(--section-gap); }

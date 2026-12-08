@@ -67,7 +67,7 @@ const fixture:RoadmapSnapshot={id:"schoolos",title:"SchoolOS",asOf:"2026-12-02",
 test("admin can simulate a plan from roadmap, see PERT/Gantt/margins and fix invalid input",async({page})=>{
   await mockApi(page,{admin:true});
   await page.route("**/roadmaps",route=>route.request().resourceType()==="document"?route.continue():route.fulfill({json:[fixture]}));
-  await page.goto("/roadmaps");
+  await page.goto("/roadmaps?tab=planning");
   const panel=page.getByRole("region",{name:"Project Planning — SchoolOS"});
   await expect(panel.getByText("Aucun plan chargé.",{exact:false})).toBeVisible();
   await panel.getByRole("button",{name:"Charger un exemple fictif"}).click();
@@ -87,7 +87,7 @@ test("admin can simulate a plan from roadmap, see PERT/Gantt/margins and fix inv
 });
 test("planning retains existing global-admin boundary",async({page})=>{
   await mockApi(page);
-  await page.goto("/roadmaps");
+  await page.goto("/roadmaps?tab=planning");
   await expect(page).toHaveURL(/\/today$/);
   await expect(page.getByRole("heading",{name:/Project Planning/})).toHaveCount(0);
 });
@@ -100,7 +100,7 @@ test("source plan loads automatically; local changes never masquerade as approve
   activities:graph.activities.map(a=>({...a,roadmapTaskIds:["ST-02"]}))
  }};
  await page.route("**/roadmaps",route=>route.request().resourceType()==="document"?route.continue():route.fulfill({json:[synchronized]}));
- await page.goto("/roadmaps");
+ await page.goto("/roadmaps?tab=planning");
  const panel=page.getByRole("region",{name:"Project Planning — SchoolOS"});
  await expect(panel.getByText("Proposition non ratifiée",{exact:true})).toBeVisible();
  await expect(panel.getByRole("img",{name:/Réseau PERT/})).toBeVisible();
@@ -142,7 +142,7 @@ test("calendar ticks follow real month boundaries and UTC weeks, with bounded co
 test("Gantt has editable calendar and PERT supports zoom",async({page})=>{
  await mockApi(page,{admin:true});
  await page.route("**/roadmaps",route=>route.request().resourceType()==="document"?route.continue():route.fulfill({json:[fixture]}));
- await page.goto("/roadmaps");
+ await page.goto("/roadmaps?tab=planning");
  const panel=page.getByRole("region",{name:"Project Planning — SchoolOS"});
  await panel.getByRole("button",{name:"Charger un exemple fictif"}).click();
  await panel.getByLabel("Zoom PERT").selectOption("150");

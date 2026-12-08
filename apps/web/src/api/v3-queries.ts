@@ -22,3 +22,13 @@ export function useCommandCenter() {
     staleTime: 30_000,
   });
 }
+
+export type PortfolioHealth = components["schemas"]["PortfolioEntry"];
+
+export function usePortfolio() {
+  return useQuery<PortfolioHealth[], ApiError>({
+    queryKey: ["portfolio"],
+    queryFn: async () => unwrap(await api.GET("/portfolio")),
+    staleTime: 30_000,
+  });
+}
