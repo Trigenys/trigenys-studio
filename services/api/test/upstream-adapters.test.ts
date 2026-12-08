@@ -229,3 +229,33 @@ describe("HttpJsonMetrics (SEO Monitor contract v1)", () => {
     expect(createIntegrations({}).metrics).toMatchObject({ name: "mock-metrics", verified: false });
   });
 });
+
+describe("Insight published revision contract", () => {
+  it("requests only published and rejects latest, draft, incorrect hash and wrong post without fallback", async () => {
+    const { stableStringify, sha256Text } = await import("../src/visuals/canonical.ts");
+    const algorithm = "insight-post-document-v1-sha256";
+    const localeHashes = { fr: "a".repeat(64), en: "b".repeat(64) };
+    const postId = 42;
+    const documentHash = await sha256Text(stableStringify({ algorithm, postId, localeHashes }));
+    const response = { ok: true, postId, algorithm, localeHashes, documentHash,
+      version: "published", status: "published", publicationAuthorization: false };
+    const make = (body: unknown, status = 200) => {
+      const f = fetchStub(status, body);
+      return { f, cms: new InsightCms({ baseUrl: "https://insight.example", token: "fixture", fetch: f }) };
+    };
+    const good = make(response);
+    expect(await good.cms.getPublishedRevisionManifest(postId)).toMatchObject({ postId, documentHash, status: "published" });
+    expect(JSON.parse(String(good.f.calls[0]!.init.body))).toEqual({operation:"get-revision-manifest",postId,version:"published"});
+    expect(good.f.calls[0]!.init.redirect).toBe("manual");
+    for (const body of [{...response,version:"latest"}, {...response,status:"draft"},
+      {...response,documentHash:"c".repeat(64)}, {...response,postId:43},
+      {...response,publicationAuthorization:true}]) {
+      const {cms,f}=make(body);
+      await expect(cms.getPublishedRevisionManifest(postId)).rejects.toBeInstanceOf(UpstreamError);
+      expect(f.calls).toHaveLength(1);
+    }
+    const absent=make({ok:false},404);
+    await expect(absent.cms.getPublishedRevisionManifest(postId)).rejects.toBeInstanceOf(UpstreamError);
+    expect(absent.f.calls).toHaveLength(1);
+  });
+});
