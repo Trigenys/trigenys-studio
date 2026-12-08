@@ -71,7 +71,7 @@ test.describe("FE-01 & FE-02 — V3 Design System & Application Shell", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Ma journée" })).toBeVisible();
 
     // Product scope selector syncs with URL ?product=
-    await page.getByLabel("Périmètre actif").selectOption("insight");
+    await page.getByRole("combobox", { name: "Périmètre actif" }).selectOption("insight");
     await expect(page).toHaveURL(/product=insight/);
 
     // Compact density toggle updates data-density

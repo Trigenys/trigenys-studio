@@ -4,7 +4,10 @@ import { Link, NavLink, Navigate, useParams, useSearchParams } from "react-route
 import { useProducts, useTasks } from "../api/queries";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { TaskList } from "../components/TaskList";
-import { NEXT_ACTION, STATE_LABELS, VIEWS, searchTasks, sortTasks, viewById } from "../views";
+import { TodayBoard, canReview, isActionable } from "../components/TodayBoard";
+import { Avatar, PageHeader } from "../components/ui";
+import { ProductScope } from "../components/shell/ProductScope";
+import { STATE_LABELS, VIEWS, searchTasks, sortTasks, viewById } from "../views";
 
 export function DashboardPage({ me }: { me: Me }) {
   const { view: viewId } = useParams();
@@ -43,56 +46,67 @@ export function DashboardPage({ me }: { me: Me }) {
   };
   const keepParams = params.toString() ? `?${params.toString()}` : "";
   const writer = me.grants.some((g) => g.role === "admin" || g.role === "operator");
-  const mine = (tasks.data ?? []).filter((t) => t.assigneeId === me.userId);
-  const actionable = mine.filter((t) => ["qualifying", "preparing", "reviewing", "visuals", "needs_fix", "rejected", "failed", "approved"].includes(t.state));
-  const toDo = actionable.length;
-  const nextTask = sortTasks(actionable, now)[0];
-  const awaiting = mine.filter((t) => t.state === "awaiting_approval").length;
-  const myScheduled = mine.filter((t) => t.state === "scheduled").length;
+  const isToday = view.id === "today";
+  const scoped = tasks.data ?? [];
+  const priorities = scoped.filter((t) => t.assigneeId === me.userId && isActionable(t));
+  const nextTask = sortTasks(priorities, now)[0];
+  const reviewable = scoped.filter((t) => t.state === "awaiting_approval" && canReview(me, t)).length;
+  const firstName = me.name.trim().split(/\s+/)[0] ?? me.name;
+  const dateLabel = now.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "short", year: "numeric" });
+  const newTask = writer ? (
+    <Link to={`/tasks/new${productId ? `?product=${productId}` : ""}`} className={isToday && nextTask ? "btn" : "btn btn-primary"}>
+      Nouvelle tâche
+    </Link>
+  ) : null;
 
   return (
     <>
-      <div className="page-head">
-        <h1 className="page-title">{view.id === "library" ? "Bibliothèque de contenus" : "Ma journée"}</h1>
-        <div className="actions">
-          {writer ? (
-            <Link to={`/tasks/new${productId ? `?product=${productId}` : ""}`} className="btn btn-primary">
-              Nouvelle tâche
-            </Link>
-          ) : null}
-        </div>
-      </div>
+      {isToday ? (
+        <PageHeader
+          leading={<Avatar name={me.name} size="lg" />}
+          meta={
+            <>
+              <span className="ds-mono td-date">{dateLabel}</span>
+              <span className="v3-chip td-scope-chip">{productId ? (productNames.get(productId) ?? productId) : "Tous les produits"}</span>
+            </>
+          }
+          title={
+            <>
+              <span className="visually-hidden">Ma journée — </span>
+              Bonjour {firstName}
+              {tasks.data ? (
+                <span className="td-headline">
+                  {" "}
+                  — {priorities.length} {priorities.length > 1 ? "priorités" : "priorité"}, {reviewable} {reviewable > 1 ? "validations" : "validation"}
+                </span>
+              ) : null}
+            </>
+          }
+          actions={
+            <>
+              <ProductScope className="product-scope-inline" />
+              {newTask}
+              {nextTask ? (
+                <Link className="btn btn-primary" to={`/tasks/${nextTask.id}`} title={nextTask.title}>
+                  Reprendre<span className="visually-hidden"> {nextTask.title}</span>
+                </Link>
+              ) : null}
+            </>
+          }
+        />
+      ) : (
+        <PageHeader
+          title={view.id === "library" ? "Bibliothèque de contenus" : "Ma journée"}
+          actions={
+            <>
+              <ProductScope className="product-scope-inline" />
+              {newTask}
+            </>
+          }
+        />
+      )}
 
-      <nav className="product-filter" aria-label="Produit">
-        <button type="button" className="chip-btn" aria-pressed={productId === null} onClick={() => setParam("product", null)}>
-          Tous les produits
-        </button>
-        {(products.data ?? []).map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="chip-btn"
-            aria-pressed={productId === p.id}
-            onClick={() => setParam("product", p.id)}
-          >
-            {p.name}
-          </button>
-        ))}
-      </nav>
-
-      {view.id === "today" && tasks.data ? (
-        <section className="card" aria-label="Mes priorités">
-          <h2>Mes priorités</h2>
-          <p className="muted">Retrouvez votre travail, les validations en attente et les publications programmées.</p>
-          <div className="form-row">
-            <p>À traiter : <strong>{toDo}</strong></p>
-            <p>En attente de validation : <strong>{awaiting}</strong></p>
-            <p>Mes publications programmées : <strong>{myScheduled}</strong></p>
-          </div>
-          {nextTask ? <div className="stack"><p><strong>À traiter en premier :</strong> {nextTask.title}</p><p className="muted">{NEXT_ACTION[nextTask.state]}</p><Link className="btn btn-primary" to={`/tasks/${nextTask.id}`}>Reprendre cette tâche</Link></div> : <p className="muted">Aucune action personnelle immédiate. Consultez les entrées ou les validations en attente.</p>}
-          <Link className="btn" to={`/mine${productId ? `?product=${encodeURIComponent(productId)}` : ""}`}>Ouvrir mes tâches</Link>
-        </section>
-      ) : null}
+      {isToday && tasks.data ? <TodayBoard me={me} tasks={tasks.data} productId={productId} productNames={productNames} now={now} /> : null}
       {view.id === "review" && tasks.data ? (
         <section className="card stack" aria-label="Gouvernance des approbations">
           <div className="ds-section-heading">
@@ -105,7 +119,7 @@ export function DashboardPage({ me }: { me: Me }) {
         </section>
       ) : null}
       {view.id === "library" ? <section className="card stack" aria-label="Ressources du produit"><p>Retrouvez les contenus préparés dans Studio, y compris ceux déjà publiés. Les articles du CMS restent dans les entrées.</p><div className="actions"><Link className="btn" to={"/brand-kits" + (productId ? "?product=" + encodeURIComponent(productId) : "")}>Kits de marque</Link><Link className="btn" to="/imports">Inventaire du CMS</Link></div><div className="form-row"><label>État du contenu<select value={libraryState ?? ""} onChange={(e) => setParam("state", e.target.value || null)}><option value="">Tous les états</option>{Object.entries(STATE_LABELS).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</select></label><label>Type de contenu<select value={libraryType ?? ""} onChange={(e) => setParam("type", e.target.value || null)}><option value="">Tous les types</option>{[...new Set((tasks.data ?? []).map(t => t.type))].sort().map(type => <option key={type} value={type}>{type}</option>)}</select></label></div></section> : null}
-      <details className="card card-details"><summary>Premiers pas dans Studio</summary><p>1. Ouvrez une tâche assignée ou une entrée issue du CMS. 2. Vérifiez le brief, rédigez puis enregistrez la version et préparez les visuels. 3. Soumettez le contenu à validation. Après approbation, planifiez uniquement sur un compte autorisé.</p><p className="muted">Ne recréez pas une publication déjà programmée ailleurs. Si une source est indisponible, contactez un administrateur.</p><Link to="/imports">Consulter les entrées</Link></details>
+      {isToday ? <h2 className="td-queue-title">File de travail</h2> : null}
       <div className="toolbar">
       <nav className="views" aria-label="Vues">
         {VIEWS.map((v) => (
