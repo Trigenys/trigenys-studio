@@ -15,7 +15,9 @@ export function dispatchTuning(env: Bindings): { leadMinutes: number; insightPub
   const lead = raw ? Number(raw) : Number.NaN;
   return {
     leadMinutes: Number.isFinite(lead) && lead >= 0 ? lead : 10,
-    insightPublishingEnabled: env.INTEGRATION_PUBLISHER_MODE !== "live" || env.INSIGHT_STUDIO_PUBLISHING_ENABLED === "true",
+    // A configuration flag is not a shared producer lease. Keep the existing
+    // Insight producer authoritative until a reviewed coordinated cutover.
+    insightPublishingEnabled: env.INTEGRATION_PUBLISHER_MODE !== "live",
   };
 }
 
