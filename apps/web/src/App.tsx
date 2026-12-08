@@ -1,31 +1,34 @@
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { useMe } from "./api/queries";
-import { Shell } from "./components/Shell";
 import { BootScreen, ErrorState } from "./components/States";
-import { AlertsPage } from "./pages/Alerts";
-import { BriefingPage } from "./pages/Briefing";
-import { BrandKitsPage } from "./pages/BrandKits";
-import { CalendarPage } from "./pages/Calendar";
-import { DashboardPage } from "./pages/Dashboard";
-import { DocumentsPage } from "./pages/Documents";
-import { EditorialSeriesPage } from "./pages/EditorialSeries";
-import { ImportsPage } from "./pages/Imports";
 import { LoginPage } from "./pages/Login";
-import { NewTaskPage } from "./pages/NewTask";
-import { ReportingPage } from "./pages/Reporting";
-import { OrganisationPage } from "./pages/Organisation";
-import { GovernancePage } from "./pages/Governance";
-import { InboxPage } from "./pages/Inbox";
-import { TeamPage } from "./pages/Team";
-import { RoadmapsPage } from "./pages/Roadmaps";
-import { AiOperationsPage } from "./pages/AiOperations";
-import { AutomationsPage } from "./pages/Automations";
-import { SocialAccountsPage } from "./pages/SocialAccounts";
-import { TaskPage } from "./pages/TaskPage";
-import { SettingsPage } from "./pages/Settings";
-import { WatchPage } from "./pages/Watch";
 import { PreferencesProvider } from "./theme/preferences";
+
+const Shell = lazy(() => import("./components/Shell").then((m) => ({ default: m.Shell })));
+// Route pages load on demand so the sign-in screen ships without the whole workspace.
+const AlertsPage = lazy(() => import("./pages/Alerts").then((m) => ({ default: m.AlertsPage })));
+const BriefingPage = lazy(() => import("./pages/Briefing").then((m) => ({ default: m.BriefingPage })));
+const BrandKitsPage = lazy(() => import("./pages/BrandKits").then((m) => ({ default: m.BrandKitsPage })));
+const CalendarPage = lazy(() => import("./pages/Calendar").then((m) => ({ default: m.CalendarPage })));
+const DashboardPage = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.DashboardPage })));
+const DocumentsPage = lazy(() => import("./pages/Documents").then((m) => ({ default: m.DocumentsPage })));
+const EditorialSeriesPage = lazy(() => import("./pages/EditorialSeries").then((m) => ({ default: m.EditorialSeriesPage })));
+const ImportsPage = lazy(() => import("./pages/Imports").then((m) => ({ default: m.ImportsPage })));
+const NewTaskPage = lazy(() => import("./pages/NewTask").then((m) => ({ default: m.NewTaskPage })));
+const ReportingPage = lazy(() => import("./pages/Reporting").then((m) => ({ default: m.ReportingPage })));
+const OrganisationPage = lazy(() => import("./pages/Organisation").then((m) => ({ default: m.OrganisationPage })));
+const GovernancePage = lazy(() => import("./pages/Governance").then((m) => ({ default: m.GovernancePage })));
+const InboxPage = lazy(() => import("./pages/Inbox").then((m) => ({ default: m.InboxPage })));
+const TeamPage = lazy(() => import("./pages/Team").then((m) => ({ default: m.TeamPage })));
+const RoadmapsPage = lazy(() => import("./pages/Roadmaps").then((m) => ({ default: m.RoadmapsPage })));
+const AiOperationsPage = lazy(() => import("./pages/AiOperations").then((m) => ({ default: m.AiOperationsPage })));
+const AutomationsPage = lazy(() => import("./pages/Automations").then((m) => ({ default: m.AutomationsPage })));
+const SocialAccountsPage = lazy(() => import("./pages/SocialAccounts").then((m) => ({ default: m.SocialAccountsPage })));
+const TaskPage = lazy(() => import("./pages/TaskPage").then((m) => ({ default: m.TaskPage })));
+const SettingsPage = lazy(() => import("./pages/Settings").then((m) => ({ default: m.SettingsPage })));
+const WatchPage = lazy(() => import("./pages/Watch").then((m) => ({ default: m.WatchPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
@@ -43,6 +46,7 @@ function Authenticated() {
   }
   return (
     <Shell me={me.data}>
+      <Suspense fallback={<BootScreen />}>
       <Routes>
         <Route index element={<Navigate to="/today" replace />} />
         <Route path="briefing" element={<BriefingPage me={me.data} />} />
@@ -67,6 +71,7 @@ function Authenticated() {
         <Route path="settings" element={<SettingsPage me={me.data} />} />
         <Route path=":view" element={<DashboardPage me={me.data} />} />
       </Routes>
+      </Suspense>
     </Shell>
   );
 }
@@ -78,7 +83,14 @@ export default function App() {
         <BrowserRouter useTransitions={false}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/*" element={<Authenticated />} />
+            <Route
+              path="/*"
+              element={
+                <Suspense fallback={<BootScreen />}>
+                  <Authenticated />
+                </Suspense>
+              }
+            />
           </Routes>
         </BrowserRouter>
       </QueryClientProvider>
