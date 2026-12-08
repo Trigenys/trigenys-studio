@@ -31,7 +31,7 @@ describe("Insight restricted stored social inventory",()=>{
     expect(out.rows).toHaveLength(133);
     expect(out.rows[0]).not.toHaveProperty("text");
     expect(out.rows[0]).not.toHaveProperty("lastError");
-    expect(out.rows[0]!.channel).not.toHaveProperty("name");
+    expect(out.rows[0]!.channel).toMatchObject({name:"Provider name"});
     expect(f.requests.map(x=>x.body)).toEqual([1,2].map(page=>({operation:"buffer-list-posts",page,limit:100,refresh:false})));
     expect(f.requests[0]!.signal).toBe(f.requests[1]!.signal);
   });
@@ -52,7 +52,7 @@ describe("Insight restricted stored social inventory",()=>{
   it("rejects denied, redirected, oversized and malformed inventories without retry",async()=>{
     for(const res of [new Response("",{status:403}),new Response("",{status:307}),
       Response.json(response(1,rows.slice(0,100),501)),
-      Response.json({...response(1),docs:[{...item(1),channel:null}]}),
+      Response.json({...response(1),docs:[{...item(1),channel:{id:"",service:"linkedin"}}]}),
       Response.json({...response(1),padding:"a".repeat(8*1024*1024)})]){
       const f=fixture(()=>res);
       await expect(f.cms.listSocialExports()).rejects.toThrow();
