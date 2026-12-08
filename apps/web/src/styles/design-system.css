@@ -2354,6 +2354,31 @@
 .account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
 .set-field label { font-weight: 600; font-size: 14px; }
 
+/* ==========================================================================
+   Boîte de réception · accès mobile (la cloche de la barre supérieure est masquée)
+   ========================================================================== */
+.inbox-link { display: none; }
+
+@media (max-width: 767px) {
+  .shell[data-sidebar-collapsed="true"] .sidebar,
+  .sidebar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "brand inbox account";
+  }
+  .inbox-link {
+    display: inline-flex;
+    grid-area: inbox;
+    width: 40px;
+    height: 40px;
+  }
+  .inbox-link .topbar-badge { top: 2px; right: 2px; }
+  .inbox-link[aria-current="page"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--line);
+  }
+}
+
 /* ---------------------------------------------------------------------------
    Agents IA · centre d'opérations (GET /ai/operations)
    --------------------------------------------------------------------------- */

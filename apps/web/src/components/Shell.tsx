@@ -17,7 +17,7 @@ import {
 } from "./icons";
 import { Breadcrumb } from "./shell/Breadcrumb";
 import { CommandPalette } from "./shell/CommandPalette";
-import { InboxBell } from "./shell/InboxBell";
+import { InboxBell, InboxLink } from "./shell/InboxBell";
 import { InspectorPanel } from "./shell/InspectorPanel";
 import {
   getAuthorizedDomains,
@@ -145,6 +145,9 @@ const SidebarChrome = memo(function SidebarChrome({
           );
         })}
       </nav>
+
+      {/* Phones (< 768px): the inbox beside the account menu, since the topbar bell is hidden */}
+      <InboxLink fallbackCount={openAlerts} />
 
       {/* Phones (< 768px): account, preferences, settings and sign-out in a single top menu */}
       <details className="account-menu" key={pathname}>
