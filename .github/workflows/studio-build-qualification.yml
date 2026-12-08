@@ -133,6 +133,23 @@ jobs:
               !digest(p.configSha256)||!digest(p.sourceConfigSha256))
               throw Error('Release evidence blocked: '+(known.has(p?.error)?p.error:'UNEXPECTED_RESPONSE')+
                 (phases.has(p?.phase)?' [phase '+p.phase+']':'')+' (HTTP '+response?.status+').');
+            const a=p.firstVersionAssembly;
+            if(a?.status!=='STUDIO_FIRST_VERSION_ASSEMBLED_ONLY'||a.revision!==context.sha||
+              a.repository!==p.repository||a.worker!==p.worker||
+              a.archiveSha256!==p.build.archiveSha256||a.configSha256!==p.configSha256||
+              !digest(a.moduleSha256)||!digest(a.sourceMapSha256)||
+              !id(a.moduleBytes)||!id(a.sourceMapBytes)||!id(a.assetCount)||!id(a.assetBytes)||
+              a.publicIngressAuthorized!==false||a.deploymentAuthorized!==false||
+              a.liveBindingsVerified!==false||a.writePermissionVerified!==false)
+              throw Error('Exact first-version assembly receipt is missing or invalid.');
+            const assembly={revision:a.revision,archiveSha256:a.archiveSha256,configSha256:a.configSha256,
+              moduleSha256:a.moduleSha256,sourceMapSha256:a.sourceMapSha256,moduleBytes:a.moduleBytes,
+              sourceMapBytes:a.sourceMapBytes,assetCount:a.assetCount,assetBytes:a.assetBytes,
+              deploymentAuthorized:false,writePermissionVerified:false};
+            core.info(JSON.stringify(assembly));
+            await core.summary.addRaw('Exact first-version assembly qualified. No upload or traffic authorized.\n\n'+
+              'Archive SHA-256: '+a.archiveSha256+'; config SHA-256: '+a.configSha256+'\n\n'+
+              'Module bytes: '+a.moduleBytes+'; source map bytes: '+a.sourceMapBytes+'; assets: '+a.assetCount+' / '+a.assetBytes+' bytes.\n').write();
             await core.summary.addRaw('Release evidence qualified for '+p.revision+'.\n\n'+
               'Build '+p.build.runId+' / artifact '+p.build.artifactId+'\n\n'+
               'DB '+p.database.runId+' / attempt '+p.database.runAttempt+' / artifact '+p.database.artifactId+'\n\n'+
