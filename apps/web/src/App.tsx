@@ -3,19 +3,20 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { useMe } from "./api/queries";
 import { Shell } from "./components/Shell";
 import { ErrorState, Loading } from "./components/States";
+import { AlertsPage } from "./pages/Alerts";
 import { BrandKitsPage } from "./pages/BrandKits";
 import { CalendarPage } from "./pages/Calendar";
 import { DashboardPage } from "./pages/Dashboard";
+import { EditorialSeriesPage } from "./pages/EditorialSeries";
 import { ImportsPage } from "./pages/Imports";
-import { AlertsPage } from "./pages/Alerts";
 import { LoginPage } from "./pages/Login";
 import { NewTaskPage } from "./pages/NewTask";
 import { ReportingPage } from "./pages/Reporting";
+import { RoadmapsPage } from "./pages/Roadmaps";
 import { SocialAccountsPage } from "./pages/SocialAccounts";
 import { TaskPage } from "./pages/TaskPage";
-import { RoadmapsPage } from "./pages/Roadmaps";
 import { WatchPage } from "./pages/Watch";
-import { EditorialSeriesPage } from "./pages/EditorialSeries";
+import { PreferencesProvider } from "./theme/preferences";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
@@ -54,13 +55,15 @@ function Authenticated() {
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/*" element={<Authenticated />} />
-        </Routes>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <PreferencesProvider>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter useTransitions={false}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/*" element={<Authenticated />} />
+          </Routes>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </PreferencesProvider>
   );
 }
