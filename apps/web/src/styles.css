@@ -180,12 +180,12 @@ img { max-width: 100%; }
     var(--bg);
 }
 /* Top bar and footer span the whole viewport; only the centre content is capped. */
-/* Login chrome: translucent bars, hairline edges, content aligned on the page column. */
+/* Login chrome: full-width translucent bars with hairline edges (never constrained to the content column). */
 .login-topbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  padding: 0 max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left));
+  padding: 0 max(clamp(20px, 3vw, 40px), env(safe-area-inset-right)) 0 max(clamp(20px, 3vw, 40px), env(safe-area-inset-left));
   background: color-mix(in srgb, var(--bg) 68%, transparent);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
@@ -196,8 +196,6 @@ img { max-width: 100%; }
   align-items: center;
   justify-content: space-between;
   gap: 12px 24px;
-  width: min(1040px, 100%);
-  margin: 0 auto;
 }
 .login-topbar .login-bar-inner { min-height: 56px; }
 .login-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); }
@@ -403,17 +401,14 @@ img { max-width: 100%; }
 }
 .login-status { margin: 0; min-height: 1.5em; color: var(--muted); font-size: 13.5px; }
 .login-foot {
-  padding: 20px max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  padding: 16px max(clamp(20px, 3vw, 40px), env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(clamp(20px, 3vw, 40px), env(safe-area-inset-left));
+  border-top: 0.5px solid color-mix(in srgb, var(--line) 70%, transparent);
   font-size: 12px;
   line-height: 1.5;
   letter-spacing: 0.01em;
   color: var(--muted);
 }
-.login-foot .login-bar-inner {
-  flex-wrap: wrap;
-  padding-top: 16px;
-  border-top: 0.5px solid color-mix(in srgb, var(--line) 70%, transparent);
-}
+.login-foot .login-bar-inner { flex-wrap: wrap; }
 .login-foot-secure { display: inline-flex; align-items: center; gap: 6px; }
 .login-foot-secure svg { color: var(--brand-turquoise); }
 @media (max-width: 600px) {
