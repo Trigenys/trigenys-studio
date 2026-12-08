@@ -74,10 +74,33 @@ export type CmsRevisionManifest = {
   reviewUrl: string;
 };
 
+// Persisted Insight observations, not live Buffer delivery confirmations.
+export type CmsSocialExport = {
+  id: string;
+  postId: number;
+  locale: "fr" | "en";
+  channel: { id: string; service: string };
+  state: string;
+  bufferPostId: string | null;
+  bufferStatus: string | null;
+  sourceURL: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type CmsSocialInventory = {
+  rows: CmsSocialExport[];
+  total: number;
+  observedAt: string;
+  consistency: "bounded_non_atomic";
+  liveDeliveryVerified: false;
+  publicationAuthorized: false;
+};
+
 export interface Cms {
   readonly name: string;
   listArticles(query: CmsListQuery): Promise<CmsArticle[]>;
   getRevisionManifest?(postId: number): Promise<CmsRevisionManifest>;
+  listSocialExports?(): Promise<CmsSocialInventory>;
 }
 
 // A topic the radar proposes, with where it came from and when it was seen.
