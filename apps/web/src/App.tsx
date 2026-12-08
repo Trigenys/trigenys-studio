@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { useMe } from "./api/queries";
 import { Shell } from "./components/Shell";
-import { ErrorState, Loading } from "./components/States";
+import { BootScreen, ErrorState } from "./components/States";
 import { AlertsPage } from "./pages/Alerts";
 import { BriefingPage } from "./pages/Briefing";
 import { BrandKitsPage } from "./pages/BrandKits";
@@ -34,7 +34,7 @@ const queryClient = new QueryClient({
 function Authenticated() {
   const me = useMe();
   const location = useLocation();
-  if (me.isPending) return <Loading label="Ouverture de la session…" />;
+  if (me.isPending) return <BootScreen />;
   if (me.isError) {
     if (me.error.status === 401) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
     return <ErrorState error={me.error} retry={() => void me.refetch()} />;
