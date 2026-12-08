@@ -31,6 +31,19 @@ export function hasRole(principal: Principal, roles: readonly Role[], productId?
 const allow: Decision = { allowed: true };
 const deny = (reason: string): Decision => ({ allowed: false, reason });
 
+const isGlobalAdmin = (p: Principal) => p.grants.some((g) => g.role === "admin" && g.productId === null);
+
+// Administration that changes who may do what: without a product the target is
+// organisation-wide and needs a global administrator; with one, an administrator
+// of that very product. Never "any admin somewhere", which would let a product
+// administrator grant itself global rights or act on other products.
+function adminOf(what: string): Policy {
+  return (p, r) =>
+    r.productId == null
+      ? isGlobalAdmin(p) ? allow : deny(`${what} requires a global administrator`)
+      : hasRole(p, ["admin"], r.productId) ? allow : deny(`${what} requires an administrator of this product`);
+}
+
 function roleOf(roles: readonly Role[], what: string): Policy {
   return (p, r) => (hasRole(p, roles, r.productId) ? allow : deny(`${what} requires one of: ${roles.join(", ")}`));
 }
@@ -38,11 +51,11 @@ function roleOf(roles: readonly Role[], what: string): Policy {
 // Declarative policy table. Actions are "<resource>.<verb>"; the table is the
 // single place product rules about who-may-do-what live.
 export const policies = {
-  "role.read": roleOf(["admin"], "Reading role assignments"),
-  "role.grant": roleOf(["admin"], "Granting a role"),
-  "role.revoke": roleOf(["admin"], "Revoking a role"),
+  "role.read": adminOf("Reading role assignments"),
+  "role.grant": adminOf("Granting a role"),
+  "role.revoke": adminOf("Revoking a role"),
   "product.read": roleOf(["admin", "operator", "reviewer"], "Reading products"),
-  "product.manage": roleOf(["admin"], "Managing products"),
+  "product.manage": adminOf("Managing products"),
   "content.read": roleOf(["admin", "operator", "reviewer"], "Reading content"),
   "content.write": roleOf(["admin", "operator"], "Editing content"),
   "task.archive": roleOf(["admin"], "Archiving unused tasks"),

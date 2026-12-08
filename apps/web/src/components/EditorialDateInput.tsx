@@ -3,8 +3,20 @@ import { useState } from "react";
 // The browser's own timezone is never used. Display an existing instant in
 // the season zone where available; the offset remains an explicit input.
 // The server remains the authority for calendar ordering and validity.
+// Offset the zone has right now, used to prefill an empty date.
+function currentOffset(zone: string): string {
+  try {
+    const name = new Intl.DateTimeFormat("en-CA", { timeZone: zone, timeZoneName: "longOffset" })
+      .formatToParts(new Date()).find(p => p.type === "timeZoneName")?.value ?? "";
+    const offset = name === "GMT" ? "+00:00" : name.replace(/^GMT/, "");
+    return /^[+-][0-9]{2}:[0-9]{2}$/.test(offset) ? offset : "+00:00";
+  } catch {
+    return "+00:00";
+  }
+}
+
 function initialParts(value: string, zone: string): { local: string; offset: string } {
-  const fallback = zone === "Africa/Douala" ? "+01:00" : "+00:00";
+  const fallback = currentOffset(zone);
   if (!value) return { local: "", offset: fallback };
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return { local: "", offset: fallback };
