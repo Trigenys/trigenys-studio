@@ -5,7 +5,7 @@ import type { ApiError } from "../api/client";
 import { useCreateProduct, useProducts } from "../api/queries";
 import { PRODUCT_TYPES, type ProductType, UNCLASSIFIED } from "../api/v3-queries";
 import { ProductTypeSelect } from "../components/ProductTypeSelect";
-import { dateFmt } from "../components/dates";
+import { dayFmt } from "../components/dates";
 import { getPermissions } from "../components/shell/nav-config";
 import { DataTable, Dialog, EmptyState, ErrorState, MonoText, PageHeader, SkeletonStack, type DataColumn } from "../components/ui";
 
@@ -57,7 +57,7 @@ const columns: DataColumn<Product>[] = [
         <span className="muted">Non relié</span>
       ),
   },
-  { id: "created", header: "Créé le", sortValue: (p) => p.createdAt, render: (p) => dateFmt.format(new Date(p.createdAt)) },
+  { id: "created", header: "Créé le", sortValue: (p) => p.createdAt, render: (p) => dayFmt.format(new Date(p.createdAt)) },
 ];
 
 function Strata({ products }: { products: Product[] }) {

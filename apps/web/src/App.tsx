@@ -14,6 +14,7 @@ import { LoginPage } from "./pages/Login";
 import { NewTaskPage } from "./pages/NewTask";
 import { ReportingPage } from "./pages/Reporting";
 import { OrganisationPage } from "./pages/Organisation";
+import { TeamPage } from "./pages/Team";
 import { RoadmapsPage } from "./pages/Roadmaps";
 import { SocialAccountsPage } from "./pages/SocialAccounts";
 import { TaskPage } from "./pages/TaskPage";
@@ -46,6 +47,7 @@ function Authenticated() {
         <Route path="reports" element={<ReportingPage me={me.data} />} />
         <Route path="social-accounts" element={<SocialAccountsPage me={me.data} />} />
         <Route path="organisation" element={<OrganisationPage me={me.data} />} />
+          <Route path="team" element={<TeamPage me={me.data} />} />
         <Route path="tasks/new" element={<NewTaskPage me={me.data} />} />
         <Route path="tasks/:id" element={<TaskPage me={me.data} />} />
         <Route path="alerts" element={<AlertsPage me={me.data} />} />

@@ -48,6 +48,7 @@ export const SETTINGS_ITEMS: readonly NavEntry[] = [
   { to: "/brand-kits", label: "Kits de marque" },
   { to: "/social-accounts", label: "Comptes sociaux" },
   { to: "/organisation", label: "Produits", Icon: ProductsIcon, requires: "roadmapAdmin" },
+  { to: "/team", label: "Équipe & rôles", Icon: TeamIcon, requires: "roadmapAdmin" },
 ];
 
 export function getPermissions(me: Me) {
@@ -128,6 +129,7 @@ const VIEW_TITLES: Record<string, string> = {
   "/brand-kits": "Kits de marque",
   "/social-accounts": "Comptes sociaux",
   "/organisation": "Produits du portefeuille",
+  "/team": "Équipe & rôles",
 };
 
 const matches = (pathname: string, to: string) => pathname === to || pathname.startsWith(to + "/");

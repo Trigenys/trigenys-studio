@@ -1,4 +1,5 @@
 export const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
+export const dayFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

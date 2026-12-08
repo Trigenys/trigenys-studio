@@ -130,7 +130,7 @@ test.describe("contextual sidebar", () => {
 
     await rail.getByRole("button", { name: "Espace Réglages & Gouvernance" }).click();
     await expect(page).toHaveURL(/\/brand-kits$/);
-    await expect(nav.getByRole("link")).toHaveText(["Kits de marque", "Comptes sociaux", "Produits"]);
+    await expect(nav.getByRole("link")).toHaveText(["Kits de marque", "Comptes sociaux", "Produits", "Équipe & rôles"]);
 
     await rail.getByRole("button", { name: "Espace Ingénierie & Roadmaps" }).click();
     await expect(page).toHaveURL(/\/roadmaps$/);
