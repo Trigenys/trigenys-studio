@@ -6,7 +6,7 @@ import { mockApi, tasks } from "./api-mock";
 
 test("renders a visual from the approved kit and lists it", async ({ page }) => {
   await mockApi(page);
-  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.goto(`/tasks/${tasks[0]!.id}?tab=diffusion`);
   const section = page.getByRole("region", { name: "Visuels" });
   await expect(section.getByText("Aucun visuel rendu.")).toBeVisible();
   await section.getByLabel("Format").selectOption("linkedin");
@@ -20,7 +20,7 @@ test("renders a visual from the approved kit and lists it", async ({ page }) => 
 
 test("a second render of the same format is a new variant; discarding removes it", async ({ page }) => {
   await mockApi(page);
-  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.goto(`/tasks/${tasks[0]!.id}?tab=diffusion`);
   const section = page.getByRole("region", { name: "Visuels" });
   await section.getByRole("button", { name: "Rendre le visuel" }).click();
   await expect(section.getByRole("listitem")).toHaveCount(1);
@@ -34,7 +34,7 @@ test("a second render of the same format is a new variant; discarding removes it
 
 test("without an approved kit the render is refused with the server's reason", async ({ page }) => {
   await mockApi(page, { approvedKit: false });
-  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.goto(`/tasks/${tasks[0]!.id}?tab=diffusion`);
   const section = page.getByRole("region", { name: "Visuels" });
   await section.getByRole("button", { name: "Rendre le visuel" }).click();
   await expect(section.getByRole("alert")).toContainText("No approved brand kit");
@@ -43,7 +43,7 @@ test("without an approved kit the render is refused with the server's reason", a
 
 test("a reviewer sees the visuals but cannot render or discard", async ({ page }) => {
   await mockApi(page, { reviewerOnly: true });
-  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.goto(`/tasks/${tasks[0]!.id}?tab=diffusion`);
   const section = page.getByRole("region", { name: "Visuels" });
   await expect(section.getByText("Aucun visuel rendu.")).toBeVisible();
   await expect(section.getByRole("button", { name: "Rendre le visuel" })).toHaveCount(0);
@@ -51,7 +51,7 @@ test("a reviewer sees the visuals but cannot render or discard", async ({ page }
 
 test("operator can deposit an external visual with alt text and rights even without a kit", async ({ page }) => {
   await mockApi(page, { approvedKit: false });
-  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.goto(`/tasks/${tasks[0]!.id}?tab=diffusion`);
   const form = page.getByRole("form", { name: "Déposer un visuel externe" });
   const renderer = page.getByRole("form", { name: "Rendre un visuel" });
   await renderer.getByLabel("Format", { exact: true }).selectOption("linkedin");

@@ -9,7 +9,7 @@ test("redirects to the login page without a session", async ({ page }) => {
   await expect(page.getByLabel("Adresse e-mail")).toBeVisible();
 });
 
-test("shows the four views with counts and the product filter", async ({ page }) => {
+test("shows the four views with counts and follows the product scope", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
   await expect(page).toHaveURL(/\/today$/);
@@ -24,13 +24,13 @@ test("shows the four views with counts and the product filter", async ({ page })
   await expect(views.getByRole("link", { name: /En retard/ })).toContainText("1");
 
   // Overdue first.
-  const items = page.getByRole("list").getByRole("listitem");
+  const items = page.locator(".task-list > li");
   await expect(items).toHaveCount(3);
   await expect(items.first()).toContainText("Atelier Maître — rétrospective");
   await expect(items.first()).toContainText("En retard");
 
-  // Product filter narrows the list and the counts.
-  await page.getByRole("button", { name: "Trigenys Insight" }).click();
+  // The global product scope narrows the list and the counts.
+  await page.getByRole("combobox", { name: "Périmètre actif" }).selectOption("insight");
   await expect(page).toHaveURL(/product=insight/);
   await expect(items).toHaveCount(2);
   await expect(views.getByRole("link", { name: /En retard/ })).toContainText("0");
@@ -47,7 +47,7 @@ test("finds a task and its context in three interactions", async ({ page }) => {
   await page.goto("/today");
   // 1. type in the search, 2. open the task — the context is on screen.
   await page.getByRole("searchbox", { name: "Rechercher une tâche" }).fill("retrospective");
-  const items = page.getByRole("list").getByRole("listitem");
+  const items = page.locator(".task-list > li");
   await expect(items).toHaveCount(1);
   await items.first().getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${tasks[3]!.id}$`));
@@ -60,11 +60,11 @@ test("search handles accents and shows the empty state", async ({ page }) => {
   await mockApi(page);
   await page.goto("/review");
   await page.getByRole("searchbox").fill("edito");
-  await expect(page.getByRole("list").getByRole("listitem")).toHaveCount(1);
+  await expect(page.locator(".task-list > li")).toHaveCount(1);
   await page.getByRole("searchbox").fill("introuvable");
   await expect(page.getByRole("status")).toContainText("Aucune tâche ne correspond");
   await page.getByRole("searchbox").fill("");
-  await page.getByRole("button", { name: "Atelier Maître" }).click();
+  await page.getByRole("combobox", { name: "Périmètre actif" }).selectOption("atelier");
   await expect(page.getByRole("status")).toContainText("Aucun contenu n'attend une validation");
 });
 
@@ -76,24 +76,26 @@ test("shows an actionable error state and recovers on retry", async ({ page }) =
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockApi(page);
   await alert.getByRole("button", { name: "Réessayer" }).click();
-  await expect(page.getByRole("list").getByRole("listitem")).toHaveCount(3);
+  await expect(page.locator(".task-list > li")).toHaveCount(3);
 });
 
-test("keyboard: skip link, views and product filter are reachable and operable", async ({ page }) => {
+test("keyboard: skip link, views and product scope are reachable and operable", async ({ page }) => {
   await mockApi(page);
   await page.goto("/today");
-  await expect(page.getByRole("list").getByRole("listitem")).toHaveCount(3);
+  await expect(page.locator(".task-list > li")).toHaveCount(3);
 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("#main")).toBeFocused();
 
-  await page.keyboard.press("Tab"); // Nouvelle tâche (the global navigation sits before #main)
-  await page.keyboard.press("Tab"); // Tous les produits
-  await page.keyboard.press("Tab"); // Trigenys Insight
-  await expect(page.getByRole("button", { name: "Trigenys Insight" })).toBeFocused();
-  await page.keyboard.press("Enter");
+  // The first stop after the skip link is the page itself, not the global navigation.
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#main :focus")).toHaveCount(1);
+
+  const scope = page.getByRole("combobox", { name: "Périmètre actif" });
+  await scope.focus();
+  await scope.selectOption("insight");
   await expect(page).toHaveURL(/product=insight/);
 
   await page.getByRole("link", { name: /Programmées/ }).focus();

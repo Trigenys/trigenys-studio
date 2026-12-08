@@ -4,11 +4,13 @@ import { Link, useSearchParams } from "react-router";
 import { useCalendar, useProducts } from "../api/queries";
 import { DELIVERY_LABELS } from "../components/PublicationSection";
 import { ErrorState, Loading } from "../components/States";
-import { STATE_LABELS } from "../views";
+import { ProductScope } from "../components/shell/ProductScope";
+import { Avatar, PageHeader } from "../components/ui";
+import { STATE_LABELS, isLate, isoWeek } from "../views";
 
-// Editorial calendar (Screen 08): supports both the accessible day-by-day list
-// (default, preserving screen-reader and phone ergonomics) and a 7-column
-// Monday–Sunday monthly grid (UX-P1-05).
+// Editorial calendar (Stitch 08): a week board by default, a Monday–Sunday
+// monthly grid (UX-P1-05) and the day-by-day month list. The product scope is
+// the global one (?product=), shared with every Studio page.
 
 const monthFmt = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" });
 const dayFmt = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" });
@@ -79,112 +81,205 @@ function buildMonthGrid(monthStart: Date, days: Day[]) {
   return cells;
 }
 
+const CHANNEL_LABELS: Record<string, string> = { linkedin: "LinkedIn", facebook: "Facebook", threads: "Threads", instagram: "Instagram", x: "X", newsletter: "Newsletter" };
+const weekdayShort = new Intl.DateTimeFormat("fr-FR", { weekday: "short" });
+const rangeFmt = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short" });
+type Mode = "week" | "month" | "list";
+const MODES: Array<{ id: Mode; label: string }> = [
+  { id: "week", label: "Semaine" },
+  { id: "month", label: "Mois" },
+  { id: "list", label: "Liste" },
+];
+
+const startOfWeek = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+/** ISO-8601 week number (weeks start on Monday, week 1 holds the first Thursday). */
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export function CalendarPage({ me: _me }: { me: Me }) {
   const products = useProducts();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const productId = params.get("product");
-  const [mode, setMode] = useState<"list" | "grid">("list");
-  const [month, setMonth] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
+  const [mode, setMode] = useState<Mode>("week");
+  const [cursor, setCursor] = useState(() => new Date());
 
-  const setProductId = (nextProduct: string | null) => {
-    const next = new URLSearchParams(params);
-    if (nextProduct) next.set("product", nextProduct);
-    else next.delete("product");
-    setParams(next, { replace: true });
-  };
-
-  const from = month.toISOString();
-  const to = new Date(month.getFullYear(), month.getMonth() + 1, 1).toISOString();
+  const week = startOfWeek(cursor);
+  const month = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+  const from = (mode === "week" ? week : month).toISOString();
+  const to = (mode === "week" ? addDays(week, 7) : new Date(month.getFullYear(), month.getMonth() + 1, 1)).toISOString();
   const calendar = useCalendar(from, to, productId);
-  const shift = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
-  const title = monthFmt.format(month);
+  const shift = (n: number) =>
+    setCursor(mode === "week" ? addDays(cursor, 7 * n) : new Date(cursor.getFullYear(), cursor.getMonth() + n, 1));
+  const productNames = useMemo(() => new Map((products.data ?? []).map((p) => [p.id, p.name])), [products.data]);
 
   const grouped = useMemo(
     () => (calendar.data ? groupByDay(calendar.data.deliveries, calendar.data.dueTasks) : []),
     [calendar.data],
   );
+  const period =
+    mode === "week" ? `Semaine ${isoWeek(week)}` : capitalize(monthFmt.format(month));
+  const range =
+    mode === "week" ? `S${isoWeek(week)} · ${rangeFmt.format(week)} – ${rangeFmt.format(addDays(week, 6))} ${addDays(week, 6).getFullYear()}` : monthFmt.format(month);
+  const unit = mode === "week" ? { prev: "Semaine précédente", next: "Semaine suivante" } : { prev: "Mois précédent", next: "Mois suivant" };
 
   return (
-    <article aria-labelledby="calendar-title">
-      <p>
-        <Link to="/today" className="back">
-          ← Ma journée
-        </Link>
-      </p>
-      <div className="page-head">
-        <h1 id="calendar-title" className="page-title">
-          Calendrier
-        </h1>
-        <div className="actions" aria-label="Mois">
-          <button type="button" className="btn" onClick={() => shift(-1)} aria-label="Mois précédent">
-            ←
-          </button>
-          <strong aria-live="polite" className="month-label">
-            {title}
-          </strong>
-          <button type="button" className="btn" onClick={() => shift(1)} aria-label="Mois suivant">
-            →
-          </button>
-        </div>
-      </div>
-
-      <div className="actions" style={{ marginBottom: 14, justifyContent: "space-between" }}>
-        <Link className="btn" to="/series">
-          Séries éditoriales
-        </Link>
-        <div className="actions" role="group" aria-label="Affichage du calendrier">
-          <button type="button" className="chip-btn" aria-pressed={mode === "list"} onClick={() => setMode("list")}>
-            Liste par jour
-          </button>
-          <button type="button" className="chip-btn" aria-pressed={mode === "grid"} onClick={() => setMode("grid")}>
-            Grille 7 jours (Lun–Dim)
-          </button>
-        </div>
-      </div>
-
-      {products.data ? (
-        <nav className="product-filter" aria-label="Produit">
-          <button type="button" className="chip-btn" aria-pressed={productId === null} onClick={() => setProductId(null)}>
-            Tous
-          </button>
-          {products.data.map((p) => (
-            <button key={p.id} type="button" className="chip-btn" aria-pressed={p.id === productId} onClick={() => setProductId(p.id)}>
-              {p.name}
-            </button>
-          ))}
-        </nav>
-      ) : null}
-
-      {calendar.data ? (
-        <div className="v3-kpi-grid">
-          <div className="v3-kpi-card">
-            <span className="v3-kpi-label">Publications du mois</span>
-            <strong className="v3-kpi-value">{calendar.data.deliveries.length}</strong>
-          </div>
-          <div className="v3-kpi-card">
-            <span className="v3-kpi-label">Échéances éditoriales</span>
-            <strong className="v3-kpi-value">{calendar.data.dueTasks.length}</strong>
-          </div>
-          <div className="v3-kpi-card">
-            <span className="v3-kpi-label">Jours actifs</span>
-            <strong className="v3-kpi-value">{grouped.length}</strong>
-          </div>
-        </div>
-      ) : null}
+    <article aria-labelledby="calendar-title" className="cal-page">
+      <PageHeader
+        meta={
+          <>
+            <span className="ds-mono">{range}</span>
+            {calendar.data ? (
+              <span className="v3-chip">
+                {plural(calendar.data.deliveries.length, "publication", "publications")} · {plural(calendar.data.dueTasks.length, "échéance", "échéances")}
+              </span>
+            ) : null}
+          </>
+        }
+        title={
+          <span id="calendar-title">
+            Calendrier éditorial <span aria-live="polite" className="cal-period">— {period}</span>
+          </span>
+        }
+        actions={
+          <>
+            <ProductScope className="product-scope-inline" />
+            <Link className="btn" to="/series">
+              Séries éditoriales
+            </Link>
+            <div className="cal-nav" role="group" aria-label="Période">
+              <button type="button" className="btn btn-sm" onClick={() => shift(-1)} aria-label={unit.prev}>
+                ←
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setCursor(new Date())}>
+                Aujourd'hui
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => shift(1)} aria-label={unit.next}>
+                →
+              </button>
+            </div>
+            <div className="v3-segmented" role="group" aria-label="Affichage du calendrier">
+              {MODES.map((m) => (
+                <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </>
+        }
+      />
 
       {calendar.isPending ? <Loading label="Chargement du calendrier…" /> : null}
       {calendar.isError ? <ErrorState error={calendar.error} retry={() => void calendar.refetch()} /> : null}
       {calendar.data ? (
-        mode === "grid" ? (
+        mode === "week" ? (
+          <WeekBoard days={grouped} week={week} productNames={productNames} />
+        ) : mode === "month" ? (
           <MonthGrid month={month} days={grouped} />
         ) : (
           <Month days={grouped} />
         )
       ) : null}
     </article>
+  );
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+
+type WeekItem = {
+  key: string;
+  at: string;
+  taskId: string;
+  title: string;
+  head: string;
+  status: string;
+  productId: string;
+  tone?: "success" | "warn" | "danger" | "accent";
+};
+
+const DELIVERY_TONE: Partial<Record<CalendarEntry["status"], WeekItem["tone"]>> = { sent: "success", handed_off: "success", failed: "danger", scheduled: "accent", sending: "accent" };
+const STATE_TONE: Partial<Record<CalendarDueTask["state"], WeekItem["tone"]>> = { awaiting_approval: "warn", approved: "success", published: "success", needs_fix: "danger", rejected: "danger", failed: "danger" };
+
+/**
+ * Week board (Stitch 08): one column per day that holds something, plus today,
+ * cards sorted by time. It stays an ordered list of days for assistive tech.
+ */
+function WeekBoard({ days, week, productNames }: { days: Day[]; week: Date; productNames: Map<string, string> }) {
+  const now = new Date();
+  const todayKey = dateKeyLocal(now);
+  const byKey = new Map(days.map((d) => [d.key, d]));
+  const shown = Array.from({ length: 7 }, (_, i) => addDays(week, i))
+    .map((date) => ({ date, key: dateKeyLocal(date), day: byKey.get(dateKeyLocal(date)) }))
+    .filter((d) => d.day || d.key === todayKey);
+
+  if (shown.length === 0) {
+    return (
+      <p className="state state-empty" role="status">
+        Rien de planifié cette semaine : aucune publication, aucune échéance.
+      </p>
+    );
+  }
+  return (
+    <ol className="cal-week" aria-label="Jours">
+      {shown.map(({ date, key, day }) => {
+        const items: WeekItem[] = [
+          ...(day?.deliveries ?? []).map((e) => ({
+            key: `d-${e.id}`,
+            at: e.scheduledAt,
+            taskId: e.taskId,
+            title: e.taskTitle,
+            head: `${timeFmt.format(new Date(e.scheduledAt))} · ${CHANNEL_LABELS[e.channel] ?? e.channel}`,
+            status: `${capitalize(DELIVERY_LABELS[e.status] ?? e.status)} · ${e.accountHandle}`,
+            productId: e.productId,
+            tone: DELIVERY_TONE[e.status],
+          })),
+          ...(day?.dueTasks ?? []).map((t) => ({
+            key: `t-${t.id}`,
+            at: t.dueAt,
+            taskId: t.id,
+            title: t.title,
+            head: `${timeFmt.format(new Date(t.dueAt))} · Échéance`,
+            status: isLate(t, now) ? `En retard · ${STATE_LABELS[t.state]}` : STATE_LABELS[t.state],
+            productId: t.productId,
+            tone: isLate(t, now) ? "danger" : STATE_TONE[t.state],
+          })),
+        ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+        const label = dayFmt.format(date);
+        return (
+          <li key={key} className="cal-day" data-today={key === todayKey || undefined} aria-current={key === todayKey ? "date" : undefined}>
+            <h2 className="cal-day-head">
+              <span aria-hidden="true">
+                {capitalize(weekdayShort.format(date))} {String(date.getDate()).padStart(2, "0")}
+              </span>
+              <span className="visually-hidden">{label}</span>
+              <span className="cal-day-count ds-mono" aria-hidden="true">
+                {items.length}
+              </span>
+            </h2>
+            {items.length === 0 ? (
+              <p className="cal-day-empty">Rien de prévu.</p>
+            ) : (
+              <ul className="cal-cards" aria-label={`Programme du ${label}`}>
+                {items.map((i) => {
+                  const product = productNames.get(i.productId) ?? i.productId;
+                  return (
+                    <li key={i.key} className="cal-card" data-tone={i.tone}>
+                      <span className="cal-card-head ds-mono">{i.head}</span>
+                      <Link to={`/tasks/${i.taskId}`} className="cal-card-title">
+                        {i.title}
+                      </Link>
+                      <span className="cal-card-foot">
+                        <Avatar name={product} size="sm" />
+                        <span className="ds-mono">{i.status}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

@@ -3,7 +3,8 @@ import { useProducts } from "../../api/queries";
 
 const GLOBAL_ONLY_PREFIXES = ["/watch", "/roadmaps"];
 
-export function ProductScope() {
+/** Global product scope (?product=). `className` lets a page host a second copy where the top bar is hidden (mobile). */
+export function ProductScope({ className = "" }: { className?: string } = {}) {
   const products = useProducts();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -30,7 +31,7 @@ export function ProductScope() {
   };
 
   return (
-    <div className="product-scope">
+    <div className={`product-scope ${className}`.trim()}>
       <select
         className="product-scope-select"
         aria-label="Périmètre actif"

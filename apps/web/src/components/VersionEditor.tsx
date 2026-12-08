@@ -29,6 +29,8 @@ export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBo
   const stale = Boolean(draft.body.trim()) && draft.baseVersionId !== lastVersionId;
   const conflict409 = add.isError && add.error.status === 409;
   const wordCount = draft.body.trim() ? draft.body.trim().split(/\s+/).length : 0;
+  // About 200 words a minute for on-screen French prose.
+  const readMinutes = wordCount === 0 ? 0 : Math.max(1, Math.round(wordCount / 200));
 
   const change = (next: WorkingDraft) => {
     setDraft(next);
@@ -61,10 +63,12 @@ export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBo
   };
 
   return (
-    <form className="stack" onSubmit={submit} aria-busy={add.isPending} aria-labelledby="version-form-title">
-      <h3 id="version-form-title">{visualMission ? "Nouveau compte rendu" : "Nouvelle version"}</h3>
+    <form className="stack ed-form" onSubmit={submit} aria-busy={add.isPending} aria-labelledby="version-form-title">
+      <div className="ed-form-head">
+        <h3 id="version-form-title">{visualMission ? "Nouveau compte rendu" : "Nouvelle version"}</h3>
+        <p className="muted">Le brouillon de travail reste dans cet onglet, même après actualisation. Seul l’enregistrement crée une version officielle.</p>
+      </div>
       {visualMission ? <p className="muted">Pour une revue de couvertures CMS, le canal blog est proposé par défaut comme référence documentaire. Enregistrer ce compte rendu ne publie aucun contenu.</p> : null}
-      <p className="muted">Le brouillon de travail reste dans cet onglet, même après actualisation. Seul l’enregistrement crée une version officielle.</p>
       {conflict409 ? (
         <ErrorState
           error={add.error}
@@ -76,34 +80,38 @@ export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBo
       ) : null}
       {storageError ? <p role="alert">La sauvegarde locale est indisponible. Enregistrez votre version avant de quitter.</p> : null}
       {stale ? <div className="stack"><p role="alert">Une autre version a été enregistrée depuis le début de votre brouillon. Comparez les textes avant de poursuivre.</p><button type="button" className="btn" disabled={add.isPending} onClick={() => change({ ...draft, baseVersionId: lastVersionId })}>J’ai vérifié la version actuelle</button></div> : null}
-      <div className="form-row">
-        <div className="stack">
-          <label htmlFor="channel">Canal</label>
-          <select id="channel" name="channel" value={draft.channel} disabled={add.isPending} onChange={(e) => change({ ...draft, channel: e.target.value })}>
-            {CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+      {lastBody || draft.body ? (
+        <div className="actions">
+          {lastBody ? <button type="button" className="btn btn-sm" disabled={add.isPending || draft.body.trim() !== ""} onClick={() => change({ ...draft, body: lastBody, baseVersionId: lastVersionId })}>Reprendre la version actuelle</button> : null}
+          {draft.body ? <button type="button" className="btn btn-sm btn-ghost" disabled={add.isPending} onClick={() => { if (window.confirm("Abandonner ce brouillon local ?")) change(fresh()); }}>Abandonner le brouillon</button> : null}
         </div>
-        <label className="check">
-          <input type="checkbox" name="aiAssisted" checked={draft.aiAssisted} disabled={add.isPending} onChange={(e) => change({ ...draft, aiAssisted: e.target.checked })} /> Rédigée avec assistance
-        </label>
-      </div>
-      <div className="actions">
-        {lastBody ? <button type="button" className="btn" disabled={add.isPending || draft.body.trim() !== ""} onClick={() => change({ ...draft, body: lastBody, baseVersionId: lastVersionId })}>Reprendre la version actuelle</button> : null}
-        {draft.body ? <button type="button" className="btn btn-ghost" disabled={add.isPending} onClick={() => { if (window.confirm("Abandonner ce brouillon local ?")) change(fresh()); }}>Abandonner le brouillon</button> : null}
-      </div>
-      <label htmlFor="body">Texte</label>
-      <textarea id="body" name="body" rows={8} value={draft.body} onChange={(e) => change({ ...draft, body: e.target.value, baseVersionId: draft.body ? draft.baseVersionId : lastVersionId })} disabled={add.isPending} maxLength={100000} placeholder={visualMission ? "Référence du contenu :\nVisuel proposé :\nSource et droits :\nTexte alternatif :\nBlocage éventuel :" : undefined} required />
-      <p className="muted ds-mono">{draft.body.length.toLocaleString("fr-FR")} caractères · {wordCount.toLocaleString("fr-FR")} mots</p>
+      ) : null}
+      <label htmlFor="body" className="visually-hidden">Texte</label>
+      <textarea id="body" name="body" className="ed-textarea" rows={10} value={draft.body} onChange={(e) => change({ ...draft, body: e.target.value, baseVersionId: draft.body ? draft.baseVersionId : lastVersionId })} disabled={add.isPending} maxLength={100000} placeholder={visualMission ? "Référence du contenu :\nVisuel proposé :\nSource et droits :\nTexte alternatif :\nBlocage éventuel :" : "Rédigez ou reprenez le texte de cette version…"} required />
       {draft.body && ["linkedin", "facebook", "threads", "x", "instagram"].includes(draft.channel) ? (
         <details className="card card-details"><summary>Aperçu du texte social — {draft.channel}</summary><pre className="prose">{draft.body}</pre><p className="muted">Aperçu textuel uniquement : le rendu réel dépend du réseau et des médias.</p></details>
       ) : null}
-      <div className="actions">
+      <div className="ed-toolbar" role="group" aria-label="Barre d'édition">
+        <div className="ed-toolbar-tools">
+          <label htmlFor="channel" className="visually-hidden">Canal</label>
+          <select id="channel" name="channel" value={draft.channel} disabled={add.isPending} onChange={(e) => change({ ...draft, channel: e.target.value })}>
+            {CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <label className="check">
+            <input type="checkbox" name="aiAssisted" checked={draft.aiAssisted} disabled={add.isPending} onChange={(e) => change({ ...draft, aiAssisted: e.target.checked })} /> Rédigée avec assistance
+          </label>
+          <a className="btn btn-sm btn-ghost" href="#assistant-title">Assistant</a>
+        </div>
+        <p className="ds-mono ed-count">
+          {wordCount.toLocaleString("fr-FR")} {wordCount > 1 ? "mots" : "mot"} · {readMinutes} min de lecture
+          <span className="ed-count-chars"> · {draft.body.length.toLocaleString("fr-FR")} caractères</span>
+        </p>
+        <span role="status" aria-live="polite" className="muted ed-save-state">
+          {saved ? `Version ${saved.n} enregistrée.` : draft.body && !storageError ? "Brouillon conservé dans cet onglet." : ""}
+        </span>
         <button type="submit" className="btn btn-primary" disabled={add.isPending || stale || draft.body.trim() === ""}>
           Enregistrer la version
         </button>
-        <span role="status" aria-live="polite" className="muted">
-          {saved ? `Version ${saved.n} enregistrée.` : draft.body && !storageError ? "Brouillon conservé dans cet onglet." : ""}
-        </span>
       </div>
     </form>
   );

@@ -58,7 +58,7 @@ const base = {
 };
 
 export const tasks: Task[] = [
-  { ...base, id: "11111111-1111-4111-8111-111111111111", productId: "insight", type: "post", title: "Lancement Insight sur LinkedIn", state: "preparing", dueAt: iso(today), assigneeId: "u-operator" },
+  { ...base, id: "11111111-1111-4111-8111-111111111111", productId: "insight", type: "post", title: "Lancement Insight sur LinkedIn", brief: "Annoncer la sortie d'Insight : trois bénéfices concrets, une capture du tableau de bord et un appel à l'essai gratuit.", state: "preparing", dueAt: iso(today), assigneeId: "u-operator" },
   { ...base, id: "22222222-2222-4222-8222-222222222222", productId: "insight", type: "newsletter", title: "Édito de novembre", state: "awaiting_approval", dueAt: iso(nextWeek) },
   { ...base, id: "33333333-3333-4333-8333-333333333333", productId: "precis", type: "post", title: "Précis : étude de cas traduction", state: "scheduled", dueAt: iso(nextWeek) },
   { ...base, id: "44444444-4444-4444-8444-444444444444", productId: "atelier", type: "article", title: "Atelier Maître — rétrospective", state: "reviewing", dueAt: iso(yesterday) },
@@ -490,6 +490,13 @@ export async function mockApi(
     store.products.push(created);
     return json(route, 201, created);
   });
+  await page.route(/\/products\/[a-z0-9-]+\/assignees$/, (route) =>
+    json(route, 200, [
+      { id: "u-admin", name: "Admin", email: "admin@example.com", roles: ["admin"] },
+      { id: "u-operator", name: "Opératrice", email: "operatrice@example.com", roles: ["operator", "reviewer"] },
+    ]),
+  );
+
 
   await page.route("**/tasks?**", (route) => {
     if (tasksStatus !== 200) return json(route, tasksStatus, problem(tasksStatus, "Service indisponible"));

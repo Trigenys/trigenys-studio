@@ -16,7 +16,7 @@ const inTwoDays = () => {
 
 test("an operator plans a delivery on an approved task, then cancels it", async ({ page }) => {
   await mockApi(page, { publishable: true });
-  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.goto(`/tasks/${tasks[0]!.id}?tab=diffusion`);
   const section = page.getByRole("region", { name: "Publication" });
   await expect(section.getByText("Aucune publication planifiée.")).toBeVisible();
   await expect(section.getByLabel("Compte social")).toHaveValue("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
@@ -42,7 +42,7 @@ test("an operator plans a delivery on an approved task, then cancels it", async 
 
 test("a slot in the past is refused with the reason, and a failed delivery can be retried", async ({ page }) => {
   await mockApi(page, { publishable: true });
-  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.goto(`/tasks/${tasks[0]!.id}?tab=diffusion`);
   const section = page.getByRole("region", { name: "Publication" });
   await section.getByLabel("Date de publication").fill("2020-01-01T10:00");
   const checks = section.getByRole("list", { name: "Conditions de publication" });
@@ -69,13 +69,13 @@ test("a slot in the past is refused with the reason, and a failed delivery can b
 
 test("a task that is not approved cannot be planned and a reviewer sees no form", async ({ page }) => {
   await mockApi(page);
-  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.goto(`/tasks/${tasks[0]!.id}?tab=diffusion`);
   const section = page.getByRole("region", { name: "Publication" });
   await expect(section.getByText("La planification s'ouvre une fois la tâche approuvée.")).toBeVisible();
   await expect(section.getByRole("button", { name: "Planifier" })).toHaveCount(0);
 
   await mockApi(page, { reviewerOnly: true, publishable: true });
-  await page.goto(`/tasks/${tasks[0]!.id}`);
+  await page.goto(`/tasks/${tasks[0]!.id}?tab=diffusion`);
   await expect(section.getByText("Aucune publication planifiée.")).toBeVisible();
   await expect(section.getByRole("heading", { name: "Planifier une publication" })).toHaveCount(0);
 });
@@ -118,6 +118,7 @@ test("the calendar lists the month's deliveries and due dates and filters by pro
   await page.getByRole("link", { name: "Calendrier" }).click();
   await expect(page).toHaveURL(/\/calendar$/);
   await expect(page.getByRole("heading", { level: 1, name: "Calendrier" })).toBeVisible();
+  await page.getByRole("group", { name: "Affichage du calendrier" }).getByRole("button", { name: "Liste" }).click();
 
   // The seeded delivery sits a week from now: move forward when it crossed the month.
   const now = new Date();
@@ -130,7 +131,7 @@ test("the calendar lists the month's deliveries and due dates and filters by pro
   await expect(entry).toContainText("programmée");
   await expect(page.getByRole("list", { name: /^Échéances du / }).locator(":scope > li").first()).toContainText("Échéance");
 
-  await page.getByRole("navigation", { name: "Produit" }).getByRole("button", { name: "Trigenys Insight" }).click();
+  await page.getByRole("combobox", { name: "Périmètre actif" }).selectOption("insight");
   await expect(page.getByRole("list", { name: /^Publications du / })).toHaveCount(0);
   await expect(page.getByText("@precis-translator")).toHaveCount(0);
   await expect(page.getByRole("list", { name: /^Échéances du / }).first()).toBeVisible();

@@ -14,3 +14,5 @@ export { Tooltip } from "./Tooltip";
 export { TreeView, type TreeNode } from "./TreeView";
 export { Eyebrow, Kbd, MonoText, PageHeader, SectionHeading } from "./Typography";
 export { Empty, EmptyState, ErrorState, Loading } from "../States";
+export { Avatar, initialsOf } from "./Avatar";
+export { KeyValueList, Panel, type KeyValue } from "./Panel";

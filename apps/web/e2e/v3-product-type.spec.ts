@@ -11,7 +11,7 @@ async function seriousViolations(page: Page) {
 }
 
 const strata = (page: Page) => page.getByRole("group", { name: "Typologie" });
-const table = (page: Page) => page.getByRole("table", { name: "Santé des produits" });
+const cards = (page: Page) => page.getByRole("list", { name: "Produits, du plus à risque au plus sain" });
 
 test.describe("Product type — portfolio strata (screen 03)", () => {
   test.beforeEach(async ({ page }) => {
@@ -28,19 +28,19 @@ test.describe("Product type — portfolio strata (screen 03)", () => {
     await expect(studio.locator("option:checked")).toHaveText("Non classé");
   });
 
-  test("strata chips count products, filter the table and keep the choice in the URL", async ({ page }) => {
+  test("strata chips count products, filter the cards and keep the choice in the URL", async ({ page }) => {
     await page.goto("/roadmaps?tab=portfolio");
     await expect(strata(page).getByRole("button")).toHaveText(["Tous (3)", "Produits commerciaux (1)", "Média & intelligence (1)", "Non classés (1)"]);
     await strata(page).getByRole("button", { name: "Non classés (1)" }).click();
     await expect(page).toHaveURL(/type=none/);
-    await expect(table(page).getByRole("row").filter({ hasText: "Trigenys" })).toHaveCount(1);
-    await expect(table(page)).toContainText("Trigenys Studio");
+    await expect(cards(page).getByRole("listitem")).toHaveCount(1);
+    await expect(cards(page)).toContainText("Trigenys Studio");
 
     await page.reload();
     await expect(strata(page).getByRole("button", { name: "Non classés (1)" })).toHaveAttribute("aria-pressed", "true");
     await strata(page).getByRole("button", { name: "Tous (3)" }).click();
     await expect(page).not.toHaveURL(/type=/);
-    await expect(table(page).getByRole("row").filter({ hasText: "Trigenys" })).toHaveCount(3);
+    await expect(cards(page).getByRole("listitem")).toHaveCount(3);
   });
 
   test("an admin classifies a product: PATCH carries the type and the strata recount", async ({ page }) => {
@@ -72,7 +72,7 @@ test.describe("Product type — portfolio strata (screen 03)", () => {
 
   test("the strata view has no serious accessibility violation", async ({ page }) => {
     await page.goto("/roadmaps?tab=portfolio");
-    await expect(table(page)).toBeVisible();
+    await expect(cards(page)).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
   });
 });

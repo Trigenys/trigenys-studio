@@ -23,6 +23,7 @@
 | `GAP-11` | Fuseau des semaines du rapport éditorial et origine des préférences | `23_param_tres_personnels_organisation`, rapports | Faible | **Studio API** (`/reports/editorial`, `/me/preferences`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 | `GAP-12` | Nom de l’auteur d’une version de document | `19_biblioth_que_documentaire` | Faible | **Studio API** (`/documents`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 | `GAP-13` | Portée des droits admin : un admin de produit passait les contrôles globaux | `12_team_management`, `23_param_tres_personnels_organisation` | Haute (sécurité, Administration) | **Studio API (RBAC)** | **Résolu** (#183, en production le 8 déc. 2026) |
+| `GAP-16` | Noms des responsables lisibles par les relecteurs | `06_editorial_studio`, `08_calendrier_ditorial` | Faible (libellé neutre « Assignée ») | **Studio API** (`/products/{id}/assignees`) | Contrat partiel |
 
 ---
 
@@ -138,3 +139,11 @@
 - **Correctif backend :** PR #183. Sans `productId`, seul un admin global passe (`POST /products`, `GET/POST /roles` global, `DELETE` d'un droit global, `GET /directory/members`, `POST /directory/sync`, `PUT /visual-formats/{id}`). Avec un `productId`, il faut être admin de ce produit (`POST/DELETE /roles` sur ce produit, `PATCH /products/{id}`). Contrat OpenAPI inchangé ; les cas indûment acceptés répondent désormais `403`.
 - **Côté interface :** l'Administration est réservée à l'admin global (`getPermissions(me).roadmapAdmin`) ; un `403` reste affiché en clair si le serveur refuse.
 - **Statut :** **Résolu** — #183 fusionnée et déployée le 8 déc. 2026 (Workers Build vert, `GET /roles` sans session → 401).
+
+---
+
+### `GAP-16` — Noms des responsables lisibles par les relecteurs
+- **Écrans impactés :** `06_editorial_studio` (cartes de la file de production, panneau *Brief actif*), `08_calendrier_ditorial`.
+- **Existant :** `GET /products/{id}/assignees` renvoie `{ id, name, email, roles }`, mais exige `content.write` sur le produit. Un relecteur sans droit d'écriture reçoit `403` et ne peut pas afficher le nom de la personne qui tient une tâche (`Task.assigneeId` seul).
+- **Besoin exact :** Lecture des noms des responsables (`{ id, name }`, sans e-mail) ouverte à `content.read` sur le produit, ou `assigneeName` dénormalisé sur `Task`.
+- **Comportement Frontend en attendant :** Les noms sont chargés seulement pour les produits où l'utilisateur peut écrire. Sinon, la carte affiche « Vous », « Assignée » ou « Non assignée », sans inventer de nom.
