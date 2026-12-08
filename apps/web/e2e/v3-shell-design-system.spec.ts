@@ -95,7 +95,7 @@ test.describe("FE-01 & FE-02 — V3 Design System & Application Shell", () => {
 
     // Command palette opens via Ctrl+K, filters routes, and navigates on Enter
     await page.keyboard.press("Control+k");
-    const cmdInput = page.getByRole("textbox", { name: "Rechercher une commande ou un espace" });
+    const cmdInput = page.getByRole("combobox", { name: "Rechercher une commande ou un espace" });
     await expect(cmdInput).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
     await cmdInput.fill("Calendrier");
