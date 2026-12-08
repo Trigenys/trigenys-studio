@@ -21,6 +21,8 @@ export type NavEntry = {
   label: string;
   Icon?: ComponentType<IconProps>;
   alerts?: boolean;
+  /** Sidebar group label; consecutive entries sharing it are listed under one heading. */
+  section?: string;
 };
 
 export type NavDomain = {
@@ -41,8 +43,8 @@ export const MOBILE_TABS = [
 ] as const;
 
 export const SETTINGS_ITEMS: readonly NavEntry[] = [
-  { to: "/brand-kits", label: "Kits de marque" },
-  { to: "/social-accounts", label: "Comptes sociaux" },
+  { to: "/brand-kits", label: "Kits de marque", section: "Identité & canaux" },
+  { to: "/social-accounts", label: "Comptes sociaux", section: "Identité & canaux" },
 ];
 
 export function getPermissions(me: Me) {
@@ -67,7 +69,15 @@ const DOMAINS: readonly (NavDomain & { requires: Requirement })[] = [
     defaultTo: "/today",
     Icon: EditorialIcon,
     requires: null,
-    items: [{ to: "/briefing", label: "Synthèse", Icon: ReportsIcon }, ...MOBILE_TABS, { to: "/series", label: "Séries éditoriales", Icon: SeriesIcon }],
+    items: [
+      { to: "/briefing", label: "Synthèse", Icon: ReportsIcon, section: "Pilotage" },
+      { to: "/today", label: "Ma journée", Icon: TodayIcon, section: "Pilotage" },
+      { to: "/imports", label: "Entrées", Icon: InboxIcon, section: "Production" },
+      { to: "/calendar", label: "Calendrier", Icon: CalendarIcon, section: "Production" },
+      { to: "/series", label: "Séries éditoriales", Icon: SeriesIcon, section: "Production" },
+      { to: "/reports", label: "Rapports", Icon: ReportsIcon, section: "Suivi" },
+      { to: "/alerts", label: "Alertes", Icon: AlertsIcon, alerts: true, section: "Suivi" },
+    ],
   },
   {
     id: "watch",
@@ -76,7 +86,7 @@ const DOMAINS: readonly (NavDomain & { requires: Requirement })[] = [
     defaultTo: "/watch",
     Icon: RadarIcon,
     requires: "admin",
-    items: [{ to: "/watch", label: "Veille", Icon: RadarIcon }],
+    items: [{ to: "/watch", label: "Veille", Icon: RadarIcon, section: "Intelligence" }],
   },
   {
     id: "engineering",
@@ -85,7 +95,7 @@ const DOMAINS: readonly (NavDomain & { requires: Requirement })[] = [
     defaultTo: "/roadmaps",
     Icon: EngineeringIcon,
     requires: "roadmapAdmin",
-    items: [{ to: "/roadmaps", label: "Roadmaps", Icon: EngineeringIcon }],
+    items: [{ to: "/roadmaps", label: "Roadmaps", Icon: EngineeringIcon, section: "Vue projet" }],
   },
   {
     id: "settings",

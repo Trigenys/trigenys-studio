@@ -46,14 +46,34 @@ test.describe("FE-04 — Executive Command Center", () => {
     await mockOverview(page);
     await page.goto("/briefing");
     await expect(page.getByRole("heading", { level: 1, name: "Synthèse exécutive" })).toBeVisible();
-    const kpis = page.getByRole("region", { name: "Indicateurs clés" });
+    const kpis = page.getByRole("complementary", { name: "Indicateurs clés" });
     await expect(kpis.getByText("Tâches ouvertes")).toBeVisible();
-    await expect(kpis.getByRole("link", { name: /En retard/ })).toHaveAttribute("href", "/late");
+    await expect(kpis.getByRole("link", { name: "En retard", exact: true })).toHaveAttribute("href", "/late");
+    const attention = page.getByRole("region", { name: "Attention requise" });
+    await expect(attention).toContainText("2 points bloquants");
+    await expect(attention.getByRole("link", { name: /2 tâches en retard/ })).toHaveAttribute("href", "/late");
+    await expect(attention.getByRole("link", { name: /1 alerte critique/ })).toHaveAttribute("href", "/alerts");
+    await expect(page.getByRole("link", { name: "Traiter 1 validation" })).toHaveAttribute("href", "/review");
     await expect(page.getByRole("region", { name: "Prochaines échéances" }).getByRole("link", { name: tasks[0]!.title })).toBeVisible();
     await expect(page.getByRole("list", { name: "Derniers changements d'état" })).toContainText("Cadrage validé");
-    await expect(page.getByRole("region", { name: "Domaines non connectés" })).toContainText("Rien n'est affiché");
+    const unconnected = page.getByRole("region", { name: "Domaines non connectés" });
+    await expect(unconnected.getByText("Non renseigné")).toHaveCount(5);
+    await expect(unconnected).toContainText("ne couvre que les opérations éditoriales");
     expect(await seriousViolations(page)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test("a quiet day says nothing is blocking instead of showing empty alarms", async ({ page }) => {
+    await mockApi(page);
+    const quiet = overview();
+    quiet.tasks = { ...quiet.tasks, late: 0, awaitingApproval: 0 };
+    quiet.alerts = { active: 0, byPriority: {} as typeof quiet.alerts.byPriority };
+    await mockOverview(page, 200, quiet);
+    await page.goto("/briefing");
+    const attention = page.getByRole("region", { name: "Attention requise" });
+    await expect(attention).toContainText("Rien de bloquant");
+    await expect(attention.getByRole("link")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /^Traiter/ })).toHaveCount(0);
   });
 
   test("a failing overview shows an actionable error, not fake zeros", async ({ page }) => {
