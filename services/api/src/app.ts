@@ -13,6 +13,7 @@ import type { Integrations } from "./integrations/types.ts";
 import { ProblemError, ProblemSchema, problem } from "./problem.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { meRoutes } from "./routes/me.ts";
+import { preferenceRoutes } from "./routes/preferences.ts";
 import { productRoutes } from "./routes/products.ts";
 import { roleRoutes } from "./routes/roles.ts";
 import { brandKitRoutes } from "./routes/brand-kits.ts";
@@ -170,6 +171,7 @@ export function createApp(deps: AppDeps = {}) {
 
   app.use("*", sessionMiddleware);
   app.route("/", meRoutes);
+  app.route("/", preferenceRoutes);
   app.route("/", roleRoutes);
   app.route("/", directoryRoutes);
   app.route("/", productRoutes);

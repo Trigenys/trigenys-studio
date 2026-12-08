@@ -128,6 +128,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Display preferences of the caller (time zone, currency), defaults applied */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Preferences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserPreferences"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change the caller's display preferences (audited; unchanged values write nothing) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateUserPreferences"];
+                };
+            };
+            responses: {
+                /** @description Preferences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserPreferences"];
+                    };
+                };
+                /** @description Unknown time zone or currency */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/roles": {
         parameters: {
             query?: never;
@@ -7771,6 +7858,29 @@ export interface components {
             role: "admin" | "operator" | "reviewer";
             /** @description null when the role covers every product */
             productId: string | null;
+        };
+        UserPreferences: {
+            /**
+             * @description IANA time zone used to display dates
+             * @example Africa/Douala
+             */
+            timeZone: string;
+            /**
+             * @description ISO 4217 code used to display amounts
+             * @example XAF
+             */
+            currency: string;
+            /** @description Organisation defaults, applied where the user made no choice */
+            defaults: {
+                timeZone: string;
+                currency: string;
+            };
+        };
+        UpdateUserPreferences: {
+            /** @description null restores the default */
+            timeZone?: string | null;
+            /** @description null restores the default */
+            currency?: string | null;
         };
         RoleAssignment: {
             /** Format: uuid */
