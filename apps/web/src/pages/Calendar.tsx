@@ -6,7 +6,7 @@ import { DELIVERY_LABELS } from "../components/PublicationSection";
 import { ErrorState, Loading } from "../components/States";
 import { ProductScope } from "../components/shell/ProductScope";
 import { Avatar, PageHeader } from "../components/ui";
-import { STATE_LABELS, isLate } from "../views";
+import { STATE_LABELS, isLate, isoWeek } from "../views";
 
 // Editorial calendar (Stitch 08): a week board by default, a Monday–Sunday
 // monthly grid (UX-P1-05) and the day-by-day month list. The product scope is
@@ -94,12 +94,6 @@ const MODES: Array<{ id: Mode; label: string }> = [
 const startOfWeek = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 /** ISO-8601 week number (weeks start on Monday, week 1 holds the first Thursday). */
-function isoWeek(d: Date) {
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  t.setUTCDate(t.getUTCDate() + 3 - ((t.getUTCDay() + 6) % 7));
-  const firstThursday = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
-  return 1 + Math.round(((t.getTime() - firstThursday.getTime()) / 86_400_000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
-}
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function CalendarPage({ me: _me }: { me: Me }) {

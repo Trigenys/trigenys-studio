@@ -20,6 +20,7 @@
 | `GAP-08` | Explorateur de dépôts Git, ADR & Dossiers R&D techniques | `20_dossiers_r_d`, `27_explorateur_de_fichiers`, `04`, `25` | Basse (`FE-08`) | **AppFactory Roadmaps Broker / TholosVault** | Contrat absent (`BLOCKED`) |
 | `GAP-09` | Bibliothèque documentaire transverse (hors contenus éditoriaux) | `19_biblioth_que_documentaire` | Modérée (`FE-08`) | **Trigenys Storage / TholosVault** | Contrat partiel (`/library` couvre l'éditorial) |
 | `GAP-10` | Préférences utilisateur serveur (fuseau, devise) & statut connecteurs | `23_param_tres_personnels_organisation`, `15` | Faible (`localStorage` suffit pour thème/densité en `FE-02`) | **Studio API (`/me`) / Trigenys Auth** | Contrat partiel |
+| `GAP-11` | Noms des responsables lisibles par les relecteurs | `06_editorial_studio`, `08_calendrier_ditorial` | Faible (libellé neutre « Assignée ») | **Studio API** (`/products/{id}/assignees`) | Contrat partiel |
 
 ---
 
@@ -110,3 +111,11 @@
   - `GET /me` (identité + `grants`), `GET/PATCH /me/notification-preferences` (préférences e-mail par type d'alerte).
   - Les modes d'intégration (`INTEGRATION_<X>_MODE = mock | live`) sont configurés dans `wrangler*.jsonc`, mais **aucune route `GET /integrations/status`** n'expose à l'interface admin quels connecteurs (CMS Insight, Radar, Buffer, Notify, SEO Monitor, Anthropic, R2) sont actuellement en `live` vs `mock`.
 - **Besoin exact :** Route lecture seule `GET /integrations/status` (admin) retournant `{ connector, mode: "mock" | "live", configured: boolean }` sans jamais exposer d'URL interne sensible ni de secret.
+
+---
+
+### `GAP-11` — Noms des responsables lisibles par les relecteurs
+- **Écrans impactés :** `06_editorial_studio` (cartes de la file de production, panneau *Brief actif*), `08_calendrier_ditorial`.
+- **Existant :** `GET /products/{id}/assignees` renvoie `{ id, name, email, roles }`, mais exige `content.write` sur le produit. Un relecteur sans droit d'écriture reçoit `403` et ne peut pas afficher le nom de la personne qui tient une tâche (`Task.assigneeId` seul).
+- **Besoin exact :** Lecture des noms des responsables (`{ id, name }`, sans e-mail) ouverte à `content.read` sur le produit, ou `assigneeName` dénormalisé sur `Task`.
+- **Comportement Frontend en attendant :** Les noms sont chargés seulement pour les produits où l'utilisateur peut écrire. Sinon, la carte affiche « Vous », « Assignée » ou « Non assignée », sans inventer de nom.
