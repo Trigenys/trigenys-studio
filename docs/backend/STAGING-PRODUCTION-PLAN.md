@@ -33,12 +33,26 @@ Blocage connu : S2 et S3 dépendent de décisions hors Studio (ingress protégé
 
 ## 4. Production
 
+**Correctif du 2026-12-08 (voir LESSON-STUDIO-2026-021).** La première version de ce plan supposait que la migration et le déploiement de production étaient des étapes séparées, chacune soumise à accord. C'est faux. **Fusionner sur `main`, c'est déployer en production.**
+
+Deux mécanismes automatiques agissent à chaque fusion :
+
+- **Workers Builds.** L'intégration Git Cloudflare construit puis déploie le Worker `trigenys-studio-api` à chaque push sur `main` (commande de build `npm run check`). Un échec de build conserve la version précédente.
+- **`appfactory-infrastructure.yml`.** Ce workflow applique les migrations (`drizzle-kit migrate`, idempotent) dès qu'un push sur `main` touche `services/api/drizzle/**`. Il redéclenche ensuite un Workers Build via la release AppFactory.
+
+L'accord de production porte donc sur **la fusion elle-même**.
+
+Depuis le garde de schéma :
+
+- `npm run check` refuse le build de production quand `/health/ready` montre une base en retard sur le journal du commit. La version précédente reste alors en ligne jusqu'à la migration, puis le build relancé par la release passe.
+- `/health/ready` expose `migrations.state`, `applied` et `latestAppliedAt`, ce qui donne la preuve directe de l'état de la base.
+
 | Étape | Contenu | Preuve de sortie | Accord |
 |---|---|---|---|
-| P0 Constat | Relire en lecture seule le journal de migrations de production et la version servie. Confirmer que seules `0016`–`0018` manquent. | Écart connu, sans surprise | non |
-| P1 Sauvegarde | Point de restauration Neon (branche ou PITR) juste avant la migration, avec heure notée. | Point de restauration relu | **oui** |
-| P2 Migration | Run GitOps de migration production, `0016`–`0018` additives. | Journal à 18 entrées, ACL inchangées sur `audit_event` | **oui explicite** |
-| P3 Déploiement | Nouvelle version du Worker. Ajouter le SHA servi à `/health` (BE-10.1b) : modifie `wrangler.production.jsonc`, **accord séparé**. | `/health` égal au run de release | **oui explicite** |
+| P0 Constat | Avant de fusionner une PR qui ajoute des migrations, relire `/health/ready` (`migrations`) et la version servie. | Écart connu, sans surprise | non |
+| P1 Sauvegarde | Point de restauration Neon (PITR, heure notée) **avant la fusion** d'une PR qui ajoute des migrations. | Heure de restauration notée | **oui** (avec la fusion) |
+| P2 Fusion = migration + déploiement | La fusion déclenche `appfactory-infrastructure.yml` (migration puis release du Worker) et Workers Builds (bloqué par le garde tant que la base est en retard). Pour rejouer une migration manquante : `workflow_dispatch` du même workflow. | `/health/ready` : `migrations.state = current`, run d'infrastructure vert | **oui explicite** (la fusion) |
+| P3 Identité servie | Ajouter le SHA servi à `/health` (BE-10.1b) : modifie `wrangler.production.jsonc`, ce qui déclenche aussi le workflow d'infrastructure. | `/health` égal au run de release | **oui explicite, séparé** |
 | P4 Vérification | Smoke tests en lecture seule puis un cycle d'écriture sur données dédiées (§5, colonne production). | Tous verts, aucune erreur 5xx dans l'observabilité Workers sur 30 minutes | non |
 | P5 Clôture | Notes de version Release Please, entrée de passation, issue #66 mise à jour. | Traçabilité complète | non |
 
@@ -72,4 +86,4 @@ Skills à mobiliser : `quality-engineering` et `automated-test-strategy` (strat�
 
 1. Feu vert pour S0 et S1 (aucune exposition, périmètre staging déjà approuvé).
 2. Décision sur l'ingress protégé et l'origine d'authentification staging (S2).
-3. Accords explicites distincts pour P1, P2 et P3, dont BE-10.1b.
+3. Accord explicite pour toute fusion sur `main` qui touche la production (P1 + P2 vont ensemble). Accord séparé pour P3 (BE-10.1b).

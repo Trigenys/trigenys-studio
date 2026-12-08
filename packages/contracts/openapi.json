@@ -118,11 +118,53 @@
               "unavailable",
               "unconfigured"
             ]
+          },
+          "migrations": {
+            "$ref": "#/components/schemas/MigrationsState"
           }
         },
         "required": [
           "status",
-          "database"
+          "database",
+          "migrations"
+        ]
+      },
+      "MigrationsState": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "current",
+              "behind",
+              "unknown"
+            ],
+            "description": "current: the database has applied this version's latest migration; behind: it has not; unknown: not readable"
+          },
+          "applied": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Migrations recorded by drizzle-kit, null when unknown"
+          },
+          "latestAppliedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Journal timestamp (ms) of the latest applied migration, null when unknown"
+          },
+          "expectedLatestAt": {
+            "type": "integer",
+            "description": "Journal timestamp (ms) of the latest migration bundled with this version"
+          }
+        },
+        "required": [
+          "state",
+          "applied",
+          "latestAppliedAt",
+          "expectedLatestAt"
         ]
       },
       "Health": {
@@ -6712,7 +6754,7 @@
         "tags": [
           "system"
         ],
-        "summary": "Readiness of the API (database reachable)",
+        "summary": "Readiness of the API (database reachable, schema not behind)",
         "responses": {
           "200": {
             "description": "Ready",

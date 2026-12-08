@@ -301,3 +301,40 @@ Mémoire des erreurs et near misses significatifs du projet, selon le standard R
 **Prévention** — Le job `api` définit `REQUIRE_REAL_POSTGRES=1`. Une suite `*.pg.test.ts` échoue au lieu d'être ignorée si `TEST_DATABASE_URL` manque, si bien que la preuve ne peut pas disparaître en silence.
 
 **Leçon généralisée** — Une propriété de concurrence ne se prouve que sur un moteur qui exécute réellement plusieurs transactions à la fois. Il faut forcer le chevauchement (portillon) plutôt que l'espérer (boucle de requêtes).
+
+### LESSON-STUDIO-2026-021 — Un plan qui sépare migration et déploiement alors que la fusion fait les deux
+
+**Contexte** — Plan de passage en production V3 (#158) et fusion de huit PR sur `main` le 2026-12-08.
+
+**Erreur (near miss)** — Le plan prévoyait trois étapes de production soumises chacune à un accord : sauvegarde (P1), migration de `0016`–`0018` (P2), déploiement du Worker (P3). Pourtant, la fusion a déjà fait tout cela :
+
+- Workers Builds a déployé le Worker de production à chaque push.
+- `appfactory-infrastructure.yml` avait déjà appliqué les migrations dès la fusion de `0018` (run 47940339992).
+
+Le constat suivant a ensuite affirmé « migrations non faites » sans preuve directe. Rien ne garantissait non plus qu'une version ne serve pas un code en avance sur son schéma : les deux mécanismes se déclenchent en parallèle.
+
+**Cause racine** — Le plan a été écrit d'après le modèle « GitOps manuel » des documents. Les déclencheurs réels n'ont pas été relus : l'intégration Git Cloudflare et le filtre `paths` du workflow d'infrastructure. Le service n'exposait par ailleurs aucun état de schéma lisible.
+
+**Résolution** — `/health/ready` publie désormais `migrations` (`state`, `applied`, `latestAppliedAt`, `expectedLatestAt`) et renvoie 503 si la base est en retard. `npm run check` exécute `scripts/schema-guard.ts`, qui fait échouer le build de production si la base n'a pas appliqué toutes les migrations du commit. Le plan §4 est corrigé : fusionner, c'est déployer.
+
+**Prévention** — `test/schema-guard.test.ts` couvre trois cas :
+
+- base à jour : build accepté ;
+- base en retard : build refusé, avec la liste des migrations manquantes ;
+- preuve absente : avertissement seulement.
+
+Le garde ne bloque que sur une preuve positive, pour qu'une panne de production n'empêche jamais de déployer son correctif. Échappatoire journalisée : `SCHEMA_GUARD=off`.
+
+**Leçon généralisée** — Avant d'écrire un plan de mise en production, lister les déclencheurs réels (intégrations Git, filtres `paths`, déclenchements croisés) plutôt que le processus documenté. Tout état de production qu'un plan suppose doit être lisible par une sonde, pas déduit.
+
+### LESSON-STUDIO-2026-022 — Une SPA sondée sans en-têtes de navigation semble absente
+
+**Contexte** — Constat de production du 2026-12-08 : `/`, `/app` et `/login` renvoyaient 404.
+
+**Erreur (fausse alerte)** — `curl` sans en-têtes a été pris pour un navigateur. `withWebApp` (ADR 0016) ne sert la SPA qu'aux navigations (`sec-fetch-mode: navigate` ou `accept: text/html`). Toute autre requête reçoit le 404 problème de l'API.
+
+**Résolution** — Avec `-H 'sec-fetch-mode: navigate' -H 'accept: text/html'`, les trois routes répondent 200 et servent le bundle V3 du commit déployé.
+
+**Prévention** — Pour sonder le frontend, toujours envoyer les en-têtes d'une navigation, ou passer par Playwright.
+
+**Leçon généralisée** — Une sonde doit reproduire le client réel. Un 404 obtenu avec un client différent n'est pas une preuve d'absence.
