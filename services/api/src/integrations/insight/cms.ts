@@ -1,3 +1,4 @@
+import { sha256Text, stableStringify } from "../../visuals/canonical.ts";
 import type { Cms, CmsArticle, CmsListQuery, CmsRevisionManifest, CmsSocialInventory } from "../types.ts";
 import { UpstreamError, upstreamJson, defaultFetch } from "../upstream.ts";
 import { readInsightSocialInventory } from "./social-inventory.ts";
@@ -52,19 +53,30 @@ export class InsightCms implements Cms {
   }
 
   async getRevisionManifest(postId: number): Promise<CmsRevisionManifest> {
+    return this.readRevisionManifest(postId, "latest");
+  }
+
+  async getPublishedRevisionManifest(postId: number): Promise<CmsRevisionManifest> {
+    return this.readRevisionManifest(postId, "published");
+  }
+
+  private async readRevisionManifest(postId: number, version: "latest" | "published"): Promise<CmsRevisionManifest> {
     if (!Number.isSafeInteger(postId) || postId < 1) throw new UpstreamError(this.name, "Invalid post identity");
     const result = await upstreamJson<unknown>(this.name, this.fetchImpl, `${this.base}/api/editorial-os`, {
       method: "POST", redirect: "manual", signal: AbortSignal.timeout(15000),
       headers: { "content-type": "application/json", authorization: `Bearer ${this.token}` },
-      body: JSON.stringify({ operation: "get-revision-manifest", postId, version: "latest" }),
+      body: JSON.stringify({ operation: "get-revision-manifest", postId, version }),
     });
     const row = result as Partial<CmsRevisionManifest> & { ok?: boolean; version?: string; publicationAuthorization?: boolean };
     const digest = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
-    if (!row || row.ok !== true || row.postId !== postId || row.version !== "latest" ||
+    if (!row || row.ok !== true || row.postId !== postId || row.version !== version ||
         row.algorithm !== "insight-post-document-v1-sha256" || row.publicationAuthorization !== false ||
         !digest(row.documentHash) || !digest(row.localeHashes?.fr) || !digest(row.localeHashes?.en) ||
         (row.status !== "draft" && row.status !== "published"))
       throw new UpstreamError(this.name, "Invalid revision manifest");
+    if (version === "published" && (row.status !== "published" ||
+        row.documentHash !== await sha256Text(stableStringify({algorithm:row.algorithm,postId,localeHashes:row.localeHashes}))))
+      throw new UpstreamError(this.name, "Invalid published revision manifest");
     return { postId, algorithm: row.algorithm, documentHash: row.documentHash, localeHashes: row.localeHashes,
       status: row.status, reviewUrl: `${this.base}/admin/collections/posts/${postId}` };
   }
