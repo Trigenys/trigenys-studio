@@ -1,10 +1,10 @@
 import type { Me, RoadmapSnapshot } from "@trigenys/studio-contracts";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
 import { api, unwrap } from "../api/client";
-import { useUpdateProduct } from "../api/queries";
-import { PRODUCT_TYPES, type PortfolioHealth, type ProductType, UNCLASSIFIED, usePortfolio } from "../api/v3-queries";
+import { PRODUCT_TYPES, type PortfolioHealth, type ProductType, usePortfolio } from "../api/v3-queries";
+import { ProductTypeSelect } from "../components/ProductTypeSelect";
 import { EmpiricalPlanning, isHistoricalPlanning } from "../components/EmpiricalPlanning";
 import { PortfolioPlanning } from "../components/PortfolioPlanning";
 import { ProjectPlanning } from "../components/ProjectPlanning";
@@ -278,43 +278,6 @@ function BacklogTab({ roadmap, userId }: { roadmap: RoadmapSnapshot; userId: str
       </p>
       <ReconciliationPanel userId={userId} />
     </div>
-  );
-}
-
-/** Inline classification: global admins (the only readers of this page) hold product.manage. */
-function ProductTypeSelect({ product }: { product: PortfolioHealth }) {
-  const update = useUpdateProduct();
-  const { isSuccess, reset } = update;
-  // Once the refetched portfolio carries the new type, the server value takes over again.
-  useEffect(() => {
-    if (isSuccess) reset();
-  }, [product.type]);
-  // Hold the chosen value until the portfolio refetch confirms it, so the select never flickers back.
-  const shown = update.isPending ? update.variables.type : update.isSuccess ? update.data.type : product.type;
-  const value = shown ?? "";
-  return (
-    <span className="pt-cell">
-      <select
-        className="ds-select pt-select"
-        aria-label={`Typologie de ${product.name}`}
-        data-unset={value === "" || undefined}
-        value={value}
-        disabled={update.isPending}
-        onChange={(e) => update.mutate({ id: product.id, type: (e.target.value || null) as ProductType | null })}
-      >
-        <option value="">{UNCLASSIFIED}</option>
-        {PRODUCT_TYPES.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.short}
-          </option>
-        ))}
-      </select>
-      {update.isError ? (
-        <span role="alert" className="pt-error">
-          Non enregistré : {update.error.message}
-        </span>
-      ) : null}
-    </span>
   );
 }
 

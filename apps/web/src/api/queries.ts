@@ -12,6 +12,7 @@ import type {
   MetricsRefreshReport,
   UpdateContractObjective,
   UpdateProduct,
+  CreateProduct,
   CreateDelivery,
   CreateSocialAccount,
   Delivery,
@@ -580,6 +581,24 @@ export function useUpdateObjective() {
   return useMutation<ContractObjective, ApiError, { id: string } & UpdateContractObjective>({
     mutationFn: async ({ id, ...body }) => unwrap(await api.PATCH("/objectives/{id}", { params: { path: { id } }, body })),
     onSuccess: invalidate,
+  });
+}
+
+/**
+ * POST /products is idempotent on the slug: 201 creates, 200 means the same
+ * id and name already exist (nothing changed), 409 the id names another product.
+ */
+export function useCreateProduct() {
+  const qc = useQueryClient();
+  return useMutation<{ product: Product; created: boolean }, ApiError, CreateProduct>({
+    mutationFn: async (body) => {
+      const result = await api.POST("/products", { body });
+      return { product: unwrap(result), created: result.response.status === 201 };
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.products });
+      void qc.invalidateQueries({ queryKey: ["portfolio"] });
+    },
   });
 }
 

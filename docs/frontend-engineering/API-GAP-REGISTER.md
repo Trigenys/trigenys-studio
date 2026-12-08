@@ -22,6 +22,7 @@
 | `GAP-10` | Préférences utilisateur serveur (fuseau, devise) & statut connecteurs | `23_param_tres_personnels_organisation`, `15` | Faible (`localStorage` suffit pour thème/densité en `FE-02`) | **Studio API (`/me`) / Trigenys Auth** | **Livré** (#145 `GET /integrations/status`, #175 `GET/PATCH /me/preferences`) — préférences raccordées (écran 23, profil personnel) |
 | `GAP-11` | Fuseau des semaines du rapport éditorial et origine des préférences | `23_param_tres_personnels_organisation`, rapports | Faible | **Studio API** (`/reports/editorial`, `/me/preferences`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 | `GAP-12` | Nom de l’auteur d’une version de document | `19_biblioth_que_documentaire` | Faible | **Studio API** (`/documents`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
+| `GAP-13` | Portée des droits admin : un admin de produit passait les contrôles globaux | `12_team_management`, `23_param_tres_personnels_organisation` | Haute (sécurité, Administration) | **Studio API (RBAC)** | **Résolu** (#183, en production le 8 déc. 2026) |
 
 ---
 
@@ -128,3 +129,12 @@
 - **Comportement front :** l’écran 19 affiche « Vous » pour ses propres dépôts, le nom issu de l’annuaire pour un administrateur global, « Compte supprimé » si `uploadedBy` est nul, et « Un membre de l’équipe » sinon.
 - **Besoin :** ajouter `uploadedByName: string | null` à `DocumentVersion` (nom, à défaut e-mail, au moment de la lecture). Changement additif, sans rupture ; le front le préférera à l’annuaire dès qu’il existe.
 - **Décision (8 déc. 2026, backend) : reporté après V3**, comme GAP-11. Le repli décrit ci-dessus suffit pour V3.
+
+---
+
+### `GAP-13` — Portée des droits admin (RBAC)
+- **Écrans impactés :** `23_param_tres_personnels_organisation` (Produits), `12_team_management` (Équipe & rôles).
+- **Constat :** `hasRole(…, "admin")` sans `productId` acceptait tout admin d'un produit : un admin produit pouvait créer un produit, attribuer un rôle global ou synchroniser l'annuaire.
+- **Correctif backend :** PR #183. Sans `productId`, seul un admin global passe (`POST /products`, `GET/POST /roles` global, `DELETE` d'un droit global, `GET /directory/members`, `POST /directory/sync`, `PUT /visual-formats/{id}`). Avec un `productId`, il faut être admin de ce produit (`POST/DELETE /roles` sur ce produit, `PATCH /products/{id}`). Contrat OpenAPI inchangé ; les cas indûment acceptés répondent désormais `403`.
+- **Côté interface :** l'Administration est réservée à l'admin global (`getPermissions(me).roadmapAdmin`) ; un `403` reste affiché en clair si le serveur refuse.
+- **Statut :** **Résolu** — #183 fusionnée et déployée le 8 déc. 2026 (Workers Build vert, `GET /roles` sans session → 401).
