@@ -1,16 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError } from "../api/client";
+import { HelixMark } from "./HelixMark";
 
-/** Four rising bars: the same signal as the brand mark, quiet enough for a card. */
+/** The brand helix, small enough for a card. */
 export function Loading({ label = "Chargement…" }: { label?: string }) {
   return (
     <p className="state state-loading" role="status" aria-live="polite">
-      <span className="signal" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
+      <HelixMark size="sm" />
       {label}
     </p>
   );
@@ -44,13 +40,11 @@ export function BootScreen({ label = "Ouverture de la session…" }: { label?: s
           <span />
         </div>
         <div className="boot-center">
-          <div className="boot-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="40" height="40">
-              <path d="M8 9h16v4h-6v10h-4V13H8z" fill="currentColor" />
-            </svg>
-          </div>
+          <HelixMark />
           <p className="boot-label">{label}</p>
-          <span className="boot-bar" aria-hidden="true" />
+          <p className="boot-code" aria-hidden="true">
+            01010100 01010010 01001001
+          </p>
           <p className="boot-slow" hidden={!slow}>
             La connexion est lente. Vos données sont en route.
           </p>
