@@ -46,6 +46,7 @@ export const portfolio: PortfolioEntry[] = [
   {
     id: "insight",
     name: "Trigenys Insight",
+    type: null,
     seoMonitorUrl: null,
     tasks: { open: 12, late: 0, awaitingApproval: 2, publishedLast30Days: 9 },
     alerts: { active: 0, p1: 0 },
@@ -57,6 +58,7 @@ export const portfolio: PortfolioEntry[] = [
   {
     id: "academy",
     name: "Trigenys Academy",
+    type: null,
     seoMonitorUrl: null,
     tasks: { open: 7, late: 3, awaitingApproval: 1, publishedLast30Days: 2 },
     alerts: { active: 1, p1: 0 },
@@ -68,6 +70,7 @@ export const portfolio: PortfolioEntry[] = [
   {
     id: "studio",
     name: "Trigenys Studio",
+    type: null,
     seoMonitorUrl: null,
     tasks: { open: 5, late: 1, awaitingApproval: 0, publishedLast30Days: 0 },
     alerts: { active: 2, p1: 1 },

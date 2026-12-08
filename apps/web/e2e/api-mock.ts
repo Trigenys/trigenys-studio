@@ -34,9 +34,9 @@ export const me: Me = {
 };
 
 export const products: Product[] = [
-  { id: "insight", name: "Trigenys Insight", seoMonitorUrl: null, createdAt: "2026-01-01T00:00:00.000Z" },
-  { id: "precis", name: "Précis Translator", seoMonitorUrl: null, createdAt: "2026-01-01T00:00:00.000Z" },
-  { id: "atelier", name: "Atelier Maître", seoMonitorUrl: null, createdAt: "2026-01-01T00:00:00.000Z" },
+  { id: "insight", name: "Trigenys Insight", type: null, seoMonitorUrl: null, createdAt: "2026-01-01T00:00:00.000Z" },
+  { id: "precis", name: "Précis Translator", type: null, seoMonitorUrl: null, createdAt: "2026-01-01T00:00:00.000Z" },
+  { id: "atelier", name: "Atelier Maître", type: null, seoMonitorUrl: null, createdAt: "2026-01-01T00:00:00.000Z" },
 ];
 
 const iso = (d: Date) => d.toISOString();
