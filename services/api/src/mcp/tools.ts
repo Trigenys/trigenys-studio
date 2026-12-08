@@ -3,12 +3,15 @@ import {
   ALERT_PRIORITIES,
   ALERT_STATES,
   APPROVAL_DECISIONS,
+  AUDIT_OUTCOMES,
+  DOCUMENT_CATEGORIES,
   IMPORT_ORIGINS,
   IMPORT_STATUSES,
   TASK_STATES,
   WATCH_ACTION_STATUSES,
 } from "../db/schema.ts";
 import { workflowContract } from "../routes/workflows.ts";
+import { INBOX_KINDS, SEARCH_TYPES } from "../routes/workspace.ts";
 import { WatchReportInputSchema } from "../watch/contract.ts";
 import { EditorialSeasonInputSchema, EditorialRescheduleInputSchema, EditorialCancelInputSchema, EditorialCmsLinkInputSchema, EditorialLeaseClaimInputSchema, EditorialLeaseRenewInputSchema, EditorialLeaseReleaseInputSchema, EditorialLeaseCompleteInputSchema } from "../routes/editorial-series.ts";
 import { CreateSocialAccountSchema, UpdateSocialAccountSchema } from "../routes/social-accounts.ts";
@@ -538,5 +541,88 @@ export const TOOLS: ReadonlyArray<ToolSpec> = [
     input: { actionId: z.string().min(1), status: z.enum(WATCH_ACTION_STATUSES) },
     annotations: WRITE_IDEMPOTENT,
     toRequest: ({ actionId, status }) => ({ method: "POST", path: `/watch/actions/${encodeURIComponent(actionId)}/status`, body: { status } }),
+  }),
+  define({
+    name: "get_command_center",
+    description: "Cockpit personnel : tâches ouvertes, en retard, à approuver, alertes, publications et activité récente sur les produits lisibles.",
+    input: { since: iso.optional().describe("Activité postérieure à cet instant seulement (ex. dernière visite)") },
+    annotations: READ,
+    toRequest: (a) => ({ method: "GET", path: "/command-center", query: a }),
+  }),
+  define({
+    name: "list_inbox",
+    description: "Boîte de réception de l'utilisateur : alertes, approbations, assignations et commentaires qui le concernent.",
+    input: { kind: z.enum(INBOX_KINDS).optional(), limit: z.number().int().min(1).max(200).optional() },
+    annotations: READ,
+    toRequest: (a) => ({ method: "GET", path: "/inbox", query: a }),
+  }),
+  define({
+    name: "search",
+    description: "Recherche globale (produits, tâches, commentaires, actions de veille) limitée à ce que l'utilisateur peut lire.",
+    input: {
+      q: z.string().trim().min(2).max(100),
+      types: z.array(z.enum(SEARCH_TYPES)).min(1).optional().describe("Sous-ensemble des types ; tous par défaut"),
+      limit: z.number().int().min(1).max(50).optional().describe("Par type"),
+    },
+    annotations: READ,
+    toRequest: ({ types, ...a }) => ({ method: "GET", path: "/search", query: { ...a, types: types?.join(",") } }),
+  }),
+  define({
+    name: "get_portfolio",
+    description: "Santé du portefeuille : une ligne par produit lisible (tâches, retards, alertes, objectifs, santé).",
+    input: {},
+    annotations: READ,
+    toRequest: () => ({ method: "GET", path: "/portfolio" }),
+  }),
+  define({
+    name: "get_ai_operations",
+    description: "Usage de l'assistant sur les produits lisibles : interactions, taux d'acceptation, jetons par modèle, action et jour.",
+    input: { days: z.number().int().min(1).max(365).optional().describe("Fenêtre en jours, 30 par défaut") },
+    annotations: READ,
+    toRequest: (a) => ({ method: "GET", path: "/ai/operations", query: a }),
+  }),
+  define({
+    name: "list_automations",
+    description: "Tâches planifiées (administrateurs globaux) : état, mode mock ou live, dernier effet observé.",
+    input: {},
+    annotations: READ,
+    toRequest: () => ({ method: "GET", path: "/automations" }),
+  }),
+  define({
+    name: "list_audit_events",
+    description: "Journal d'audit (administrateurs globaux), du plus récent au plus ancien. Passer nextCursor en cursor pour la page suivante.",
+    input: {
+      actorId: z.string().min(1).optional(),
+      action: z.string().min(1).optional().describe("Action exacte, ou préfixe terminé par « . » (ex. role.)"),
+      resourceType: z.string().min(1).optional(),
+      resourceId: z.string().min(1).optional(),
+      outcome: z.enum(AUDIT_OUTCOMES).optional(),
+      from: iso.optional(),
+      to: iso.optional(),
+      cursor: z.string().min(1).optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    },
+    annotations: READ,
+    toRequest: (a) => ({ method: "GET", path: "/audit-events", query: a }),
+  }),
+  define({
+    name: "list_documents",
+    description: "Documents (organisation et produits lisibles) avec leur dernière version. Lecture seule : le contenu des fichiers n'est pas exposé ici.",
+    input: {
+      productId: z.string().min(1).optional(),
+      organisation: z.boolean().optional().describe("true : documents de l'organisation seulement"),
+      category: z.enum(DOCUMENT_CATEGORIES).optional(),
+      q: z.string().trim().min(2).max(100).optional().describe("Titre ou nom de fichier"),
+      limit: z.number().int().min(1).max(100).optional(),
+    },
+    annotations: READ,
+    toRequest: ({ organisation, ...a }) => ({ method: "GET", path: "/documents", query: { ...a, organisation: organisation ? "true" : undefined } }),
+  }),
+  define({
+    name: "get_document",
+    description: "Fiche d'un document et historique de ses versions (nom, type, taille, empreinte).",
+    input: { documentId: z.uuid() },
+    annotations: READ,
+    toRequest: ({ documentId }) => ({ method: "GET", path: `/documents/${documentId}` }),
   }),
 ];

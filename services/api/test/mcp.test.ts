@@ -301,3 +301,48 @@ describe("save_content conflict guard", () => {
     expect(stale.content[0]!.text).toContain("Stale content version");
   });
 });
+
+describe("V3 read tools", () => {
+  it("replays the workspace reads (command center, inbox, search) under the caller's scope", async () => {
+    await awaitingTask("Recherche MCP");
+    const cockpit = payload(await call("get_command_center", {}, operator));
+    expect(cockpit.tasks.open).toBeGreaterThan(0);
+    const inbox = await call("list_inbox", { kind: "approval", limit: 10 }, reviewer);
+    expect(inbox.isError).not.toBe(true);
+    expect(payload(inbox).items.every((i: { kind: string }) => i.kind === "approval")).toBe(true);
+    const found = payload(await call("search", { q: "Recherche MCP", types: ["task"] }, operator));
+    expect(JSON.stringify(found)).toContain("Recherche MCP");
+    expect((await call("search", { q: "x" }, operator)).isError).toBe(true);
+  });
+
+  it("keeps portfolio, AI operations, automations and audit behind the REST policies", async () => {
+    const portfolio = payload(await call("get_portfolio", {}, operator));
+    expect(portfolio.map((p: { id: string }) => p.id)).toEqual(["insight"]);
+    expect(payload(await call("get_ai_operations", { days: 7 }, operator)).window.days).toBe(7);
+    expect((await call("list_automations", {}, operator)).isError).toBe(true);
+    expect(Array.isArray(payload(await call("list_automations", {}, admin)))).toBe(true);
+    expect((await call("list_audit_events", {}, operator)).isError).toBe(true);
+    const audit = payload(await call("list_audit_events", { action: "social_account.", limit: 5 }, admin));
+    expect(audit.items.length).toBeGreaterThan(0);
+    expect(audit.items.every((e: { action: string }) => e.action.startsWith("social_account."))).toBe(true);
+  });
+
+  it("lists and reads documents with the same scoping, without exposing file content", async () => {
+    const pdf = { filename: "fiche.pdf", mime: "application/pdf", base64: Buffer.from("%PDF-1.4 fiche").toString("base64") };
+    const created = await parse(await post("/documents", { productId: "insight", title: "Fiche produit", category: "product_sheet", file: pdf }, operator));
+    await post("/documents", { productId: null, title: "Charte", file: { ...pdf, filename: "charte.pdf" } }, admin);
+    await post("/documents", { productId: "atelier", title: "Atelier secret", file: { ...pdf, filename: "a.pdf" } }, admin);
+
+    const mine = payload(await call("list_documents", {}, operator)).map((d: { title: string }) => d.title);
+    expect(mine).toEqual(expect.arrayContaining(["Fiche produit", "Charte"]));
+    expect(mine).not.toContain("Atelier secret");
+    const org = payload(await call("list_documents", { organisation: true }, operator));
+    expect(org.map((d: { title: string }) => d.title)).toEqual(["Charte"]);
+
+    const detail = payload(await call("get_document", { documentId: created.id }, operator));
+    expect(detail.versions).toHaveLength(1);
+    expect(JSON.stringify(detail)).not.toContain("base64");
+    const atelier = payload(await call("list_documents", {}, admin)).find((d: { title: string }) => d.title === "Atelier secret");
+    expect((await call("get_document", { documentId: atelier.id }, operator)).isError).toBe(true);
+  });
+});
