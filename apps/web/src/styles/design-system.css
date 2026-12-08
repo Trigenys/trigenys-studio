@@ -1740,3 +1740,72 @@
 .rm-health-sum { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 [data-alert] { color: var(--danger); font-weight: 600; }
 .v3-page-lede { margin: -8px 0 var(--section-gap); }
+
+/* Settings (screen 23): identity card, display preferences with live preview */
+.set-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.set-avatar {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-lg);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--line);
+  font-size: 16px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.set-identity-text { min-width: 0; display: grid; gap: 4px; }
+.set-identity-text h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.set-identity-text .muted { margin: 0; overflow-wrap: anywhere; }
+.set-scope { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.set-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 20px 28px;
+  margin-top: 12px;
+}
+.set-field { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.set-field > .btn { justify-self: start; }
+.set-hint { margin: 0; color: var(--muted); font-size: 13px; }
+.set-error { margin: 0; color: var(--danger); font-size: 13px; }
+.set-preview {
+  margin: 4px 0 0;
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.set-preview .muted { font-size: 12.5px; }
+.set-preview-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.set-amount { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.set-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.set-status { margin: 0; color: var(--success); font-size: 13.5px; }
+.set-status:empty { display: none; }
+.set-aside { display: grid; gap: 8px; justify-items: start; }
+.set-aside h2 { margin: 0; font-size: 15px; }
+.set-aside .muted { margin: 0; }
+.account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.set-field label { font-weight: 600; font-size: 14px; }

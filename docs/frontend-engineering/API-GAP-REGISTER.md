@@ -10,16 +10,17 @@
 
 | ID Gap | Domaine V3 | Écrans Stitch concernés | Sévérité pour le périmètre actuel | Service mutualisé Trigenys candidat | Statut |
 |---|---|---|---|---|---|
-| `GAP-01` | Annuaire enrichi des membres (noms/e-mails sur `/roles`) | `12_team_management`, `15_governance_audit` | Modérée (`FE-07`) | **Trigenys Auth** (`/directory/sync` déjà branché côté API) | Contrat partiel |
-| `GAP-02` | Lecture & filtrage du journal d'audit (`audit_event`) | `15_governance_audit`, `01_executive_command_center` | Haute pour `FE-07` | **Studio API** (table PostgreSQL `audit_event` déjà peuplée et append-only !) | Route GET absente |
+| `GAP-01` | Annuaire enrichi des membres (noms/e-mails sur `/roles`) | `12_team_management`, `15_governance_audit` | Modérée (`FE-07`) | **Trigenys Auth** (`/directory/sync` déjà branché côté API) | **Livré** (#145, `GET /directory/members`) — raccordement front à venir |
+| `GAP-02` | Lecture & filtrage du journal d'audit (`audit_event`) | `15_governance_audit`, `01_executive_command_center` | Haute pour `FE-07` | **Studio API** (table PostgreSQL `audit_event` déjà peuplée et append-only !) | **Livré** (#145, `GET /audit-events`) — raccordement front à venir |
 | `GAP-03` | Registre & pilotage de flotte d'Agents IA autonomes | `10_ai_operations_center`, `12_team_management`, `01` | Basse (hors P0 Tiffany `#66`) | **AppFactory / Studio MCP / AI Gateway** | Contrat absent (`BLOCKED`) |
 | `GAP-04` | Orchestrateur générique de Workflows multi-étapes | `11_workflow_automation_studio` | Basse (`FE-08`) | **AppFactory WorkflowBroker** (`/workflows/status|dispatch` limité à R2 staging) | Contrat partiel |
 | `GAP-05` | CRM, Pipeline commercial, Appels d'offres & Devis XAF | `16_crm_pipeline_commercial`, `22_d_tail_d_opportunit_commerciale`, `01`, `09` | Hors MVP Studio (`FE-08`) | Nouveau domaine ou service **Commerce / Trigenys Sign** | Contrat absent (`BLOCKED`) |
 | `GAP-06` | Finance, Trésorerie, Budgets & Coûts Infra (`Trigenys Flux`) | `17_finance_trigenys_flux`, `01`, `14` | Hors MVP Studio (`FE-08`) | **Trigenys Flux** (externe) | Contrat absent (`BLOCKED`) |
 | `GAP-07` | Observabilité Cluster, Nœuds & Latences inter-services | `13_infrastructure_service_health` | Hors MVP Studio (`FE-08`) | **AppFactory / Cloudflare Telemetry** (`/health` couvre uniquement Studio) | Contrat absent (`BLOCKED`) |
 | `GAP-08` | Explorateur de dépôts Git, ADR & Dossiers R&D techniques | `20_dossiers_r_d`, `27_explorateur_de_fichiers`, `04`, `25` | Basse (`FE-08`) | **AppFactory Roadmaps Broker / TholosVault** | Contrat absent (`BLOCKED`) |
-| `GAP-09` | Bibliothèque documentaire transverse (hors contenus éditoriaux) | `19_biblioth_que_documentaire` | Modérée (`FE-08`) | **Trigenys Storage / TholosVault** | Contrat partiel (`/library` couvre l'éditorial) |
-| `GAP-10` | Préférences utilisateur serveur (fuseau, devise) & statut connecteurs | `23_param_tres_personnels_organisation`, `15` | Faible (`localStorage` suffit pour thème/densité en `FE-02`) | **Studio API (`/me`) / Trigenys Auth** | Contrat partiel |
+| `GAP-09` | Bibliothèque documentaire transverse (hors contenus éditoriaux) | `19_biblioth_que_documentaire` | Modérée (`FE-08`) | **Trigenys Storage / TholosVault** | **Livré** (#149, `/documents` versionnés) — raccordement front à venir |
+| `GAP-10` | Préférences utilisateur serveur (fuseau, devise) & statut connecteurs | `23_param_tres_personnels_organisation`, `15` | Faible (`localStorage` suffit pour thème/densité en `FE-02`) | **Studio API (`/me`) / Trigenys Auth** | **Livré** (#145 `GET /integrations/status`, #175 `GET/PATCH /me/preferences`) — préférences raccordées (écran 23, profil personnel) |
+| `GAP-11` | Fuseau des semaines du rapport éditorial et origine des préférences | `23_param_tres_personnels_organisation`, rapports | Faible | **Studio API** (`/reports/editorial`, `/me/preferences`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 
 ---
 
@@ -35,6 +36,7 @@
 - **Comportement Frontend en attendant :** Agrégation en lecture via `GET /roles` croisé avec `GET /products/{id}/assignees` des produits visibles, sans inventer de membres ni d'agents IA fictifs.
 
 ---
+- **Livraison (8 déc. 2026) :** `GET /directory/members` (admin) livré par #145 ; voir `docs/backend/V3-API-DELIVERY.md`. Raccordement de l’écran 12 dans un lot front ultérieur.
 
 ### `GAP-02` — Consultation paginée et filtrable du journal d'audit (`audit_event`)
 - **Écrans impactés :** `15_governance_audit` (onglet *Journal d'audit*), `01_executive_command_center` (*Que s'est-il passé depuis ma dernière connexion ?*).
@@ -46,6 +48,7 @@
 - **Comportement Frontend en attendant :** Afficher un état explicite *« Journal d'audit actif en base PostgreSQL (append-only) — route de consultation REST non exposée dans cette version de l'API »*, sans fausses lignes de log.
 
 ---
+- **Livraison (8 déc. 2026) :** `GET /audit-events` (`audit.read`, filtres et curseur) livré par #145. Raccordement de l’écran 15 dans un lot front ultérieur.
 
 ### `GAP-03` — Registre, télémétrie et coupe-circuit des Agents IA autonomes
 - **Écrans impactés :** `10_ai_operations_center` (`BLOCKED`), `12_team_management` (section *Agents IA*), `01_executive_command_center` (*Livrables des agents IA*).
@@ -103,6 +106,7 @@
 - **Services candidats :** **Trigenys Storage** et **TholosVault** (`README.md` l.164–166).
 
 ---
+- **Livraison (8 déc. 2026) :** `/documents` et versions livrés par #149 (JSON base64, 5 Mio, `Idempotency-Key`, `productId: null` = organisation). Raccordement de l’écran 19 au lot front suivant.
 
 ### `GAP-10` — Profil étendu (fuseau/devise serveur) & état de santé des intégrations
 - **Écrans impactés :** `23_param_tres_personnels_organisation` (`PARTIAL`), `15_governance_audit` (onglet *Intégrations*).
@@ -110,3 +114,10 @@
   - `GET /me` (identité + `grants`), `GET/PATCH /me/notification-preferences` (préférences e-mail par type d'alerte).
   - Les modes d'intégration (`INTEGRATION_<X>_MODE = mock | live`) sont configurés dans `wrangler*.jsonc`, mais **aucune route `GET /integrations/status`** n'expose à l'interface admin quels connecteurs (CMS Insight, Radar, Buffer, Notify, SEO Monitor, Anthropic, R2) sont actuellement en `live` vs `mock`.
 - **Besoin exact :** Route lecture seule `GET /integrations/status` (admin) retournant `{ connector, mode: "mock" | "live", configured: boolean }` sans jamais exposer d'URL interne sensible ni de secret.
+- **Livraison (8 déc. 2026) :** `GET /integrations/status` (#145) et `GET/PATCH /me/preferences` (#175). Le front lit et modifie les préférences sur `/settings` (profil personnel de l’écran 23) ; les dates d’EditorialSeries, d’EditorialDateInput et du rapport hebdomadaire n’ont plus de fuseau codé en dur.
+
+### `GAP-11` — Fuseau des semaines du rapport et origine des préférences
+- **Constat (8 déc. 2026) :** `weeklyEvidence` découpe les semaines dans le fuseau de l’organisation, via un décalage fixe UTC+01:00 codé en dur (`services/api/src/reporting/weekly.ts`, `OFFSET = 3_600_000`) et non dérivé de `PREFERENCE_DEFAULTS`, et la réponse ne dit pas dans quel fuseau elle a été calculée. Le front affiche donc les libellés dans `defaults.timeZone` de `/me/preferences`, en supposant que les deux restent alignés.
+- **Second point :** `GET /me/preferences` renvoie la valeur effective sans dire si elle vient d’un choix du membre ou du défaut. Un membre qui choisit explicitement le fuseau de l’organisation ne peut pas être distingué ; le front ne propose « Revenir au défaut » que si la valeur diffère.
+- **Besoin :** ajouter `timeZone` à `weeklyEvidence` (calculé depuis `PREFERENCE_DEFAULTS`) et, optionnellement, `source: { timeZone: "user" | "default", currency: "user" | "default" }` à `UserPreferences`. Changements additifs, sans rupture.
+- **Décision (8 déc. 2026, backend) : reporté après V3.** Le décalage fixe de `weekly.ts` correspond à Africa/Douala (UTC+1, sans heure d’été), qui est aussi `PREFERENCE_DEFAULTS.timeZone` : les semaines sont cohérentes avec le défaut. Pour V3, le front libelle les semaines avec `defaults.timeZone` et compare chaque préférence à `defaults` pour savoir si elle diffère du défaut. Les champs `weeklyEvidence.timeZone` et `source` viendront après V3.
