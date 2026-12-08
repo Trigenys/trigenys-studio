@@ -159,6 +159,9 @@ const SidebarChrome = memo(function SidebarChrome({
             <button type="button" className="btn btn-sm" onClick={toggleDensity}>
               {density === "compact" ? "Confort" : "Compact"}
             </button>
+            <NavLink to="/settings" className="btn btn-sm">
+              Paramètres
+            </NavLink>
           </div>
           {domains.length > 1 ? (
             <nav aria-label="Réglages">
@@ -189,9 +192,14 @@ const SidebarChrome = memo(function SidebarChrome({
             {me.name || me.email}
           </span>
         </div>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onSignOut}>
-          Se déconnecter
-        </button>
+        <div className="account-actions">
+          <NavLink to="/settings" className="btn btn-ghost btn-sm">
+            Paramètres
+          </NavLink>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onSignOut}>
+            Se déconnecter
+          </button>
+        </div>
       </div>
     </header>
   );

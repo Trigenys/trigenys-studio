@@ -133,6 +133,7 @@ const VIEW_TITLES: Record<string, string> = {
   "/organisation": "Produits du portefeuille",
   "/team": "Équipe & rôles",
   "/governance": "Audit & intégrations",
+  "/settings": "Paramètres",
 };
 
 const matches = (pathname: string, to: string) => pathname === to || pathname.startsWith(to + "/");
