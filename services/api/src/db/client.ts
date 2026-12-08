@@ -1,6 +1,7 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import type { AppliedMigrations } from "./migration-state.ts";
 import * as schema from "./schema.ts";
 
 // Driver-agnostic handle: postgres-js through Hyperdrive in the Worker,
@@ -20,6 +21,22 @@ export async function pingDb(connectionString: string): Promise<boolean> {
   try {
     await client`select 1`;
     return true;
+  } finally {
+    await client.end({ timeout: 1 });
+  }
+}
+
+// Readiness probe: database reachable, plus the migrations drizzle-kit
+// recorded (null when the journal table is absent or unreadable by this role).
+export async function probeDb(connectionString: string): Promise<{ applied: AppliedMigrations | null }> {
+  const client = postgres(connectionString, { max: 1, fetch_types: false });
+  try {
+    await client`select 1`;
+    const applied = await client<{ count: number; latest: string | null }[]>`
+      select count(*)::int as count, max(created_at)::text as latest from drizzle.drizzle_migrations`
+      .then(([row]) => (row ? { count: row.count, latestAppliedAt: row.latest === null ? null : Number(row.latest) } : null))
+      .catch(() => null);
+    return { applied };
   } finally {
     await client.end({ timeout: 1 });
   }

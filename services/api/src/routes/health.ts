@@ -1,5 +1,7 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { pingDb } from "../db/client.ts";
+import journal from "../../drizzle/meta/_journal.json" with { type: "json" };
+import { pingDb, probeDb } from "../db/client.ts";
+import { journalEntries, latestWhen, migrationState } from "../db/migration-state.ts";
 import type { AppEnv } from "../env.ts";
 import { integrationModes } from "../integrations/registry.ts";
 import { VERSION } from "../version.ts";
@@ -54,20 +56,35 @@ const route = createRoute({
   },
 });
 
+const MigrationsSchema = z
+  .object({
+    state: z.enum(["current", "behind", "unknown"]).openapi({
+      description: "current: the database has applied this version's latest migration; behind: it has not; unknown: not readable",
+    }),
+    applied: z.number().int().nullable().openapi({ description: "Migrations recorded by drizzle-kit, null when unknown" }),
+    latestAppliedAt: z.number().int().nullable().openapi({ description: "Journal timestamp (ms) of the latest applied migration, null when unknown" }),
+    expectedLatestAt: z.number().int().openapi({ description: "Journal timestamp (ms) of the latest migration bundled with this version" }),
+  })
+  .openapi("MigrationsState");
+
 const ReadinessSchema = z
   .object({
     status: z.enum(["ready", "not_ready"]),
     database: z.enum(["ok", "unavailable", "unconfigured"]),
+    migrations: MigrationsSchema,
   })
   .openapi("Readiness");
 
-// Readiness probe used by the AppFactory release gate: ready only when the
-// Hyperdrive binding exists and the database answers.
+const EXPECTED_LATEST_AT = latestWhen(journalEntries(journal));
+
+// Readiness probe used by the AppFactory release gate and the deploy-time
+// schema guard: ready only when the Hyperdrive binding exists, the database
+// answers and it is not behind the migrations bundled with this version.
 const readyRoute = createRoute({
   method: "get",
   path: "/health/ready",
   tags: ["system"],
-  summary: "Readiness of the API (database reachable)",
+  summary: "Readiness of the API (database reachable, schema not behind)",
   responses: {
     200: { description: "Ready", content: { "application/json": { schema: ReadinessSchema } } },
     503: { description: "Not ready", content: { "application/json": { schema: ReadinessSchema } } },
@@ -76,12 +93,20 @@ const readyRoute = createRoute({
 
 export const healthRoutes = new OpenAPIHono<AppEnv>()
   .openapi(readyRoute, async (c) => {
+    const unknown = { state: "unknown" as const, applied: null, latestAppliedAt: null, expectedLatestAt: EXPECTED_LATEST_AT };
     const hyperdrive = c.env.HYPERDRIVE;
-    if (!hyperdrive) return c.json({ status: "not_ready" as const, database: "unconfigured" as const }, 503);
-    const ok = await pingDb(hyperdrive.connectionString).catch(() => false);
-    return ok
-      ? c.json({ status: "ready" as const, database: "ok" as const }, 200)
-      : c.json({ status: "not_ready" as const, database: "unavailable" as const }, 503);
+    if (!hyperdrive) return c.json({ status: "not_ready" as const, database: "unconfigured" as const, migrations: unknown }, 503);
+    const probe = await probeDb(hyperdrive.connectionString).catch(() => null);
+    if (!probe) return c.json({ status: "not_ready" as const, database: "unavailable" as const, migrations: unknown }, 503);
+    const migrations = {
+      state: migrationState(probe.applied, EXPECTED_LATEST_AT),
+      applied: probe.applied?.count ?? null,
+      latestAppliedAt: probe.applied?.latestAppliedAt ?? null,
+      expectedLatestAt: EXPECTED_LATEST_AT,
+    };
+    return migrations.state === "behind"
+      ? c.json({ status: "not_ready" as const, database: "ok" as const, migrations }, 503)
+      : c.json({ status: "ready" as const, database: "ok" as const, migrations }, 200);
   })
   .openapi(route, async (c) => {
   const { deep } = c.req.valid("query");

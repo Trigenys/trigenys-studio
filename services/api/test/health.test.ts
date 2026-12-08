@@ -52,14 +52,14 @@ describe("GET /health/ready", () => {
   it("is not ready without a Hyperdrive binding", async () => {
     const res = await app.request("/health/ready", {}, {});
     expect(res.status).toBe(503);
-    expect(await json(res)).toEqual({ status: "not_ready", database: "unconfigured" });
+    expect(await json(res)).toMatchObject({ status: "not_ready", database: "unconfigured", migrations: { state: "unknown", applied: null } });
   });
 
   it("is not ready when the database does not answer", async () => {
     const env = { HYPERDRIVE: { connectionString: "postgres://u:p@127.0.0.1:1/none" } };
     const res = await app.request("/health/ready", {}, env);
     expect(res.status).toBe(503);
-    expect(await json(res)).toEqual({ status: "not_ready", database: "unavailable" });
+    expect(await json(res)).toMatchObject({ status: "not_ready", database: "unavailable", migrations: { state: "unknown", applied: null } });
   });
 });
 

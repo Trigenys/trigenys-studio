@@ -6,7 +6,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Readiness of the API (database reachable) */
+        /** Readiness of the API (database reachable, schema not behind) */
         get: {
             parameters: {
                 query?: never;
@@ -7721,6 +7721,20 @@ export interface components {
             status: "ready" | "not_ready";
             /** @enum {string} */
             database: "ok" | "unavailable" | "unconfigured";
+            migrations: components["schemas"]["MigrationsState"];
+        };
+        MigrationsState: {
+            /**
+             * @description current: the database has applied this version's latest migration; behind: it has not; unknown: not readable
+             * @enum {string}
+             */
+            state: "current" | "behind" | "unknown";
+            /** @description Migrations recorded by drizzle-kit, null when unknown */
+            applied: number | null;
+            /** @description Journal timestamp (ms) of the latest applied migration, null when unknown */
+            latestAppliedAt: number | null;
+            /** @description Journal timestamp (ms) of the latest migration bundled with this version */
+            expectedLatestAt: number;
         };
         Health: {
             /** @enum {string} */
