@@ -179,7 +179,6 @@ img { max-width: 100%; }
     radial-gradient(36rem 28rem at 82% 78%, light-dark(rgb(19 143 141 / 0.1), rgb(63 184 181 / 0.1)), transparent 70%),
     var(--bg);
 }
-/* Top bar and footer span the whole viewport; only the centre content is capped. */
 /* Login chrome: full-width translucent bars with hairline edges (never constrained to the content column). */
 .login-topbar {
   position: sticky;
@@ -218,12 +217,12 @@ img { max-width: 100%; }
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 420px);
   align-items: center;
-  gap: clamp(32px, 6vw, 88px);
-  width: min(1040px, 100% - 48px);
+  gap: clamp(40px, 7vw, 120px);
+  width: min(1200px, 100% - clamp(48px, 8vw, 128px));
   margin: 0 auto;
-  padding: 20px 0;
+  padding: clamp(32px, 5vh, 64px) 0;
 }
-.login-hero { position: relative; display: grid; justify-items: start; gap: 18px; padding: 8px 0; }
+.login-hero { position: relative; display: grid; justify-items: start; gap: 24px; padding: 8px 0; }
 /* Faint dot grid fading out from the helix: texture without noise. */
 .login-hero::before {
   content: "";
@@ -236,7 +235,7 @@ img { max-width: 100%; }
   mask-image: radial-gradient(60% 55% at 30% 30%, #000, transparent);
   pointer-events: none;
 }
-.login-hero .helix { margin: 12px 0 22px; transform: scale(1.45); transform-origin: left center; }
+.login-hero .helix { margin: 12px 0 28px; transform: scale(1.45); transform-origin: left center; }
 .login-hero-badge {
   display: inline-flex;
   align-items: center;
@@ -268,10 +267,10 @@ img { max-width: 100%; }
 }
 .login-hero-title {
   margin: 0;
-  max-width: 20ch;
+  max-width: 19ch;
   font-family: var(--font-brand);
-  font-size: clamp(28px, 3.6vw, 44px);
-  line-height: 1.08;
+  font-size: clamp(30px, 4vw, 54px);
+  line-height: 1.06;
   letter-spacing: -0.018em;
   color: var(--text);
   text-wrap: balance;
@@ -281,19 +280,19 @@ img { max-width: 100%; }
   font-style: italic;
   color: light-dark(var(--brand-bordeaux), #e9a3bf);
 }
-.login-spaces { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 520px; }
+.login-spaces { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; width: 100%; max-width: 600px; }
 .login-spaces li {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: 14px;
+  padding: 16px 18px;
   border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
-  border-radius: 14px;
+  border-radius: 18px;
   background: color-mix(in srgb, var(--surface) 72%, transparent);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.05)), 0 1px 2px rgb(14 10 24 / 0.04);
-  transition: translate 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: translate 0.3s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.3s ease, border-color 0.3s ease;
 }
 .login-spaces li:hover {
   translate: 0 -2px;
@@ -304,18 +303,53 @@ img { max-width: 100%; }
   flex: none;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   color: var(--accent);
+  transition: transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
   background: linear-gradient(135deg, color-mix(in srgb, var(--brand-bordeaux) 14%, transparent), color-mix(in srgb, var(--brand-turquoise) 14%, transparent));
 }
-.login-space-text { display: grid; gap: 1px; min-width: 0; }
-.login-space-text strong { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.login-spaces li:hover .login-space-icon { transform: rotate(-6deg) scale(1.06); }
+.login-space-text { display: grid; gap: 2px; min-width: 0; }
+.login-space-text strong { font-size: 14px; font-weight: 600; color: var(--text); }
 .login-space-text span { font-size: 12px; color: var(--muted); }
+/* Staged entrance: badge, title, then the four spaces, each a beat after the previous one. */
+.login-hero-badge, .login-hero-title, .login-spaces li { animation: login-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.login-hero-badge { animation-delay: 0.05s; }
+.login-hero-title { animation-delay: 0.15s; }
+.login-spaces li:nth-child(1) { animation-delay: 0.3s; }
+.login-spaces li:nth-child(2) { animation-delay: 0.38s; }
+.login-spaces li:nth-child(3) { animation-delay: 0.46s; }
+.login-spaces li:nth-child(4) { animation-delay: 0.54s; }
+@keyframes login-rise {
+  from { opacity: 0; translate: 0 14px; filter: blur(4px); }
+  to { opacity: 1; translate: 0 0; filter: blur(0); }
+}
+/* A slow drifting light behind the hero keeps the page alive without drawing the eye. */
+.login { position: relative; isolation: isolate; overflow-x: clip; }
+.login::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 10%;
+  left: 5%;
+  width: 46rem;
+  height: 34rem;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, light-dark(rgb(19 143 141 / 0.08), rgb(63 184 181 / 0.09)), transparent);
+  pointer-events: none;
+  animation: login-drift 22s ease-in-out infinite alternate;
+}
+@keyframes login-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(18vw, 8vh, 0) scale(1.15); }
+  100% { transform: translate3d(6vw, -6vh, 0) scale(0.95); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .login-hero-dot { animation: none; }
-  .login-spaces li { transition: none; }
+  .login-hero-dot, .login::before { animation: none; }
+  .login-hero-badge, .login-hero-title, .login-spaces li { animation: none; }
+  .login-spaces li, .login-space-icon { transition: none; }
 }
 @media (max-width: 900px) {
   .login-center { grid-template-columns: 1fr; justify-items: center; align-content: center; gap: 28px; }
