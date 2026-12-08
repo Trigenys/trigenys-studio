@@ -18,18 +18,28 @@ const json = (body: unknown, status = 200) => ({
 test.describe("FE-03 — Editorial Workspace", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("calendar offers the accessible list and a Monday–Sunday monthly grid, both without overflow", async ({ page }) => {
+  test("calendar opens on the week board and offers the monthly grid and the list, without overflow", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await mockApi(page);
     await page.goto("/calendar");
-    await expect(page.getByRole("heading", { level: 1, name: /Calendrier/ })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /Calendrier éditorial — Semaine \d+/ })).toBeVisible();
 
-    const list = page.getByRole("button", { name: "Liste par jour" });
-    const grid = page.getByRole("button", { name: /Grille 7 jours/ });
-    await expect(list).toHaveAttribute("aria-pressed", "true");
+    const views = page.getByRole("group", { name: "Affichage du calendrier" });
+    const week = views.getByRole("button", { name: "Semaine" });
+    const month = views.getByRole("button", { name: "Mois" });
+    await expect(week).toHaveAttribute("aria-pressed", "true");
 
-    await grid.click();
-    await expect(grid).toHaveAttribute("aria-pressed", "true");
+    // Week board: today is always shown, with its time-sorted programme.
+    const today = page.getByRole("list", { name: "Jours" }).locator(':scope > li[aria-current="date"]');
+    await expect(today).toHaveCount(1);
+    const programme = today.getByRole("list", { name: /^Programme du / }).locator(":scope > li");
+    await expect(programme.first()).toContainText("15:00 · Échéance");
+    await expect(programme.first().getByRole("link", { name: "Lancement Insight sur LinkedIn" })).toHaveAttribute("href", /\/tasks\//);
+    expect(await seriousViolations(page)).toEqual([]);
+
+    await month.click();
+    await expect(month).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(/Calendrier éditorial — [A-ZÉ]/);
     const region = page.getByRole("region", { name: "Grille mensuelle 7 jours" });
     await expect(region).toBeVisible();
     for (const dow of ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]) {
@@ -38,16 +48,29 @@ test.describe("FE-03 — Editorial Workspace", () => {
     expect(await seriousViolations(page)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-    await list.click();
+    await views.getByRole("button", { name: "Liste" }).click();
     await expect(region).toBeHidden();
+    await expect(page.getByRole("list", { name: "Jours" })).toBeVisible();
+  });
+
+  test("calendar week navigation moves by seven days and comes back to today", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/calendar");
+    const h1 = page.getByRole("heading", { level: 1 });
+    const current = await h1.textContent();
+    await page.getByRole("button", { name: "Semaine suivante" }).click();
+    await expect(h1).not.toHaveText(current ?? "");
+    await page.getByRole("button", { name: "Aujourd'hui" }).click();
+    await expect(h1).toHaveText(current ?? "");
   });
 
   test("calendar keeps the selected product in the URL", async ({ page }) => {
     await mockApi(page);
     await page.goto("/calendar");
-    await page.getByRole("navigation", { name: "Produit" }).getByRole("button").nth(1).click();
-    await expect(page).toHaveURL(/product=/);
+    await page.getByRole("combobox", { name: "Périmètre actif" }).selectOption("insight");
+    await expect(page).toHaveURL(/product=insight/);
   });
+
 
   test("approvals history lists the decision and flags a superseded version", async ({ page }) => {
     await mockApi(page);

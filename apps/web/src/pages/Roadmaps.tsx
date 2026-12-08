@@ -270,7 +270,7 @@ function BacklogTab({ roadmap, userId }: { roadmap: RoadmapSnapshot; userId: str
       <div className="v3-split">
         <div className="v3-stack rm-main">
           <div className="rm-toolbar">
-            <div className="rm-segmented" role="group" aria-label="État des issues">
+            <div className="v3-segmented" role="group" aria-label="État des issues">
               {choices.map(([id, label]) => (
                 <button key={id} type="button" aria-pressed={state === id} onClick={() => setState(id)}>
                   {label}
@@ -464,7 +464,7 @@ export function RoadmapsPage({ me }: { me: Me }) {
   return (
     <article className="rm-page" aria-labelledby="roadmaps-title">
       {list.length > 1 ? (
-        <nav className="rm-segmented rm-projects" aria-label="Projets">
+        <nav className="v3-segmented rm-projects" aria-label="Projets">
           {list.map((r) => (
             <button key={r.id} type="button" aria-pressed={current?.id === r.id} onClick={() => set("project", r.id)}>
               {r.title}

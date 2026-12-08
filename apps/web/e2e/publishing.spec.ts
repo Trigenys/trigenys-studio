@@ -118,6 +118,7 @@ test("the calendar lists the month's deliveries and due dates and filters by pro
   await page.getByRole("link", { name: "Calendrier" }).click();
   await expect(page).toHaveURL(/\/calendar$/);
   await expect(page.getByRole("heading", { level: 1, name: "Calendrier" })).toBeVisible();
+  await page.getByRole("group", { name: "Affichage du calendrier" }).getByRole("button", { name: "Liste" }).click();
 
   // The seeded delivery sits a week from now: move forward when it crossed the month.
   const now = new Date();
@@ -130,7 +131,7 @@ test("the calendar lists the month's deliveries and due dates and filters by pro
   await expect(entry).toContainText("programmée");
   await expect(page.getByRole("list", { name: /^Échéances du / }).locator(":scope > li").first()).toContainText("Échéance");
 
-  await page.getByRole("navigation", { name: "Produit" }).getByRole("button", { name: "Trigenys Insight" }).click();
+  await page.getByRole("combobox", { name: "Périmètre actif" }).selectOption("insight");
   await expect(page.getByRole("list", { name: /^Publications du / })).toHaveCount(0);
   await expect(page.getByText("@precis-translator")).toHaveCount(0);
   await expect(page.getByRole("list", { name: /^Échéances du / }).first()).toBeVisible();
