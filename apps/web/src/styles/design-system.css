@@ -1802,6 +1802,98 @@
 [data-alert] { color: var(--danger); font-weight: 600; }
 .v3-page-lede { margin: -8px 0 var(--section-gap); }
 
+/* Administration · Équipe & rôles (screen 12) */
+.team-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.team-filter { margin-bottom: 0; }
+.chip-btn[data-warn] { border-style: dashed; }
+.chip-btn[data-warn][aria-pressed="true"] { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.team-toolbar .team-search { flex: 0 1 280px; width: auto; min-width: 0; }
+.team-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+}
+.team-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: var(--card-pad);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-width: 0;
+}
+.team-card[data-noaccess] { border-style: dashed; border-color: var(--line-strong); }
+.team-card-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.team-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 14px;
+}
+.team-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.team-name { margin: 0; font-size: 15px; font-weight: 600; }
+.team-email { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-grants { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.team-grant {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding-block: 2px;
+  border-bottom: 1px solid var(--line);
+}
+.team-grant:last-child { border-bottom: 0; }
+.team-scope { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+.team-idp { font-size: 11px; font-weight: 500; letter-spacing: 0.02em; color: var(--muted); padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; }
+.btn.team-revoke { color: var(--danger); }
+.team-noaccess { margin: 0; font-size: 13px; color: var(--warn); }
+.team-card-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.team-report {
+  margin: 0 0 var(--section-gap);
+  padding: var(--card-pad);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.team-report-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.team-report-title { margin: 0; font-size: 15px; font-weight: 600; }
+.team-report > p { margin: 4px 0 12px; }
+.team-report-figures { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
+.team-report-figures div { display: flex; flex-direction: column-reverse; }
+.team-report-figures dt { font-size: 12px; color: var(--muted); }
+.team-report-figures dd { margin: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
+.team-report-figures [data-zero] dd { color: var(--line-strong); }
+.team-report-skipped { margin-top: 12px; font-size: 13px; }
+.team-report-skipped summary { cursor: pointer; color: var(--warn); font-weight: 500; }
+.team-report-skipped ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); }
+.team-sync-error { margin: 0 0 var(--section-gap); }
+.team-dialog { width: min(520px, calc(100vw - 32px)); }
+.team-roles { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+.team-roles legend { padding: 0; margin-bottom: 6px; font-weight: 500; }
+.team-role-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.team-role-option[data-checked] { border-color: var(--accent); background: var(--accent-soft); }
+.team-role-option > span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.team-role-option input { margin-top: 3px; accent-color: var(--accent); }
 /* Document library (screen 19) */
 .doc-notice { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--success-soft); color: var(--text); font-size: 13.5px; }
 .doc-filters > .actions { flex: 1 1 auto; align-items: flex-end; }
