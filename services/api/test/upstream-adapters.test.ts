@@ -259,3 +259,39 @@ describe("Insight published revision contract", () => {
     expect(absent.f.calls).toHaveLength(1);
   });
 });
+
+describe("Insight blocked reservation transport",()=>{
+  const taskId="22222222-2222-4222-8222-222222222222",approvalId="33333333-3333-4333-8333-333333333333";
+  const envelope={reviewBody:JSON.stringify({postId:42,locale:"fr",channelId:"fixture-channel"}),
+    taskId,approvalId,contentVersionId:"44444444-4444-4444-8444-444444444444",contentHash:"a".repeat(64),
+    assetSetHash:"b".repeat(64),providerPayloadSha256:"c".repeat(64),payloadSha256:"d".repeat(64)};
+  const handoff=()=>({envelope,permit:"fixture."+"e".repeat(64),expiresAt:Date.now()+120000,
+    publicationAuthorized:false as const,providerCallAuthorized:false as const});
+  const receipt={ok:true,claimId:"55555555-5555-4555-8555-555555555555",exportId:"66666666-6666-4666-8666-666666666666",
+    postId:42,locale:"fr",channelId:"fixture-channel",occurrenceKey:"campaign:initial",taskId,approvalId,
+    payloadSha256:envelope.payloadSha256,createdAt:"2026-12-08T10:00:00Z",state:"reserved",exportState:"blocked",
+    approvalAuthenticated:true,mediaBytesObserved:true,publicRevisionObserved:true,publicationAuthorized:false,providerCallAuthorized:false};
+  it("uses only the proof scheme, exact operation and blocked receipt",async()=>{
+    const f=fetchStub(200,receipt);
+    const cms=new InsightCms({baseUrl:"https://insight.example",token:"inventory-fixture",fetch:f});
+    const approved=handoff();
+    expect(await cms.reserveBlockedSocialIntent(approved)).toEqual(receipt);
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.url).toBe("https://insight.example/api/editorial-os");
+    expect(f.calls[0]!.init.redirect).toBe("manual");
+    expect((f.calls[0]!.init.headers as Record<string,string>).authorization).toBe("StudioReservation "+approved.permit);
+    expect(JSON.parse(String(f.calls[0]!.init.body))).toEqual({operation:"reserve-blocked-social-intent",envelope});
+  });
+  it("refuses expired proof, unexpected authority and identity mismatch without retry",async()=>{
+    for(const [status,body] of [[307,{}],[503,{}],[200,{...receipt,providerCallAuthorized:true}],[200,{...receipt,postId:43}],[200,{...receipt,exportState:"pending-draft"}]] as const){
+      const f=fetchStub(status,body);
+      const cms=new InsightCms({baseUrl:"https://insight.example",token:"inventory-fixture",fetch:f});
+      await expect(cms.reserveBlockedSocialIntent(handoff())).rejects.toBeInstanceOf(UpstreamError);
+      expect(f.calls).toHaveLength(1);
+    }
+    const f=fetchStub(200,receipt);
+    const cms=new InsightCms({baseUrl:"https://insight.example",token:"inventory-fixture",fetch:f});
+    await expect(cms.reserveBlockedSocialIntent({...handoff(),expiresAt:Date.now()-1})).rejects.toBeInstanceOf(UpstreamError);
+    expect(f.calls).toHaveLength(0);
+  });
+});

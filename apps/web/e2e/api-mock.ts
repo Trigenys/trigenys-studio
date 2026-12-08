@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Page, Route } from "@playwright/test";
 import type {
   Alert,
@@ -25,6 +26,7 @@ import type {
   WatchAction,
   WatchReport,
 } from "@trigenys/studio-contracts";
+import type { DocumentDetail, DocumentVersion } from "../src/api/documents";
 
 export const me: Me = {
   userId: "u-operator",
@@ -231,6 +233,8 @@ type Options = {
   /** A verified metrics provider is connected (SEO Monitor contract). */
   metricsConnected?: boolean;
   socialInventory?: EditorialReport["socialInventory"];
+  /** Seed the document library (screen 19); false starts it empty. */
+  documents?: boolean;
   /** The member's own display zone; unset means the organisation default. */
   displayZone?: string;
   /** Status returned by PATCH /me/preferences (200 = the mock validates). */
@@ -299,7 +303,7 @@ const problem = (status: number, title: string) => ({ type: "about:blank", title
 // content, optimistic version on updates, transitions recorded in history.
 export async function mockApi(
   page: Page,
-  { signedIn = true, tasksStatus = 200, updateStatus = 200, reviewerOnly = false, admin = false, approvedKit = true, publishable = false, metricsConnected = false, socialInventory, displayZone, preferencesStatus = 200 }: Options = {},
+  { signedIn = true, tasksStatus = 200, updateStatus = 200, reviewerOnly = false, admin = false, approvedKit = true, publishable = false, metricsConnected = false, socialInventory, documents = true, displayZone, preferencesStatus = 200 }: Options = {},
 ) {
   const whoami: Me = reviewerOnly
     ? { ...me, grants: [{ role: "reviewer", productId: null }] }
@@ -1042,6 +1046,112 @@ export async function mockApi(
     if (body.seoMonitorUrl !== undefined) p.seoMonitorUrl = body.seoMonitorUrl;
     if (body.type !== undefined) p.type = body.type;
     return json(route, 200, p);
+  });
+
+  // ---- Document library (screen 19) ----------------------------------
+  // Mirrors the API rules the screen relies on: read scope, write policy,
+  // organisation documents for global admins, identical content = no-op,
+  // Idempotency-Key replay, 5 MiB limit, attachment download.
+  type StoredVersion = DocumentVersion & { base64: string };
+  type StoredDoc = Omit<DocumentDetail, "latest" | "versions"> & { versions: StoredVersion[] };
+  const sha = (b64: string) => createHash("sha256").update(Buffer.from(b64, "base64")).digest("hex");
+  const version = (n: number, filename: string, mime: string, text: string, uploadedBy: string | null, createdAt: string): StoredVersion => {
+    const base64 = Buffer.from(text).toString("base64");
+    return { n, filename, mime, bytes: Buffer.byteLength(text), sha256: sha(base64), uploadedBy, createdAt, base64 };
+  };
+  const library: StoredDoc[] = documents
+    ? [
+        { id: "d0c00000-0000-4000-8000-000000000001", productId: null, title: "Charte de gouvernance des données", category: "legal", createdAt: "2026-10-02T08:00:00.000Z", updatedAt: "2026-11-20T09:30:00.000Z",
+          versions: [version(1, "charte-donnees-v1.pdf", "application/pdf", "%PDF-1.4 charte v1", "u-admin", "2026-10-02T08:00:00.000Z"), version(2, "charte-donnees-v2.pdf", "application/pdf", "%PDF-1.4 charte v2", "u-admin", "2026-11-20T09:30:00.000Z")] },
+        { id: "d0c00000-0000-4000-8000-000000000002", productId: "insight", title: "Fiche produit Trigenys Insight", category: "product_sheet", createdAt: "2026-11-02T10:00:00.000Z", updatedAt: "2026-12-01T15:00:00.000Z",
+          versions: [version(1, "fiche-insight.md", "text/markdown", "# Insight\nv1", "u-operator", "2026-11-02T10:00:00.000Z"), version(2, "fiche-insight.md", "text/markdown", "# Insight\nv2", "u-editor", "2026-11-18T10:00:00.000Z"), version(3, "fiche-insight.md", "text/markdown", "# Insight\nv3", "u-operator", "2026-12-01T15:00:00.000Z")] },
+        { id: "d0c00000-0000-4000-8000-000000000003", productId: "insight", title: "Spécification connecteur SEO Monitor", category: "specification", createdAt: "2026-11-10T09:00:00.000Z", updatedAt: "2026-11-10T09:00:00.000Z",
+          versions: [version(1, "spec-seo-monitor.txt", "text/plain", "Contrat SEO Monitor", "u-editor", "2026-11-10T09:00:00.000Z")] },
+        { id: "d0c00000-0000-4000-8000-000000000004", productId: "precis", title: "Grille tarifaire Précis 2027", category: "financial", createdAt: "2026-11-25T11:00:00.000Z", updatedAt: "2026-11-25T11:00:00.000Z",
+          versions: [version(1, "tarifs-precis-2027.csv", "text/csv", "offre;prix\nPro;25000", "u-admin", "2026-11-25T11:00:00.000Z")] },
+      ]
+    : [];
+  const docReplays = new Map<string, { status: number; body: unknown }>();
+  const strip = ({ base64: _b, ...v }: StoredVersion): DocumentVersion => v;
+  const docDetail = (d: StoredDoc): DocumentDetail => ({ ...d, latest: strip(d.versions.at(-1)!), versions: d.versions.map(strip) });
+  const docSummary = (d: StoredDoc) => {
+    const { versions: _v, ...rest } = docDetail(d);
+    return rest;
+  };
+  const readable = (productId: string | null) => productId === null || whoami.grants.some((g) => g.productId === null || g.productId === productId);
+  const writable = (productId: string | null) =>
+    productId === null
+      ? whoami.grants.some((g) => g.role === "admin" && g.productId === null)
+      : whoami.grants.some((g) => (g.role === "admin" || g.role === "operator") && (g.productId === null || g.productId === productId));
+  const tooBig = (b64: string) => Buffer.from(b64, "base64").length > 5 * 1024 * 1024;
+  const docRoute = (url: string) => new URL(url).pathname.split("/");
+  await page.route(/\/documents(\?.*)?$/, (route) => {
+    if (!signedIn) return json(route, 401, problem(401, "No valid session"));
+    const req = route.request();
+    if (req.method() === "GET") {
+      const q = new URL(req.url()).searchParams;
+      const term = q.get("q")?.toLowerCase();
+      const rows = library
+        .filter((d) => readable(d.productId))
+        .filter((d) => (q.get("organisation") ? d.productId === null : q.get("productId") ? d.productId === q.get("productId") : true))
+        .filter((d) => !q.get("category") || d.category === q.get("category"))
+        .filter((d) => !term || d.title.toLowerCase().includes(term) || d.versions.some((v) => v.filename.toLowerCase().includes(term)))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, Number(q.get("limit") ?? 50));
+      return json(route, 200, rows.map(docSummary));
+    }
+    const key = req.headers()["idempotency-key"];
+    if (key && docReplays.has(key)) return json(route, docReplays.get(key)!.status, docReplays.get(key)!.body);
+    const body = req.postDataJSON() as { productId: string | null; title: string; category?: StoredDoc["category"]; file: { filename: string; mime: string; base64: string } };
+    if (!writable(body.productId)) return json(route, 403, problem(403, "Forbidden"));
+    if (body.productId && !store.products.some((p) => p.id === body.productId)) return json(route, 404, problem(404, "Unknown product"));
+    if (tooBig(body.file.base64)) return json(route, 413, problem(413, "File too large"));
+    const now = stamp();
+    const doc: StoredDoc = { id: uuid(), productId: body.productId, title: body.title, category: body.category ?? "other", createdAt: now, updatedAt: now,
+      versions: [{ n: 1, filename: body.file.filename, mime: body.file.mime, bytes: Buffer.from(body.file.base64, "base64").length, sha256: sha(body.file.base64), uploadedBy: whoami.userId, createdAt: now, base64: body.file.base64 }] };
+    library.push(doc);
+    const result = { status: 201, body: docDetail(doc) };
+    if (key) docReplays.set(key, result);
+    return json(route, result.status, result.body);
+  });
+  await page.route(/\/documents\/[0-9a-f-]{36}$/, (route) => {
+    const id = docRoute(route.request().url()).at(-1);
+    const d = library.find((x) => x.id === id);
+    if (!d || !readable(d.productId)) return json(route, 404, problem(404, "Unknown document"));
+    return json(route, 200, docDetail(d));
+  });
+  await page.route(/\/documents\/[0-9a-f-]{36}\/versions$/, (route) => {
+    const req = route.request();
+    const id = docRoute(req.url()).at(-2);
+    const d = library.find((x) => x.id === id);
+    if (!d || !readable(d.productId)) return json(route, 404, problem(404, "Unknown document"));
+    if (!writable(d.productId)) return json(route, 403, problem(403, "Forbidden"));
+    const key = req.headers()["idempotency-key"];
+    if (key && docReplays.has(key)) return json(route, docReplays.get(key)!.status, docReplays.get(key)!.body);
+    const { file } = req.postDataJSON() as { file: { filename: string; mime: string; base64: string } };
+    if (tooBig(file.base64)) return json(route, 413, problem(413, "File too large"));
+    const latest = d.versions.at(-1)!;
+    let status = 200;
+    if (sha(file.base64) !== latest.sha256) {
+      status = 201;
+      d.updatedAt = stamp();
+      d.versions.push({ n: latest.n + 1, filename: file.filename, mime: file.mime, bytes: Buffer.from(file.base64, "base64").length, sha256: sha(file.base64), uploadedBy: whoami.userId, createdAt: d.updatedAt, base64: file.base64 });
+    }
+    const result = { status, body: docDetail(d) };
+    if (key) docReplays.set(key, result);
+    return json(route, status, result.body);
+  });
+  await page.route(/\/documents\/[0-9a-f-]{36}\/versions\/\d+\/content$/, (route) => {
+    const parts = docRoute(route.request().url());
+    const d = library.find((x) => x.id === parts.at(-4));
+    const v = d?.versions.find((x) => x.n === Number(parts.at(-2)));
+    if (!d || !v || !readable(d.productId)) return json(route, 404, problem(404, "Unknown document or version"));
+    return route.fulfill({ status: 200, contentType: v.mime, headers: { "content-disposition": `attachment; filename="${v.filename}"` }, body: Buffer.from(v.base64, "base64") });
+  });
+  await page.route("**/directory/members", (route) => {
+    if (!whoami.grants.some((g) => g.role === "admin" && g.productId === null)) return json(route, 403, problem(403, "Forbidden"));
+    const member = (userId: string, name: string) => ({ userId, name, email: `${userId}@example.com`, image: null, createdAt: "2026-01-01T00:00:00.000Z", grants: [] });
+    return json(route, 200, [member("u-admin", "Admin"), member("u-editor", "Rédactrice Insight"), member("u-operator", "Opératrice")]);
   });
 
   // ---- Watch reports (ADR 0018) --------------------------------------
