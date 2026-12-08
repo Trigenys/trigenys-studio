@@ -15,7 +15,7 @@ Cette note met à jour `docs/frontend-engineering/API-GAP-REGISTER.md` (état au
 | GAP-03 (partiel) | 10 Opérations IA | `GET /ai/operations?days=` (usage, acceptation, tokens, par modèle/action/jour) | `report.read`, filtré | #147 |
 | GAP-04 (partiel) | 11 Automatisations | `GET /automations` (jobs planifiés du Worker, état, dernier effet) | admin global | #147 |
 | GAP-09 | 19 Bibliothèque documentaire | `GET/POST /documents`, `GET /documents/{id}`, `POST /documents/{id}/versions`, `GET /documents/{id}/versions/{n}/content` | `document.read` / `document.write` | #149 |
-| GAP-10 | 23 Paramètres personnels | `GET/PATCH /me/preferences` (fuseau IANA, devise ISO 4217 ; défauts `Africa/Douala` et `XAF` ; `null` restaure le défaut ; rejeu sans écriture, audité) | session | #173 |
+| GAP-10 | 23 Paramètres personnels | `GET/PATCH /me/preferences` (fuseau IANA, devise ISO 4217 ; défauts `Africa/Douala` et `XAF` ; `null` restaure le défaut ; rejeu sans écriture, audité) | session | #175 |
 
 ## Points d'attention pour le frontend
 - Aucun faux backend : un champ `null` (ex. `lastActivityAt` d'une automatisation non traçable) s'affiche tel quel.
