@@ -8700,6 +8700,16 @@ export interface components {
                         [key: string]: number;
                     };
                 }[];
+                reconciliation?: {
+                    sourceMatched: number;
+                    mappingMatched: number;
+                    linkedExports: number;
+                    observedSent: number;
+                    failedObservedSent: number;
+                    existingRemote: number;
+                    unconfirmedRemote: number;
+                    identityConflicts: number;
+                };
             } | null;
             weeklyEvidence?: {
                 /** Format: date-time */

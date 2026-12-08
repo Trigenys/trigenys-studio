@@ -1,15 +1,7 @@
 // Read-only assessment of persisted Insight export observations.
 // Not a live Buffer lookup, retry decision, cross-system lock, or authorization.
-export type ExportObservation = {
-  id: string;
-  postId: number;
-  locale: "fr" | "en";
-  channel: { id: string; service: string };
-  state: string;
-  bufferPostId: string | null;
-  bufferStatus: string | null;
-  sourceURL: string | null;
-};
+import type { CmsSocialExport } from "../integrations/types.ts";
+export type ExportObservation = Omit<CmsSocialExport, "createdAt" | "updatedAt" | "channel"> & { channel: { id: string; service: string } | null };
 export type ImportObservation = {
   externalRef: string;
   url: string | null;
@@ -25,7 +17,7 @@ export type AccountObservation = {
 type Disposition = "identity_conflict" | "unmatched_source" | "unmapped_channel" |
   "observed_sent" | "existing_remote" | "unconfirmed_remote";
 const ref = (row: ExportObservation) => `${row.postId}:${row.locale}`;
-const key = (row: ExportObservation) => JSON.stringify([row.postId,row.locale,row.channel.id]);
+const key = (row: ExportObservation) => JSON.stringify([row.postId,row.locale,row.channel?.id ?? null]);
 function index<T>(rows: readonly T[], getKey: (r: T) => string) {
   const groups = new Map<string,T[]>();
   for (const row of rows) {
@@ -62,10 +54,10 @@ export function assessInsightExports(
   return exports.map(row => {
     const matches = byImport.get(ref(row)) ?? [];
     const source = matches.length === 1 ? matches[0]! : null;
-    const mappings = byAccount.get(row.channel.id) ?? [];
-    const mapping = mappings.length === 1 && mappings[0]!.active && mappings[0]!.channel === row.channel.service;
+    const mappings = row.channel ? byAccount.get(row.channel.id) ?? [] : [];
+    const mapping = !!row.channel && mappings.length === 1 && mappings[0]!.active && mappings[0]!.channel === row.channel.service;
     const conflict = !row.id || !Number.isSafeInteger(row.postId) || row.postId < 1 ||
-      !["fr","en"].includes(row.locale) || !row.channel.id ||
+      !["fr","en"].includes(row.locale) || !row.channel?.id ||
       (byId.get(row.id)?.length ?? 0) > 1 || (byKey.get(key(row))?.length ?? 0) > 1 ||
       (!!row.bufferPostId && (byRemote.get(row.bufferPostId)?.length ?? 0) > 1) ||
       matches.length > 1 || mappings.length > 1;
@@ -77,7 +69,7 @@ export function assessInsightExports(
     const disposition: Disposition = conflict ? "identity_conflict" :
       !sourceMatched ? "unmatched_source" : !mapping ? "unmapped_channel" : remoteEvidence;
     return {
-      exportId: row.id, externalRef: ref(row), channelId: row.channel.id,
+      exportId: row.id, externalRef: ref(row), channelId: row.channel?.id ?? null,
       taskId: sourceMatched ? source?.taskId ?? null : null,
       localState: row.state, observedRemoteStatus: row.bufferStatus,
       remoteEvidence, sourceMatched, mappingMatched: mapping, disposition,
