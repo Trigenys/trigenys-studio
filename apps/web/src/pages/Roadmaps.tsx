@@ -1,9 +1,10 @@
 import type { Me, RoadmapSnapshot } from "@trigenys/studio-contracts";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
 import { api, unwrap } from "../api/client";
-import { type PortfolioHealth, usePortfolio } from "../api/v3-queries";
+import { useUpdateProduct } from "../api/queries";
+import { PRODUCT_TYPES, type PortfolioHealth, type ProductType, UNCLASSIFIED, usePortfolio } from "../api/v3-queries";
 import { EmpiricalPlanning, isHistoricalPlanning } from "../components/EmpiricalPlanning";
 import { PortfolioPlanning } from "../components/PortfolioPlanning";
 import { ProjectPlanning } from "../components/ProjectPlanning";
@@ -280,12 +281,53 @@ function BacklogTab({ roadmap, userId }: { roadmap: RoadmapSnapshot; userId: str
   );
 }
 
+/** Inline classification: global admins (the only readers of this page) hold product.manage. */
+function ProductTypeSelect({ product }: { product: PortfolioHealth }) {
+  const update = useUpdateProduct();
+  const { isSuccess, reset } = update;
+  // Once the refetched portfolio carries the new type, the server value takes over again.
+  useEffect(() => {
+    if (isSuccess) reset();
+  }, [product.type]);
+  // Hold the chosen value until the portfolio refetch confirms it, so the select never flickers back.
+  const shown = update.isPending ? update.variables.type : update.isSuccess ? update.data.type : product.type;
+  const value = shown ?? "";
+  return (
+    <span className="pt-cell">
+      <select
+        className="ds-select pt-select"
+        aria-label={`Typologie de ${product.name}`}
+        data-unset={value === "" || undefined}
+        value={value}
+        disabled={update.isPending}
+        onChange={(e) => update.mutate({ id: product.id, type: (e.target.value || null) as ProductType | null })}
+      >
+        <option value="">{UNCLASSIFIED}</option>
+        {PRODUCT_TYPES.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.short}
+          </option>
+        ))}
+      </select>
+      {update.isError ? (
+        <span role="alert" className="pt-error">
+          Non enregistré : {update.error.message}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+const HEALTH_RANK = (p: PortfolioHealth) => ({ at_risk: 0, watch: 1, ok: 2 })[p.health];
+const TYPE_ORDER = (t: ProductType | null) => (t === null ? PRODUCT_TYPES.length : PRODUCT_TYPES.findIndex((x) => x.id === t));
+
 const healthColumns: DataColumn<PortfolioHealth>[] = [
   { id: "name", header: "Produit", sortValue: (p) => p.name, render: (p) => <strong>{p.name}</strong> },
+  { id: "type", header: "Typologie", sortValue: (p) => TYPE_ORDER(p.type), render: (p) => <ProductTypeSelect product={p} /> },
   {
     id: "health",
     header: "Santé",
-    sortValue: (p) => ({ at_risk: 0, watch: 1, ok: 2 })[p.health],
+    sortValue: (p) => HEALTH_RANK(p),
     render: (p) => (
       <StatusBadge tone={HEALTH[p.health].tone} title={HEALTH[p.health].hint}>
         {HEALTH[p.health].label}
@@ -311,8 +353,25 @@ const healthColumns: DataColumn<PortfolioHealth>[] = [
   },
 ];
 
+type TypeFilter = ProductType | "none" | "all";
+
 function PortfolioTab({ roadmaps }: { roadmaps: RoadmapSnapshot[] }) {
   const health = usePortfolio();
+  const [params, setParams] = useSearchParams();
+  const rawType = params.get("type");
+  const typeFilter: TypeFilter = rawType === "none" || PRODUCT_TYPES.some((t) => t.id === rawType) ? (rawType as TypeFilter) : "all";
+  const setType = (t: TypeFilter) => {
+    const next = new URLSearchParams(params);
+    if (t === "all") next.delete("type");
+    else next.set("type", t);
+    setParams(next, { replace: true });
+  };
+  const all = health.data ?? [];
+  const strata = [
+    ...PRODUCT_TYPES.map((t) => ({ id: t.id as TypeFilter, label: t.label, n: all.filter((p) => p.type === t.id).length })),
+    { id: "none" as TypeFilter, label: "Non classés", n: all.filter((p) => p.type === null).length },
+  ].filter((s) => s.n > 0 || s.id === typeFilter);
+  const visible = typeFilter === "all" ? all : all.filter((p) => (typeFilter === "none" ? p.type === null : p.type === typeFilter));
   const planningKey = roadmaps.map((r) => r.id + ":" + r.sourceCommit + ":" + r.planningState).join("|");
   const counts = health.data
     ? (["at_risk", "watch", "ok"] as const).map((h) => [h, health.data.filter((p) => p.health === h).length] as const)
@@ -334,14 +393,26 @@ function PortfolioTab({ roadmaps }: { roadmaps: RoadmapSnapshot[] }) {
         </div>
         {health.isPending ? <SkeletonStack rows={3} label="Chargement du portefeuille" /> : null}
         {health.isError ? <ErrorState error={health.error} retry={() => void health.refetch()} /> : null}
+        {health.data && all.length > 0 ? (
+          <div className="product-filter pt-strata" role="group" aria-label="Typologie">
+            <button type="button" className="chip-btn" aria-pressed={typeFilter === "all"} onClick={() => setType("all")}>
+              Tous ({all.length})
+            </button>
+            {strata.map((s) => (
+              <button key={s.id} type="button" className="chip-btn" aria-pressed={typeFilter === s.id} onClick={() => setType(s.id)}>
+                {s.label} ({s.n})
+              </button>
+            ))}
+          </div>
+        ) : null}
         {health.data ? (
           <DataTable
             ariaLabel="Santé des produits"
             columns={healthColumns}
-            rows={[...health.data].sort((a, b) => healthColumns[1]!.sortValue!(a) as number - (healthColumns[1]!.sortValue!(b) as number))}
+            rows={[...visible].sort((a, b) => HEALTH_RANK(a) - HEALTH_RANK(b))}
             rowKey={(p) => p.id}
             stackable
-            emptyLabel="Aucun produit lisible."
+            emptyLabel={all.length === 0 ? "Aucun produit lisible." : "Aucun produit dans cette typologie."}
           />
         ) : null}
         <p className="muted">Calculé depuis les tâches, alertes et publications de Studio. Ce n'est pas un indicateur d'avancement des roadmaps.</p>

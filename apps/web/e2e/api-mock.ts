@@ -1028,8 +1028,9 @@ export async function mockApi(
     const id = new URL(route.request().url()).pathname.split("/").at(-1)!;
     const p = store.products.find((x) => x.id === id);
     if (!p) return json(route, 404, problem(404, "Unknown product"));
-    const body = route.request().postDataJSON() as { seoMonitorUrl: string | null };
-    p.seoMonitorUrl = body.seoMonitorUrl;
+    const body = route.request().postDataJSON() as { seoMonitorUrl?: string | null; type?: Product["type"] };
+    if (body.seoMonitorUrl !== undefined) p.seoMonitorUrl = body.seoMonitorUrl;
+    if (body.type !== undefined) p.type = body.type;
     return json(route, 200, p);
   });
 
