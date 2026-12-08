@@ -51,7 +51,7 @@ const fixture:RoadmapSnapshot={id:"school",title:"SchoolOS",asOf:"2026-12-02",so
 test("browser worker computes P90 and exposes assumptions, project forecast and sensitivity",async({page})=>{
  await mockApi(page,{admin:true});
  await page.route("**/roadmaps",route=>route.request().resourceType()==="document"?route.continue():route.fulfill({json:[fixture]}));
- await page.goto("/roadmaps");
+ await page.goto("/roadmaps?tab=portfolio");
  await page.getByRole("button",{name:"Optimiser le scénario"}).click();
  const panel=page.getByRole("region",{name:"Prévisions probabilistes — Monte-Carlo"});
  await panel.getByLabel("Tirages (100–2000)").fill("100");

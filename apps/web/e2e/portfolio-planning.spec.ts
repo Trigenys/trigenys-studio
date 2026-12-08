@@ -51,7 +51,7 @@ const fixture=(p:PortfolioInput):RoadmapSnapshot=>({id:p.id,title:p.id,asOf:"202
 test("admin compares independent and shared portfolio scenarios from synchronized sources",async({page})=>{
  await mockApi(page,{admin:true});
  await page.route("**/roadmaps",route=>route.request().resourceType()==="document"?route.continue():route.fulfill({json:[fixture(one),fixture(two)]}));
- await page.goto("/roadmaps");
+ await page.goto("/roadmaps?tab=portfolio");
  const panel=page.getByRole("region",{name:"Planification multiprojet — Recherche opérationnelle"});
  await expect(panel.getByRole("list",{name:"Plans sources"})).toContainText("Proposition non ratifiée");
  await panel.getByRole("button",{name:"Calculer comme référence"}).click();
@@ -67,7 +67,7 @@ test("admin compares independent and shared portfolio scenarios from synchronize
 test("visual resource assignment shares capacity without editing JSON",async({page})=>{
  await mockApi(page,{admin:true});
  await page.route("**/roadmaps",route=>route.request().resourceType()==="document"?route.continue():route.fulfill({json:[fixture(one),fixture(two)]}));
- await page.goto("/roadmaps");
+ await page.goto("/roadmaps?tab=portfolio");
  const panel=page.getByRole("region",{name:"Planification multiprojet — Recherche opérationnelle"});
  await panel.getByLabel("Affectation virtual / dev",{exact:true}).selectOption("school-dev");
  await panel.getByRole("button",{name:"Optimiser le scénario"}).click();

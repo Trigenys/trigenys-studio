@@ -38,10 +38,10 @@ export function BriefingPage({ me }: { me: Me }) {
 
   return (
     <article aria-labelledby="briefing-title">
-      <PageHeader
-        eyebrow={`${d.products} produit${d.products > 1 ? "s" : ""} · mis à jour ${dateFmt.format(new Date(d.generatedAt))}`}
-        title={<span id="briefing-title">Synthèse exécutive</span>}
-      />
+      <PageHeader title={<span id="briefing-title">Synthèse exécutive</span>} />
+      <p className="muted v3-page-lede">
+        {d.products} produit{d.products > 1 ? "s" : ""} lisible{d.products > 1 ? "s" : ""} · mis à jour {dateFmt.format(new Date(d.generatedAt))}
+      </p>
 
       <section aria-label="Indicateurs clés">
         <div className="v3-kpi-grid">
