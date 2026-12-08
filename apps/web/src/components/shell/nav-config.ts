@@ -52,58 +52,55 @@ export function getPermissions(me: Me) {
   return { admin, roadmapAdmin, writer };
 }
 
+type Requirement = keyof ReturnType<typeof getPermissions> | null;
+
+/**
+ * Single source of truth for the navigation: the domain rail, the contextual
+ * sidebar, the phone account menu and the breadcrumb all derive from it.
+ * `requires` names the permission a domain needs (null = every member).
+ */
+const DOMAINS: readonly (NavDomain & { requires: Requirement })[] = [
+  {
+    id: "editorial",
+    label: "Opérations",
+    railLabel: "Espace Opérations éditoriales",
+    defaultTo: "/today",
+    Icon: EditorialIcon,
+    requires: null,
+    items: [{ to: "/briefing", label: "Synthèse", Icon: ReportsIcon }, ...MOBILE_TABS, { to: "/series", label: "Séries éditoriales", Icon: SeriesIcon }],
+  },
+  {
+    id: "watch",
+    label: "Intelligence",
+    railLabel: "Espace Veille & Intelligence",
+    defaultTo: "/watch",
+    Icon: RadarIcon,
+    requires: "admin",
+    items: [{ to: "/watch", label: "Veille", Icon: RadarIcon }],
+  },
+  {
+    id: "engineering",
+    label: "Ingénierie",
+    railLabel: "Espace Ingénierie & Roadmaps",
+    defaultTo: "/roadmaps",
+    Icon: EngineeringIcon,
+    requires: "roadmapAdmin",
+    items: [{ to: "/roadmaps", label: "Roadmaps", Icon: EngineeringIcon }],
+  },
+  {
+    id: "settings",
+    label: "Réglages",
+    railLabel: "Espace Réglages & Gouvernance",
+    defaultTo: "/brand-kits",
+    Icon: SettingsIcon,
+    requires: "admin",
+    items: SETTINGS_ITEMS,
+  },
+];
+
 export function getAuthorizedDomains(me: Me): NavDomain[] {
-  const { admin, roadmapAdmin } = getPermissions(me);
-
-  const domains: NavDomain[] = [
-    {
-      id: "editorial",
-      label: "Opérations",
-      railLabel: "Espace Opérations éditoriales",
-      defaultTo: "/today",
-      Icon: EditorialIcon,
-      items: [
-        { to: "/briefing", label: "Synthèse", Icon: ReportsIcon },
-        ...MOBILE_TABS,
-        { to: "/series", label: "Séries éditoriales", Icon: SeriesIcon },
-      ],
-    },
-  ];
-
-  if (admin) {
-    domains.push({
-      id: "watch",
-      label: "Intelligence",
-      railLabel: "Espace Veille & Intelligence",
-      defaultTo: "/watch",
-      Icon: RadarIcon,
-      items: [{ to: "/watch", label: "Veille", Icon: RadarIcon }],
-    });
-  }
-
-  if (roadmapAdmin) {
-    domains.push({
-      id: "engineering",
-      label: "Ingénierie",
-      railLabel: "Espace Ingénierie & Roadmaps",
-      defaultTo: "/roadmaps",
-      Icon: EngineeringIcon,
-      items: [{ to: "/roadmaps", label: "Roadmaps", Icon: EngineeringIcon }],
-    });
-  }
-
-  if (admin) {
-    domains.push({
-      id: "settings",
-      label: "Réglages",
-      railLabel: "Espace Réglages & Gouvernance",
-      defaultTo: "/brand-kits",
-      Icon: SettingsIcon,
-      items: SETTINGS_ITEMS,
-    });
-  }
-
-  return domains;
+  const permissions = getPermissions(me);
+  return DOMAINS.filter((d) => d.requires === null || permissions[d.requires]).map(({ requires: _requires, ...d }) => d);
 }
 
 const VIEW_TITLES: Record<string, string> = {
@@ -126,34 +123,23 @@ const VIEW_TITLES: Record<string, string> = {
   "/social-accounts": "Comptes sociaux",
 };
 
+const matches = (pathname: string, to: string) => pathname === to || pathname.startsWith(to + "/");
+
 export function resolveRouteContext(pathname: string): {
   domainId: DomainId;
   domainLabel: string;
   pageLabel: string;
 } {
-  if (pathname.startsWith("/watch")) {
-    return { domainId: "watch", domainLabel: "Intelligence", pageLabel: "Veille" };
-  }
-  if (pathname.startsWith("/roadmaps")) {
-    return { domainId: "engineering", domainLabel: "Ingénierie", pageLabel: "Roadmaps" };
-  }
-  if (pathname.startsWith("/brand-kits") || pathname.startsWith("/social-accounts")) {
-    return {
-      domainId: "settings",
-      domainLabel: "Réglages",
-      pageLabel: VIEW_TITLES[pathname] ?? "Réglages",
-    };
-  }
+  const editorial = DOMAINS[0]!;
   if (pathname.startsWith("/tasks/") && pathname !== "/tasks/new") {
-    return {
-      domainId: "editorial",
-      domainLabel: "Opérations",
-      pageLabel: "Dossier éditorial",
-    };
+    return { domainId: editorial.id, domainLabel: editorial.label, pageLabel: "Dossier éditorial" };
   }
+  // Pages outside every menu (/late, /mine, /review…) belong to the editorial domain.
+  const domain = DOMAINS.find((d) => d.items.some((i) => matches(pathname, i.to))) ?? editorial;
+  const item = domain.items.find((i) => matches(pathname, i.to));
   return {
-    domainId: "editorial",
-    domainLabel: "Opérations",
-    pageLabel: VIEW_TITLES[pathname] ?? "Ma journée",
+    domainId: domain.id,
+    domainLabel: domain.label,
+    pageLabel: VIEW_TITLES[pathname] ?? item?.label ?? (domain === editorial ? "Ma journée" : domain.label),
   };
 }

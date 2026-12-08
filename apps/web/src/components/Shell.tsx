@@ -20,7 +20,6 @@ import { CommandPalette } from "./shell/CommandPalette";
 import { InspectorPanel } from "./shell/InspectorPanel";
 import {
   getAuthorizedDomains,
-  getPermissions,
   MOBILE_TABS,
   resolveRouteContext,
   SETTINGS_ITEMS,
@@ -104,8 +103,6 @@ const SidebarChrome = memo(function SidebarChrome({
   activeDomainId,
   domainLabel,
   openAlerts,
-  admin,
-  roadmapAdmin,
   resolvedTheme,
   density,
   toggleTheme,
@@ -118,8 +115,6 @@ const SidebarChrome = memo(function SidebarChrome({
   activeDomainId: DomainId;
   domainLabel: string;
   openAlerts: number;
-  admin: boolean;
-  roadmapAdmin: boolean;
   resolvedTheme: ResolvedTheme;
   density: DensityPreference;
   toggleTheme: () => void;
@@ -136,29 +131,18 @@ const SidebarChrome = memo(function SidebarChrome({
       </div>
 
       <nav className="global-nav" aria-label="Navigation principale">
-        {domains.map((domain) => (
-          <div key={domain.id} style={{ display: "contents" }}>
-            <p
-              className="nav-section"
-              data-active-domain={domain.id === activeDomainId ? "true" : undefined}
-              aria-hidden="true"
-            >
-              {domain.label}
-            </p>
-            {domain.items.map((item) => {
-              const ItemIcon = item.Icon;
-              return (
-                <NavLink key={item.to} to={item.to} className="nav-link">
-                  <span className="nav-link-label">
-                    {ItemIcon ? <ItemIcon size={15} /> : null}
-                    <span>{item.label}</span>
-                  </span>
-                  {item.alerts ? <AlertCount n={openAlerts} /> : null}
-                </NavLink>
-              );
-            })}
-          </div>
-        ))}
+        {(domains.find((d) => d.id === activeDomainId) ?? domains[0])?.items.map((item) => {
+          const ItemIcon = item.Icon;
+          return (
+            <NavLink key={item.to} to={item.to} className="nav-link">
+              <span className="nav-link-label">
+                {ItemIcon ? <ItemIcon size={15} /> : null}
+                <span>{item.label}</span>
+              </span>
+              {item.alerts ? <AlertCount n={openAlerts} /> : null}
+            </NavLink>
+          );
+        })}
       </nav>
 
       {/* Phones (< 768px): account, preferences, settings and sign-out in a single top menu */}
@@ -176,21 +160,17 @@ const SidebarChrome = memo(function SidebarChrome({
               {density === "compact" ? "Confort" : "Compact"}
             </button>
           </div>
-          {admin ? (
+          {domains.length > 1 ? (
             <nav aria-label="Réglages">
-              {roadmapAdmin ? (
-                <NavLink to="/roadmaps" className="nav-link">
-                  Roadmaps
-                </NavLink>
-              ) : null}
-              <NavLink to="/watch" className="nav-link">
-                Veille
-              </NavLink>
-              {SETTINGS_ITEMS.map((s) => (
-                <NavLink key={s.to} to={s.to} className="nav-link">
-                  {s.label}
-                </NavLink>
-              ))}
+              {/* Phones have no domain rail: every domain beyond the tab bar is listed here. */}
+              {domains
+                .filter((d) => d.id !== "editorial")
+                .flatMap((d) => d.items)
+                .map((item) => (
+                  <NavLink key={item.to} to={item.to} className="nav-link">
+                    {item.label}
+                  </NavLink>
+                ))}
             </nav>
           ) : null}
           <button type="button" className="btn" onClick={onSignOut}>
@@ -247,7 +227,6 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
-  const { admin, roadmapAdmin } = useMemo(() => getPermissions(me), [me]);
   const domains = useMemo(() => getAuthorizedDomains(me), [me]);
   const routeCtx = useMemo(() => resolveRouteContext(pathname), [pathname]);
 
@@ -368,8 +347,6 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
         activeDomainId={routeCtx.domainId}
         domainLabel={routeCtx.domainLabel}
         openAlerts={openAlerts}
-        admin={admin}
-        roadmapAdmin={roadmapAdmin}
         resolvedTheme={resolvedTheme}
         density={density}
         toggleTheme={toggleTheme}

@@ -9,7 +9,7 @@ import { openSettings } from "./nav";
 test("an admin opens the watch report from the navigation and sees its structure", async ({ page }) => {
   await mockApi(page, { admin: true });
   await page.goto("/today");
-  await openSettings(page);
+  await openSettings(page, "Espace Veille & Intelligence");
   await page.getByRole("link", { name: "Veille" }).first().click();
   await expect(page).toHaveURL(/\/watch$/);
   await expect(page.getByRole("heading", { level: 1, name: "Veille" })).toBeVisible();
