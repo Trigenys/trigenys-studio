@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useState, type FormEvent } from "react";
+import { Navigate, useNavigate } from "react-router";
 import { authClient } from "../api/client";
+import { useMe } from "../api/queries";
 import { BrandLockup } from "../components/Brand";
 import { HelixMark } from "../components/HelixMark";
 import { DocumentIcon, EditorialIcon, EngineeringIcon, MoonIcon, RadarIcon, ShieldIcon, SunIcon } from "../components/icons";
@@ -21,6 +22,22 @@ export function LoginPage() {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const navigate = useNavigate();
   const { resolvedTheme, toggleTheme } = usePreferences();
+  const me = useMe();
+
+  // Passkey autofill (conditional mediation): the browser offers saved passkeys in the e-mail field.
+  // A failure or an abort (e.g. the explicit passkey button takes over) is silent by design.
+  useEffect(() => {
+    let active = true;
+    const autofill = async () => {
+      if (typeof PublicKeyCredential === "undefined" || !(await PublicKeyCredential.isConditionalMediationAvailable?.())) return;
+      const result = await authClient.signIn.passkey({ autoFill: true });
+      if (active && result && !result.error) navigate("/today", { replace: true });
+    };
+    void autofill().catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [navigate]);
 
   const sendLink = async (e: FormEvent) => {
     e.preventDefault();
@@ -44,6 +61,8 @@ export function LoginPage() {
   };
 
   const busy = status.kind === "busy";
+  // An operator with a live session never sees the login form.
+  if (me.isSuccess) return <Navigate to="/today" replace />;
   return (
     <div className="login">
       <header className="login-topbar">
@@ -108,9 +127,7 @@ export function LoginPage() {
           <button type="button" className="btn" onClick={usePasskey} disabled={busy}>
             Utiliser une passkey
           </button>
-          <p className="login-link">
-            <Link to="/today">Déjà connecté ? Ouvrir Ma journée</Link>
-          </p>
+          <p className="login-help">Pas encore d’accès ? Adressez-vous à un administrateur Trigenys.</p>
           <p role="status" aria-live="polite" className="login-status">
             {status.kind === "sent" ? `Lien envoyé à ${status.email}. Il est valable 15 minutes.` : null}
             {status.kind === "error" ? status.message : null}
@@ -121,7 +138,7 @@ export function LoginPage() {
         <div className="login-bar-inner">
           <span className="login-foot-secure">
             <ShieldIcon size={13} />
-            Authentification sécurisée Better Auth
+            Connexion sans mot de passe, sur liaison chiffrée
           </span>
           <span>Accès réservé aux opérateurs autorisés Trigenys</span>
         </div>

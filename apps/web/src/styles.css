@@ -269,7 +269,7 @@ img { max-width: 100%; }
   margin: 0;
   max-width: 19ch;
   font-family: var(--font-brand);
-  font-size: clamp(30px, 4vw, 54px);
+  font-size: clamp(28px, 3vw, 42px);
   line-height: 1.06;
   letter-spacing: -0.018em;
   color: var(--text);
@@ -408,18 +408,19 @@ img { max-width: 100%; }
   .login-card, .login-card::after { animation: none; }
 }
 .login-card h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.022em; }
-.login-card .lede { margin: -6px 0 6px; font-size: 14.5px; }
+.login-card .lede { margin: -6px 0 6px; font-size: 14.5px; text-wrap: pretty; }
 .login-card .stack { gap: 10px; }
 .login-card input {
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid transparent;
+  /* Field boundary at >= 3:1 against the card in both themes (WCAG 1.4.11). */
+  border: 1px solid light-dark(#8e7d88, #86758a);
   border-radius: 12px;
-  background: var(--surface-2);
+  background: light-dark(#ffffff, var(--surface-2));
   font-size: 15px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
-.login-card input:hover { border-color: var(--line); }
+.login-card input:hover { border-color: var(--text); }
 .login-card input:focus-visible {
   outline: none;
   border-color: var(--accent);
@@ -427,7 +428,7 @@ img { max-width: 100%; }
   box-shadow: 0 0 0 4px var(--accent-soft);
 }
 .login-card .btn { min-height: 44px; border-radius: 12px; font-size: 15px; font-weight: 500; justify-content: center; }
-.login-link { margin: 4px 0 0; font-size: 13.5px; text-align: center; }
+.login-help { margin: 4px 0 0; font-size: 13px; line-height: 1.5; text-align: center; color: var(--muted); text-wrap: pretty; }
 /* The live region stays in the DOM (so it is announced) but takes no room while empty. */
 .login-card .login-status:empty { min-height: 0; margin-top: -14px; }
 @media (max-width: 480px) {
