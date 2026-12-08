@@ -7,6 +7,7 @@ import { EditorialDateInput } from "../components/EditorialDateInput";
 import { EditorialEpisodeActions } from "../components/EditorialEpisodeActions";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { canWrite } from "../views";
+import { useMyPreferences } from "../api/me-preferences";
 
 const identity = (e: SeasonScope) => e.seriesKey + ":" + e.season;
 const same = (a: SeasonScope | null, b: SeasonScope) => a?.productId === b.productId && identity(a) === identity(b);
@@ -135,13 +136,20 @@ function CreateSeason({ productId, onCreated }: { productId: string; onCreated: 
   const [title, setTitle] = useState("");
   const [seriesKey, setSeriesKey] = useState("");
   const [season, setSeason] = useState("1");
-  const [timeZone, setTimeZone] = useState("Africa/Douala");
+  // The zone starts from the member's preference until they type their own.
+  const preferred = useMyPreferences();
+  const [typedZone, setTimeZone] = useState<string | null>(null);
+  const timeZone = typedZone ?? preferred.data?.timeZone ?? "";
   const fields: { key: keyof EpisodeInput; label: string; max: number }[] = [
     { key: "key", label: "Clé stable", max: 40 }, { key: "title", label: "Titre", max: 200 },
     { key: "brief", label: "Brief", max: 19000 },
   ];
   const dateFields = [{ key: "prepareAt", label: "Début de préparation" }, { key: "reviewBy", label: "Relecture avant" }, { key: "publishAt", label: "Publication cible" }] as const;
   const datesValid = episodes.every(x => dateFields.every(f => Boolean(x.data[f.key])));
+  // Date offsets are prefilled once from the zone: wait for it rather than
+  // prefilling UTC. If the preference cannot be read, the field stays empty
+  // and required, so the author types the zone.
+  if (typedZone === null && preferred.isPending) return <Loading label="Chargement de votre fuseau horaire…" />;
   return <form className="card stack" aria-label="Créer une saison" aria-busy={create.isPending} onSubmit={e => {
     e.preventDefault();
     if (!datesValid || create.isPending) return;

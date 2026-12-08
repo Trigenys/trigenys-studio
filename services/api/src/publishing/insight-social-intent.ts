@@ -4,7 +4,7 @@ import { decide, type Principal } from "../auth/rbac.ts";
 import type { Db } from "../db/client.ts";
 import { importItem, socialAccount } from "../db/schema.ts";
 import { approvalIsValid, loadSnapshot, resourceOf, sha256 } from "../pipeline/engine.ts";
-import { SOCIAL_CHANNELS, type Cms } from "../integrations/types.ts";
+import { type Cms } from "../integrations/types.ts";
 import { stableStringify } from "../visuals/canonical.ts";
 import { ProblemError } from "../problem.ts";
 
@@ -13,17 +13,44 @@ import { ProblemError } from "../problem.ts";
 // Ordinary post text and the existing article-review manifest are not permits.
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const SocialIntentReview = z.object({
-  contract: z.literal("insight-social-intent-review-v1"),
+  contract: z.literal("insight-social-intent-review-v2"),
   postId: z.number().int().positive().max(2147483647),
   locale: z.enum(["fr","en"]),
   accountId: z.uuid(),
   channelId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
-  channel: z.enum(SOCIAL_CHANNELS),
+  channel: z.enum(["linkedin","facebook","threads"]),
   documentHash: digest,
   text: z.string().min(1).max(3000).refine(v=>v.trim().length>0),
+  mediaId: z.number().int().positive().max(2147483647),
+  imageSha256: digest,
+  imageURL: z.url().max(2048),
+  altText: z.string().min(1).max(2000),
+  mimeType: z.enum(["image/png","image/jpeg","image/webp"]),
 }).strict();
 
 const reject = (reason:string):never => { throw new ProblemError(409,"Social intent review unavailable",{detail:reason}); };
+
+type Review = z.infer<typeof SocialIntentReview>;
+type ApprovalBinding = {taskId:string;approvalId:string;contentVersionId:string;contentHash:string;assetSetHash:string};
+
+// Mirror of the existing Insight draftInput builder. Cross-runtime golden
+// vectors pin its exact canonical projection; this is not a publisher.
+export async function hashReviewedDraft(r: Review) {
+  const providerInput = {channelId:r.channelId,text:r.text,schedulingType:"automatic",
+    mode:"addToQueue",saveToDraft:true,needsApproval:false,
+    assets:[{image:{url:r.imageURL,metadata:{altText:r.altText}}}],
+    ...(r.channel==="facebook"?{metadata:{facebook:{type:"post"}}}:{}),
+    source:"trigenys-insight",aiAssisted:true};
+  return sha256(stableStringify({algorithm:"insight-buffer-draft-v1-sha256",
+    postId:r.postId,locale:r.locale,mediaId:r.mediaId,imageSha256:r.imageSha256,providerInput}));
+}
+
+export async function hashSocialIntentReview(r: Review, binding: ApprovalBinding) {
+  const providerPayloadSha256=await hashReviewedDraft(r);
+  const manifest={algorithm:"insight-social-intent-v2-sha256",postId:r.postId,locale:r.locale,
+    channelId:r.channelId,occurrenceKey:"campaign:initial",...binding,providerPayloadSha256,reviewedDocument:r};
+  return {providerPayloadSha256,payloadSha256:await sha256(stableStringify(manifest))};
+}
 
 // Internal evidence projection only. Does not issue a permit or touch Insight.
 // Existing approval and account rows are authoritative for Studio's local
@@ -46,6 +73,8 @@ export async function deriveInitialSocialIntent(db: Db, principal: Principal, ta
     const review=SocialIntentReview.safeParse(parsed);
     if (!review.success) return reject("Explicit social review document required");
     const r=review.data;
+    if (r.channel === "threads" && (new TextEncoder().encode(r.text).length > 500 || (r.text.match(/https?:\/\/[^\s]+/gi) ?? []).length > 5))
+      return reject("Reviewed Threads content exceeds provider limits");
     const [account]=await tx.select().from(socialAccount).where(and(eq(socialAccount.id,r.accountId),
       eq(socialAccount.productId,"insight"))).for("share");
     if (!account || !account.active || account.provider!=="buffer" ||
@@ -59,13 +88,11 @@ export async function deriveInitialSocialIntent(db: Db, principal: Principal, ta
     // The full envelope, including account and CMS identities, is hashed.
     // Initial is server-defined, never derived from a task UUID or retry nonce.
     const occurrenceKey="campaign:initial";
-    const manifest={algorithm:"insight-social-intent-v1-sha256",postId:r.postId,locale:r.locale,
-      channelId:r.channelId,occurrenceKey,taskId:s.task.id,approvalId:a.id,
-      contentVersionId:v.id,contentHash:v.contentHash,assetSetHash:a.assetSetHash,
-      reviewedDocument:r};
+    const hashes=await hashSocialIntentReview(r,{taskId:s.task.id,approvalId:a.id,
+      contentVersionId:v.id,contentHash:v.contentHash,assetSetHash:a.assetSetHash});
     return {
       postId:r.postId,locale:r.locale,channelId:r.channelId,occurrenceKey,
-      taskId:s.task.id,approvalId:a.id,payloadSha256:await sha256(stableStringify(manifest)),
+      taskId:s.task.id,approvalId:a.id,...hashes,
       contentVersionId:v.id,documentHash:r.documentHash,observedAt:source.observedAt.toISOString(),
       publicRevisionVerified:false as const,mediaVerified:false as const,
       publicationAuthorized:false as const,providerCallAuthorized:false as const,

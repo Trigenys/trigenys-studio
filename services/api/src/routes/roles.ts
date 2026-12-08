@@ -58,7 +58,13 @@ const grantRoute = createRoute({
   tags: ["identity"],
   summary: "Grant a role to a user (admin, audited)",
   security,
-  middleware: [authorize("role.grant", () => ({ type: "role" }))] as const,
+  // The grant is judged on the product it targets: omitted or null means global.
+  middleware: [
+    authorize("role.grant", async (c) => {
+      const body = (await c.req.json().catch(() => ({}))) as { productId?: unknown };
+      return { type: "role", productId: typeof body.productId === "string" ? body.productId : null };
+    }),
+  ] as const,
   request: { body: { content: { "application/json": { schema: GrantRoleSchema } }, required: true } },
   responses: {
     201: { description: "Created", content: { "application/json": { schema: RoleAssignmentSchema } } },
