@@ -3,6 +3,7 @@ import type { ComponentType } from "react";
 import {
   AlertsIcon,
   CalendarIcon,
+  DocumentIcon,
   EditorialIcon,
   EngineeringIcon,
   InboxIcon,
@@ -18,7 +19,7 @@ import {
   type IconProps,
 } from "../icons";
 
-export type DomainId = "editorial" | "watch" | "engineering" | "settings";
+export type DomainId = "editorial" | "knowledge" | "watch" | "engineering" | "settings";
 
 export type NavEntry = {
   to: string;
@@ -79,6 +80,15 @@ const DOMAINS: readonly (NavDomain & { requires: Requirement })[] = [
     items: [{ to: "/briefing", label: "Synthèse", Icon: ReportsIcon }, { to: "/inbox", label: "Boîte de réception", Icon: MailIcon }, ...MOBILE_TABS, { to: "/series", label: "Séries éditoriales", Icon: SeriesIcon }],
   },
   {
+    id: "knowledge",
+    label: "Savoirs",
+    railLabel: "Espace Savoirs & Documents",
+    defaultTo: "/documents",
+    Icon: DocumentIcon,
+    requires: null,
+    items: [{ to: "/documents", label: "Documents", Icon: DocumentIcon }],
+  },
+  {
     id: "watch",
     label: "Intelligence",
     railLabel: "Espace Veille & Intelligence",
@@ -129,6 +139,7 @@ const VIEW_TITLES: Record<string, string> = {
   "/alerts": "Alertes",
   "/tasks/new": "Nouvelle tâche",
   "/watch": "Veille",
+  "/documents": "Bibliothèque documentaire",
   "/roadmaps": "Roadmaps",
   "/brand-kits": "Kits de marque",
   "/social-accounts": "Comptes sociaux",

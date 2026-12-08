@@ -1,3 +1,4 @@
+import { signEditorialEvidence } from "./signing.ts";
 import { and, eq } from "drizzle-orm";
 import { recordAudit } from "../auth/audit.ts";
 import { decide } from "../auth/rbac.ts";
@@ -73,15 +74,6 @@ export async function prepareSeriesReview(db: Db, actor: EditorialActor, scope: 
     return { changed: true, contentVersionId: version.id, documentHash: manifest.documentHash, reviewUrl: manifest.reviewUrl };
   });
 }
-function base64url(bytes: Uint8Array) {
-  return btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-}
-async function signPermit(claim: object, secret: string) {
-  const encoded = base64url(new TextEncoder().encode(JSON.stringify(claim)));
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("studio-series-v1." + encoded)));
-  return encoded + "." + Array.from(signature, b => b.toString(16).padStart(2, "0")).join("");
-}
 export async function issueSeriesPublicationPermit(db: Db, actor: EditorialActor, scope: Context, cms: Cms | null, secret: string | undefined, clock: () => Date = () => new Date()) {
   if (!secret || secret.length < 32) throw new ProblemError(503, "Series publication signing unavailable");
   const before = await db.transaction(tx => snapshot(tx, scope));
@@ -102,7 +94,7 @@ export async function issueSeriesPublicationPermit(db: Db, actor: EditorialActor
     const publishAt = current.episode.publishAt.getTime();
     if (issuedAt < publishAt) throw new ProblemError(409, "Episode is not due for publication");
     const expiresAt = issuedAt + 120000;
-    const permit = await signPermit({ v: 1, postId: current.postId, documentHash: manifest.documentHash, approvalId: a.id,
+    const permit = await signEditorialEvidence("studio-series-v1.", { v: 1, postId: current.postId, documentHash: manifest.documentHash, approvalId: a.id,
       taskId: current.s.task.id, productionKey: current.productionKey, publishAt, issuedAt, expiresAt }, secret);
     await recordAudit(tx, { actor: actor.principal, requestId: actor.requestId, action: "editorial.series.publication.permit",
       resource: { type: "task", id: current.s.task.id, productId: scope.productId }, outcome: "allowed",

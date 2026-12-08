@@ -21,6 +21,7 @@
 | `GAP-09` | Bibliothèque documentaire transverse (hors contenus éditoriaux) | `19_biblioth_que_documentaire` | Modérée (`FE-08`) | **Trigenys Storage / TholosVault** | **Livré** (#149, `/documents` versionnés) — raccordé (écran 19, #181) |
 | `GAP-10` | Préférences utilisateur serveur (fuseau, devise) & statut connecteurs | `23_param_tres_personnels_organisation`, `15` | Faible (`localStorage` suffit pour thème/densité en `FE-02`) | **Studio API (`/me`) / Trigenys Auth** | **Livré** (#145 `GET /integrations/status`, #175 `GET/PATCH /me/preferences`) — préférences raccordées (écran 23, profil personnel) |
 | `GAP-11` | Fuseau des semaines du rapport éditorial et origine des préférences | `23_param_tres_personnels_organisation`, rapports | Faible | **Studio API** (`/reports/editorial`, `/me/preferences`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
+| `GAP-12` | Nom de l’auteur d’une version de document | `19_biblioth_que_documentaire` | Faible | **Studio API** (`/documents`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 | `GAP-13` | Portée des droits admin : un admin de produit passait les contrôles globaux | `12_team_management`, `23_param_tres_personnels_organisation` | Haute (sécurité, Administration) | **Studio API (RBAC)** | **Résolu** (#183, en production le 8 déc. 2026) |
 
 ---
@@ -122,6 +123,12 @@
 - **Second point :** `GET /me/preferences` renvoie la valeur effective sans dire si elle vient d’un choix du membre ou du défaut. Un membre qui choisit explicitement le fuseau de l’organisation ne peut pas être distingué ; le front ne propose « Revenir au défaut » que si la valeur diffère.
 - **Besoin :** ajouter `timeZone` à `weeklyEvidence` (calculé depuis `PREFERENCE_DEFAULTS`) et, optionnellement, `source: { timeZone: "user" | "default", currency: "user" | "default" }` à `UserPreferences`. Changements additifs, sans rupture.
 - **Décision (8 déc. 2026, backend) : reporté après V3.** Le décalage fixe de `weekly.ts` correspond à Africa/Douala (UTC+1, sans heure d’été), qui est aussi `PREFERENCE_DEFAULTS.timeZone` : les semaines sont cohérentes avec le défaut. Pour V3, le front libelle les semaines avec `defaults.timeZone` et compare chaque préférence à `defaults` pour savoir si elle diffère du défaut. Les champs `weeklyEvidence.timeZone` et `source` viendront après V3.
+
+### `GAP-12` — Nom de l’auteur d’une version de document
+- **Constat (8 déc. 2026) :** `DocumentVersion.uploadedBy` ne porte qu’un `userId`. Le nom n’est lisible que par `GET /directory/members`, réservé aux administrateurs globaux.
+- **Comportement front :** l’écran 19 affiche « Vous » pour ses propres dépôts, le nom issu de l’annuaire pour un administrateur global, « Compte supprimé » si `uploadedBy` est nul, et « Un membre de l’équipe » sinon.
+- **Besoin :** ajouter `uploadedByName: string | null` à `DocumentVersion` (nom, à défaut e-mail, au moment de la lecture). Changement additif, sans rupture ; le front le préférera à l’annuaire dès qu’il existe.
+- **Décision (8 déc. 2026, backend) : reporté après V3**, comme GAP-11. Le repli décrit ci-dessus suffit pour V3.
 
 ---
 
