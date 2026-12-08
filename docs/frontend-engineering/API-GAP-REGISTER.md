@@ -20,6 +20,7 @@
 | `GAP-08` | Explorateur de dépôts Git, ADR & Dossiers R&D techniques | `20_dossiers_r_d`, `27_explorateur_de_fichiers`, `04`, `25` | Basse (`FE-08`) | **AppFactory Roadmaps Broker / TholosVault** | Contrat absent (`BLOCKED`) |
 | `GAP-09` | Bibliothèque documentaire transverse (hors contenus éditoriaux) | `19_biblioth_que_documentaire` | Modérée (`FE-08`) | **Trigenys Storage / TholosVault** | Contrat partiel (`/library` couvre l'éditorial) |
 | `GAP-10` | Préférences utilisateur serveur (fuseau, devise) & statut connecteurs | `23_param_tres_personnels_organisation`, `15` | Faible (`localStorage` suffit pour thème/densité en `FE-02`) | **Studio API (`/me`) / Trigenys Auth** | Contrat partiel |
+| `GAP-12` | Nom de l’auteur d’une version de document | `19_biblioth_que_documentaire` | Faible | **Studio API** (`/documents`) | Ouvert (non bloquant) |
 
 ---
 
@@ -110,3 +111,8 @@
   - `GET /me` (identité + `grants`), `GET/PATCH /me/notification-preferences` (préférences e-mail par type d'alerte).
   - Les modes d'intégration (`INTEGRATION_<X>_MODE = mock | live`) sont configurés dans `wrangler*.jsonc`, mais **aucune route `GET /integrations/status`** n'expose à l'interface admin quels connecteurs (CMS Insight, Radar, Buffer, Notify, SEO Monitor, Anthropic, R2) sont actuellement en `live` vs `mock`.
 - **Besoin exact :** Route lecture seule `GET /integrations/status` (admin) retournant `{ connector, mode: "mock" | "live", configured: boolean }` sans jamais exposer d'URL interne sensible ni de secret.
+
+### `GAP-12` — Nom de l’auteur d’une version de document
+- **Constat (8 déc. 2026) :** `DocumentVersion.uploadedBy` ne porte qu’un `userId`. Le nom n’est lisible que par `GET /directory/members`, réservé aux administrateurs globaux.
+- **Comportement front :** l’écran 19 affiche « Vous » pour ses propres dépôts, le nom issu de l’annuaire pour un administrateur global, « Compte supprimé » si `uploadedBy` est nul, et « Un membre de l’équipe » sinon.
+- **Besoin :** ajouter `uploadedByName: string | null` à `DocumentVersion` (nom, à défaut e-mail, au moment de la lecture). Changement additif, sans rupture ; le front le préférera à l’annuaire dès qu’il existe.
