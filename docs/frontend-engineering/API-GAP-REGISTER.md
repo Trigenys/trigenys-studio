@@ -23,7 +23,7 @@
 | `GAP-11` | Fuseau des semaines du rapport éditorial et origine des préférences | `23_param_tres_personnels_organisation`, rapports | Faible | **Studio API** (`/reports/editorial`, `/me/preferences`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 | `GAP-12` | Nom de l’auteur d’une version de document | `19_biblioth_que_documentaire` | Faible | **Studio API** (`/documents`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 | `GAP-13` | Portée des droits admin : un admin de produit passait les contrôles globaux | `12_team_management`, `23_param_tres_personnels_organisation` | Haute (sécurité, Administration) | **Studio API (RBAC)** | **Résolu** (#183, en production le 8 déc. 2026) |
-| `GAP-16` | Noms des responsables lisibles par les relecteurs | `06_editorial_studio`, `08_calendrier_ditorial` | Faible (libellé neutre « Assignée ») | **Studio API** (`/products/{id}/assignees`) | Contrat partiel |
+| `GAP-16` | Noms des responsables lisibles par les relecteurs | `06_editorial_studio`, `08_calendrier_ditorial` | Faible (libellé neutre « Assignée ») | **Studio API** (`/products/{id}/assignees`) | **Reporté post-V3** (non bloquant, décision backend du 8 déc. 2026) |
 
 ---
 
@@ -147,3 +147,4 @@
 - **Existant :** `GET /products/{id}/assignees` renvoie `{ id, name, email, roles }`, mais exige `content.write` sur le produit. Un relecteur sans droit d'écriture reçoit `403` et ne peut pas afficher le nom de la personne qui tient une tâche (`Task.assigneeId` seul).
 - **Besoin exact :** Lecture des noms des responsables (`{ id, name }`, sans e-mail) ouverte à `content.read` sur le produit, ou `assigneeName` dénormalisé sur `Task`.
 - **Comportement Frontend en attendant :** Les noms sont chargés seulement pour les produits où l'utilisateur peut écrire. Sinon, la carte affiche « Vous », « Assignée » ou « Non assignée », sans inventer de nom.
+- **Décision (8 déc. 2026, backend) : reporté après V3.** Le libellé neutre « Assignée » sans nom est retenu pour V3.
