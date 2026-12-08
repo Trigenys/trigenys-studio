@@ -255,3 +255,51 @@ describe("decisions", () => {
   });
 
 });
+
+
+describe("CMS public visibility provenance", () => {
+  it("preserves true, false and unknown independently of draft status without changing decisions or creating tasks", async () => {
+    const shared = { locale: "fr", title: "Synthetic draft", excerpt: "",
+      status: "draft" as const, url: null, publishedAt: "2026-02-01T00:00:00Z",
+      updatedAt: "2026-02-02T00:00:00Z" };
+    let inventory = [
+      { ...shared, externalRef: "9001:fr", isPublic: true },
+      { ...shared, externalRef: "9002:fr", isPublic: false },
+      { ...shared, externalRef: "9003:fr" },
+    ];
+    const staging = await createHarness({
+      env: { ALLOW_DEMO_IMPORTS: "false" },
+      integrations: { cms: { name: "insight-cms", listArticles: async () => inventory } },
+    });
+    try {
+      const token = await staging.signIn("cms-visibility@example.com");
+      await staging.grant(await staging.userIdOf(token), "operator", "insight");
+      await staging.db.insert(product).values({ id: "insight", name: "Trigenys Insight" });
+      const sync = () => staging.request("/imports/sync", {
+        method: "POST", headers: json, body: JSON.stringify({ origin: "cms", locale: "fr", limit: 200 }),
+      }, token);
+      expect((await sync()).status).toBe(200);
+      const read = async () => new Map((await staging.db.select().from(importItem)).map(row => [row.externalRef, row]));
+      const initial = await read();
+      expect(initial.get("9001:fr")!.payload).toMatchObject({ status: "draft", isPublic: true });
+      expect(initial.get("9002:fr")!.payload).toMatchObject({ status: "draft", isPublic: false });
+      expect(initial.get("9003:fr")!.payload).not.toHaveProperty("isPublic");
+      expect(initial.get("9001:fr")!.url).toBeNull();
+      expect((await staging.request(`/imports/${initial.get("9001:fr")!.id}/ignore`, {
+        method: "POST", headers: json,
+      }, token)).status).toBe(200);
+      inventory = inventory.map(row => row.externalRef === "9001:fr"
+        ? { ...row, isPublic: false, updatedAt: "2026-02-03T00:00:00Z" } : row);
+      const replay = await sync();
+      expect(replay.status).toBe(200);
+      expect((await parse(replay)).origins[0]).toMatchObject({ created: 0 });
+      const after = await read();
+      expect(after.size).toBe(3);
+      expect(after.get("9001:fr")).toMatchObject({ id: initial.get("9001:fr")!.id, status: "ignored", payload: { status: "draft", isPublic: false } });
+      expect(after.get("9003:fr")!.payload).not.toHaveProperty("isPublic");
+      expect(await staging.db.select().from(task)).toHaveLength(0);
+    } finally {
+      await staging.close();
+    }
+  });
+});
