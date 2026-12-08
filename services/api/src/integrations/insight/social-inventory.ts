@@ -11,7 +11,7 @@ const date = z.string().refine(v => Number.isFinite(Date.parse(v)));
 const row = z.object({
   id: z.uuid(), postId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   locale: z.enum(["fr","en"]),
-  channel: z.object({ id: nonempty, service: nonempty }),
+  channel: z.object({ id: nonempty, service: nonempty, name: nonempty }).nullable(),
   state: nonempty,
   bufferPostId: nonempty.nullable(),
   bufferStatus: nonempty.nullable(),
