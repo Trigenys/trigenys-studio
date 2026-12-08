@@ -1,7 +1,8 @@
+import { signEditorialEvidence } from "../editorial/signing.ts";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { decide, type Principal } from "../auth/rbac.ts";
-import type { Db } from "../db/client.ts";
+import type { Db, Tx } from "../db/client.ts";
 import { importItem, socialAccount } from "../db/schema.ts";
 import { approvalIsValid, loadSnapshot, resourceOf, sha256 } from "../pipeline/engine.ts";
 import { type Cms } from "../integrations/types.ts";
@@ -55,8 +56,7 @@ export async function hashSocialIntentReview(r: Review, binding: ApprovalBinding
 // Internal evidence projection only. Does not issue a permit or touch Insight.
 // Existing approval and account rows are authoritative for Studio's local
 // observation; neither a CMS public revision nor remote media is verified.
-export async function deriveInitialSocialIntent(db: Db, principal: Principal, taskId: string) {
-  return db.transaction(async tx => {
+async function deriveReview(tx: Tx, principal: Principal, taskId: string) {
     const s = await loadSnapshot(tx,taskId,true);
     if (!s || s.task.productId !== "insight" || s.task.type !== "post" ||
         s.task.archivedAt !== null || s.task.state !== "approved")
@@ -90,14 +90,20 @@ export async function deriveInitialSocialIntent(db: Db, principal: Principal, ta
     const occurrenceKey="campaign:initial";
     const hashes=await hashSocialIntentReview(r,{taskId:s.task.id,approvalId:a.id,
       contentVersionId:v.id,contentHash:v.contentHash,assetSetHash:a.assetSetHash});
-    return {
+    const evidence = {
       postId:r.postId,locale:r.locale,channelId:r.channelId,occurrenceKey,
       taskId:s.task.id,approvalId:a.id,...hashes,
       contentVersionId:v.id,documentHash:r.documentHash,observedAt:source.observedAt.toISOString(),
       publicRevisionVerified:false as const,mediaVerified:false as const,
       publicationAuthorized:false as const,providerCallAuthorized:false as const,
     };
-  });
+    const envelope={reviewBody:v.body,taskId:s.task.id,approvalId:a.id,contentVersionId:v.id,
+      contentHash:v.contentHash,assetSetHash:a.assetSetHash,...hashes};
+    return {evidence,envelope};
+}
+
+export async function deriveInitialSocialIntent(db: Db, principal: Principal, taskId: string) {
+  return db.transaction(async tx => (await deriveReview(tx,principal,taskId)).evidence);
 }
 
 
@@ -127,4 +133,35 @@ export async function observeApprovedPublicRevision(db: Db, principal: Principal
     publicRevisionObservedAt: new Date().toISOString(),
     consistency: "non_atomic_observation" as const,
     publicationAuthorized:false as const, providerCallAuthorized:false as const };
+}
+
+
+// Internal, reservation-only handoff. No HTTP endpoint or live transport.
+// The caller supplies the configured signing key; no new secret provisioned.
+// The current article and social approval are independently checked. The
+// signature attests only this blocked reservation, never a provider mutation.
+export async function issueBlockedSocialHandoff(db: Db, principal: Principal, taskId: string,
+  cms: Cms, secret: string | undefined, clock:()=>number=Date.now) {
+  if (!secret || new TextEncoder().encode(secret).length < 32)
+    throw new ProblemError(503,"Social reservation signing unavailable");
+  const observed=await observeApprovedPublicRevision(db,principal,taskId,cms);
+  return db.transaction(async tx=>{
+    const current=await deriveReview(tx,principal,taskId);
+    const {publicRevisionVerified,publicRevisionObservedAt,consistency,...rest}=observed;
+    if (stableStringify({...rest,publicRevisionVerified:false})!==stableStringify(current.evidence) ||
+        publicRevisionVerified!==true || consistency!=="non_atomic_observation" ||
+        Date.now()-Date.parse(publicRevisionObservedAt)>20000)
+      return reject("Approved observation no longer current");
+    if (new TextEncoder().encode(current.envelope.reviewBody).length>24000)
+      return reject("Social review envelope exceeds handoff limit");
+    const issuedAt=clock();
+    if (!Number.isSafeInteger(issuedAt) || issuedAt<=0 || issuedAt>Number.MAX_SAFE_INTEGER-120000)
+      return reject("Invalid handoff clock");
+    const claim={v:1,purpose:"reserve-blocked-social-intent",aud:"trigenys-insight",
+      payloadSha256:current.envelope.payloadSha256,providerPayloadSha256:current.envelope.providerPayloadSha256,
+      issuedAt,expiresAt:issuedAt+120000};
+    const permit=await signEditorialEvidence("studio-social-reservation-v1.",claim,secret);
+    return {envelope:current.envelope,permit,expiresAt:claim.expiresAt,
+      publicationAuthorized:false as const,providerCallAuthorized:false as const};
+  });
 }
