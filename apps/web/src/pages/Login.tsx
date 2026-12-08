@@ -3,11 +3,16 @@ import { Link, useNavigate } from "react-router";
 import { authClient } from "../api/client";
 import { BrandLockup } from "../components/Brand";
 import { HelixMark } from "../components/HelixMark";
-import { MoonIcon, SunIcon } from "../components/icons";
+import { DocumentIcon, EditorialIcon, EngineeringIcon, MoonIcon, RadarIcon, SunIcon } from "../components/icons";
 import { usePreferences } from "../theme/preferences";
 
 /** The four workspaces of the shell (see nav-config). */
-const SPACES = ["Opérations éditoriales", "Savoirs & documents", "Veille & intelligence", "Ingénierie & roadmaps"];
+const SPACES = [
+  { name: "Opérations éditoriales", hint: "Calendrier, séries et publication", Icon: EditorialIcon },
+  { name: "Savoirs & documents", hint: "Bibliothèque versionnée", Icon: DocumentIcon },
+  { name: "Veille & intelligence", hint: "Rapports et actions prioritaires", Icon: RadarIcon },
+  { name: "Ingénierie & roadmaps", hint: "Jalons, backlog et portefeuille", Icon: EngineeringIcon },
+];
 
 type Status = { kind: "idle" } | { kind: "busy" } | { kind: "sent"; email: string } | { kind: "error"; message: string };
 
@@ -58,16 +63,26 @@ export function LoginPage() {
       <main className="login-center" id="main">
         <div className="login-hero">
           <HelixMark />
-          <p className="login-hero-eyebrow">Trigenys Enterprise OS</p>
-          <p className="login-hero-title">Un seul poste pour piloter ce que Trigenys publie, construit et surveille.</p>
+          <p className="login-hero-badge">
+            <span className="login-hero-dot" aria-hidden="true" />
+            Trigenys Enterprise OS
+          </p>
+          <p className="login-hero-title">
+            Un seul poste pour piloter ce que Trigenys <em>publie, construit et surveille.</em>
+          </p>
           <ul className="login-spaces">
-            {SPACES.map((space) => (
-              <li key={space}>{space}</li>
+            {SPACES.map(({ name, hint, Icon }) => (
+              <li key={name}>
+                <span className="login-space-icon">
+                  <Icon size={18} />
+                </span>
+                <span className="login-space-text">
+                  <strong>{name}</strong>
+                  <span>{hint}</span>
+                </span>
+              </li>
             ))}
           </ul>
-          <p className="login-hero-code" aria-hidden="true">
-            01010100 01010010 01001001
-          </p>
         </div>
         <section className="card login-card" aria-labelledby="login-title">
           <h1 id="login-title">Connexion</h1>
