@@ -338,3 +338,17 @@ Le garde ne bloque que sur une preuve positive, pour qu'une panne de production 
 **Prévention** — Pour sonder le frontend, toujours envoyer les en-têtes d'une navigation, ou passer par Playwright.
 
 **Leçon généralisée** — Une sonde doit reproduire le client réel. Un 404 obtenu avec un client différent n'est pas une preuve d'absence.
+
+### LESSON-STUDIO-2026-023 — Une pile de PR dont la base est fusionnée n'atteint jamais main
+
+**Contexte** — 2026-12-08 : la production affichait l'ancienne « Synthèse exécutive » alors que la version alignée sur la maquette Stitch 01 existait.
+
+**Cause racine** — Les PR Stitch (#166 → #178) étaient empilées les unes sur les autres, la première ciblant `feat/fe-shell-contextual-nav` (#164). Quand #164 a été fusionnée, #166 n'a pas été reciblée sur `main` : toute la pile est restée ouverte, verte et invisible en production.
+
+**Classification** — Processus de livraison (intégration), pas de défaut de code.
+
+**Résolution** — #195 fusionne le sommet de la pile dans `main` à jour, en gardant tout ce que `main` avait reçu entre-temps (navigation, typologie produit, boîte de réception, registre GAP).
+
+**Prévention** — Après chaque fusion, lister les PR ouvertes dont la base est la branche fusionnée (`gh pr list --base <branche>`) et les recibler sur `main`. Avant d'annoncer un écran livré, vérifier qu'il est dans `main`, pas seulement dans une PR verte.
+
+**Leçon généralisée** — « PR verte » n'est pas « livré ». Une livraison se prouve sur la branche déployée.
