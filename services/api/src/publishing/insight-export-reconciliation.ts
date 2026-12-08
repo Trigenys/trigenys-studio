@@ -1,15 +1,7 @@
 // Read-only assessment of persisted Insight export observations.
 // Not a live Buffer lookup, retry decision, cross-system lock, or authorization.
-export type ExportObservation = {
-  id: string;
-  postId: number;
-  locale: "fr" | "en";
-  channel: { id: string; service: string };
-  state: string;
-  bufferPostId: string | null;
-  bufferStatus: string | null;
-  sourceURL: string | null;
-};
+import type { CmsSocialExport } from "../integrations/types.ts";
+export type ExportObservation = Omit<CmsSocialExport, "createdAt" | "updatedAt">;
 export type ImportObservation = {
   externalRef: string;
   url: string | null;
