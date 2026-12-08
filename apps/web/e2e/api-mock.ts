@@ -231,6 +231,10 @@ type Options = {
   /** A verified metrics provider is connected (SEO Monitor contract). */
   metricsConnected?: boolean;
   socialInventory?: EditorialReport["socialInventory"];
+  /** The member's own display zone; unset means the organisation default. */
+  displayZone?: string;
+  /** Status returned by PATCH /me/preferences (200 = the mock validates). */
+  preferencesStatus?: number;
 };
 
 // Visual formats as seeded by the Worker, and a tiny SVG standing for any
@@ -295,7 +299,7 @@ const problem = (status: number, title: string) => ({ type: "about:blank", title
 // content, optimistic version on updates, transitions recorded in history.
 export async function mockApi(
   page: Page,
-  { signedIn = true, tasksStatus = 200, updateStatus = 200, reviewerOnly = false, admin = false, approvedKit = true, publishable = false, metricsConnected = false, socialInventory }: Options = {},
+  { signedIn = true, tasksStatus = 200, updateStatus = 200, reviewerOnly = false, admin = false, approvedKit = true, publishable = false, metricsConnected = false, socialInventory, displayZone, preferencesStatus = 200 }: Options = {},
 ) {
   const whoami: Me = reviewerOnly
     ? { ...me, grants: [{ role: "reviewer", productId: null }] }
@@ -319,6 +323,7 @@ export async function mockApi(
     objectives: [] as ContractObjective[],
     alerts: seedAlerts(),
     preferences: [] as NotificationPreference[],
+    display: { timeZone: displayZone ?? null, currency: null } as { timeZone: string | null; currency: string | null },
   };
   const find = (id: string | undefined) => store.tasks.find((x) => x.id === id);
   const detail = (t: Task) => detailOf(t, store.versions.get(t.id));
@@ -363,6 +368,31 @@ export async function mockApi(
       .filter((a) => a.state === "open")
       .map((a) => ({ id: `alert:${a.id}`, kind: "alert" as const, priority: a.priority, title: a.title, detail: a.detail, productId: a.productId, taskId: a.taskId, at: a.firstSeenAt }));
     return json(route, 200, { items, counts: items.length ? { alert: items.length } : {} });
+  });
+  // /me/preferences mirrors the server: defaults applied, null restores them,
+  // unknown zones or currencies are refused with 400.
+  await page.route("**/me/preferences", (route) => {
+    if (!signedIn) return json(route, 401, problem(401, "No valid session"));
+    const defaults = { timeZone: "Africa/Douala", currency: "XAF" };
+    const view = () => ({ timeZone: store.display.timeZone ?? defaults.timeZone, currency: store.display.currency ?? defaults.currency, defaults });
+    if (route.request().method() === "PATCH") {
+      if (preferencesStatus !== 200) return json(route, preferencesStatus, problem(preferencesStatus, "Preferences unavailable"));
+      const body = route.request().postDataJSON() as { timeZone?: string | null; currency?: string | null };
+      let zone: string | null | undefined = body.timeZone;
+      if (typeof zone === "string") {
+        try {
+          zone = /^[+-]/.test(zone) ? null : new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
+        } catch {
+          zone = null;
+        }
+        if (!zone) return json(route, 400, problem(400, "Unknown IANA time zone"));
+      }
+      if (typeof body.currency === "string" && !(/^[A-Z]{3}$/.test(body.currency) && Intl.supportedValuesOf("currency").includes(body.currency)))
+        return json(route, 400, problem(400, "Unknown ISO 4217 currency code"));
+      if (zone !== undefined) store.display.timeZone = zone;
+      if (body.currency !== undefined) store.display.currency = body.currency;
+    }
+    return json(route, 200, view());
   });
   await page.route("**/me/notification-preferences", (route) => {
     if (!signedIn) return json(route, 401, problem(401, "No valid session"));

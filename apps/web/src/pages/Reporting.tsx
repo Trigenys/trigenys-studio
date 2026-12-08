@@ -1,6 +1,7 @@
 import type { ChannelCampaign, ContractObjective, EditorialReport, Me, MetricSnapshot, ObjectiveProgress, VerifiedMetrics } from "@trigenys/studio-contracts";
 import { useState } from "react";
 import { Link } from "react-router";
+import { usePreferredTimeZone } from "../api/me-preferences";
 import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useSocialAccounts, useUpdateObjective, useUpdateProduct } from "../api/queries";
 import { dateFmt } from "../components/dates";
 import { Empty, ErrorState, Loading } from "../components/States";
@@ -79,6 +80,9 @@ export function ReportingPage({ me }: { me: Me }) {
 }
 
 function Report({ report, admin, productId }: { report: EditorialReport; admin: boolean; productId: string | null }) {
+  // Weeks are cut by the server in the organisation zone, so their labels use
+  // that zone rather than the member's own preference.
+  const { orgZone: zone, failed: zoneFailed } = usePreferredTimeZone();
   const names = new Map(report.products.map((p) => [p.id, p.name]));
   const nameOf = (id: string) => names.get(id) ?? id;
   const totalDue = report.operational.tasks.reduce((s, r) => s + r.due, 0);
@@ -153,19 +157,20 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
 
       <section className="card stack" aria-labelledby="weekly-title">
         <h2 id="weekly-title">Suivi hebdomadaire des diffusions</h2>
-        <p className="muted">Semaines du lundi au dimanche, heure de Douala. Les semaines à cheval sur deux mois sont affichées en entier.</p>
+        <p className="muted">Semaines du lundi au dimanche{zone ? `, heure de l’organisation (${zone})` : ""}. Les semaines à cheval sur deux mois sont affichées en entier.</p>
         <p>Ce relevé compte uniquement les envois enregistrés dans Studio avec un identifiant fournisseur. Les diffusions externes, les événements et les responsabilités restent à rapprocher avant tout bilan contractuel.</p>
-        {!report.weeklyEvidence ? <Empty>Relevé hebdomadaire indisponible sur cette version de l'API.</Empty> : (
+        {!report.weeklyEvidence ? <Empty>Relevé hebdomadaire indisponible sur cette version de l'API.</Empty> : !zone && !zoneFailed ? <Loading label="Chargement de votre fuseau horaire…" /> : (
+          <>{zoneFailed ? <p className="muted" role="note">Fuseau de l’organisation indisponible : dates affichées en UTC.</p> : null}
           <div className="stack">
             {report.weeklyEvidence.map((week) => {
-              const fmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Africa/Douala" });
+              const fmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: zone ?? "UTC" });
               return <section className="kit-card" key={week.from}>
                 <h3>Du {fmt.format(new Date(week.from))} au {fmt.format(new Date(Date.parse(week.to) - 1))}</h3>
                 <div className="form-row">{week.sent.map(({ channel, count }) => <p key={channel}>{CHANNEL_LABELS[channel] ?? channel} : <strong>{count}</strong></p>)}</div>
                 <p className="muted">Envois connus de Studio · couverture externe non vérifiée</p>
               </section>;
             })}
-          </div>
+          </div></>
         )}
       </section>
 
