@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { mockApi } from "./api-mock";
+import { me, mockApi } from "./api-mock";
 
 // Screen 23, personal profile: the member reads and changes their own display
 // zone and currency through /me/preferences. `null` restores the organisation
@@ -104,4 +104,70 @@ test("reachable from the account menu, without accessibility violation", async (
   expect(await seriousViolations(page)).toEqual([]);
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
   expect(await seriousViolations(page)).toEqual([]);
+});
+
+const guide = (page: Page) => page.getByRole("region", { name: "Bien démarrer selon vos rôles" });
+
+test("role guide combines production and review without global administration", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/settings");
+  const section = guide(page);
+  await expect(section.getByRole("heading", { name: "Production · Trigenys Insight" })).toBeVisible();
+  await expect(section.getByRole("heading", { name: "Relecture · toute l’organisation" })).toBeVisible();
+  await expect(section.getByRole("link", { name: "Mes tâches de production" })).toHaveAttribute("href", "/mine?product=insight");
+  await expect(section.getByRole("link", { name: "File de validation" })).toHaveAttribute("href", "/review");
+  await expect(section.getByText(/Ne validez jamais un contenu dont vous êtes l’auteur/)).toBeVisible();
+  await expect(section.getByRole("link", { name: "Gérer l’équipe et les rôles" })).toHaveCount(0);
+  await section.getByRole("link", { name: "Mes tâches de production" }).click();
+  await expect(page).toHaveURL(/\/mine\?product=insight$/);
+});
+
+test("operator-only guide does not offer approval or administration", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/me", (route) => route.fulfill({ json: { ...me, grants: [{ role: "operator", productId: "insight" }] } }));
+  await page.goto("/settings");
+  const section = guide(page);
+  await expect(section.getByRole("link", { name: "Mes tâches de production" })).toBeVisible();
+  await expect(section.getByRole("link", { name: "File de validation" })).toHaveCount(0);
+  await expect(section.getByRole("link", { name: "Gérer les produits" })).toHaveCount(0);
+});
+
+test("reviewer guide offers only review journeys", async ({ page }) => {
+  await mockApi(page, { reviewerOnly: true });
+  await page.goto("/settings");
+  const section = guide(page);
+  await expect(section.getByRole("link", { name: "File de validation" })).toBeVisible();
+  await expect(section.getByRole("link", { name: "Mes tâches de production" })).toHaveCount(0);
+  await expect(section.getByRole("link", { name: "Gérer l’équipe et les rôles" })).toHaveCount(0);
+});
+
+test("global admin guide includes organisation administration", async ({ page }) => {
+  await mockApi(page, { admin: true });
+  await page.goto("/settings");
+  const section = guide(page);
+  await expect(section.getByRole("link", { name: "Gérer l’équipe et les rôles" })).toHaveAttribute("href", "/team");
+  await expect(section.getByRole("link", { name: "Gérer les produits" })).toHaveAttribute("href", "/organisation");
+  await expect(section.getByRole("link", { name: "Mes tâches de production" })).toHaveAttribute("href", "/mine");
+  await expect(section.getByRole("link", { name: "File de validation" })).toHaveAttribute("href", "/review");
+});
+
+test("product admin guide stays within the assigned product", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/me", (route) => route.fulfill({ json: { ...me, grants: [{ role: "admin", productId: "insight" }] } }));
+  await page.goto("/settings");
+  const section = guide(page);
+  await expect(section.getByRole("heading", { name: "Administration · Trigenys Insight" })).toBeVisible();
+  await expect(section.getByRole("link", { name: "Mes tâches de production" })).toHaveAttribute("href", "/mine?product=insight");
+  await expect(section.getByRole("link", { name: "File de validation" })).toHaveAttribute("href", "/review?product=insight");
+  await expect(section.getByRole("link", { name: "Gérer les produits" })).toHaveCount(0);
+  await expect(section.getByRole("link", { name: "Gérer l’équipe et les rôles" })).toHaveCount(0);
+});
+
+test("member without grants receives guidance without links to restricted actions", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/me", (route) => route.fulfill({ json: { ...me, grants: [] } }));
+  await page.goto("/settings");
+  const section = guide(page);
+  await expect(section.getByText(/Aucun rôle attribué/)).toBeVisible();
+  await expect(section.getByRole("link")).toHaveCount(0);
 });

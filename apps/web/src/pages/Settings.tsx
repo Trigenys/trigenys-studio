@@ -87,6 +87,8 @@ export function SettingsPage({ me }: { me: Me }) {
         </div>
       </section>
 
+      <RoleGuide me={me} productNames={productNames} />
+
       {prefs.isPending ? <Loading label="Chargement de vos préférences…" /> : null}
       {prefs.isError ? <ErrorState error={prefs.error} retry={() => void prefs.refetch()} /> : null}
       {prefs.data ? <DisplayPreferences current={prefs.data} /> : null}
@@ -97,6 +99,50 @@ export function SettingsPage({ me }: { me: Me }) {
         <Link className="btn btn-sm" to="/alerts">Gérer mes notifications</Link>
       </section>
     </>
+  );
+}
+
+function scopedRoute(path: string, productId: string | null): string {
+  return productId === null ? path : path + "?" + new URLSearchParams({ product: productId }).toString();
+}
+
+// Guidance only: grants determine the journeys shown; the API still decides
+// which operations are permitted for a particular resource and pipeline state.
+function RoleGuide({ me, productNames }: { me: Me; productNames: ReadonlyMap<string, string> }) {
+  const grants = [...new Map(me.grants.map((g) => [JSON.stringify([g.role, g.productId]), g])).values()];
+  return (
+    <section className="card stack" aria-labelledby="set-role-guide">
+      <h2 id="set-role-guide">Bien démarrer selon vos rôles</h2>
+      {!grants.length ? (
+        <p className="muted">Aucun rôle attribué. Contactez un administrateur pour obtenir les accès nécessaires à votre mission.</p>
+      ) : (
+        <>
+          <p className="muted">Les parcours ci-dessous correspondent à vos accès actuels. Les droits et l’état de chaque contenu restent vérifiés par le serveur.</p>
+          {grants.map((g) => {
+            const scope = g.productId === null ? "toute l’organisation" : (productNames.get(g.productId) ?? "votre produit attribué");
+            const canProduce = g.role === "operator" || g.role === "admin";
+            const canApprove = g.role === "reviewer" || g.role === "admin";
+            const globalAdmin = g.role === "admin" && g.productId === null;
+            return (
+              <div className="stack" key={JSON.stringify([g.role, g.productId])}>
+                <h3>{ROLE_LABELS[g.role]} · {scope}</h3>
+                {canProduce ? <p>Consultez vos tâches assignées, préparez le contenu et ses sources, puis soumettez-le à la relecture.</p> : null}
+                {canApprove ? <p>Relisez la version soumise et prenez une décision motivée. Ne validez jamais un contenu dont vous êtes l’auteur.</p> : null}
+                {globalAdmin ? <p>Gérez les produits et les attributions de rôles selon les besoins de l’équipe, en conservant le moindre privilège.</p> : null}
+                {g.role === "admin" && !globalAdmin ? <p>Votre rôle d’administration est limité à ce produit. L’administration de l’organisation n’est pas incluse.</p> : null}
+                <div className="actions">
+                  {canProduce ? <Link className="btn btn-sm" to={scopedRoute("/mine", g.productId)}>Mes tâches de production</Link> : null}
+                  {canApprove ? <Link className="btn btn-sm" to={scopedRoute("/review", g.productId)}>File de validation</Link> : null}
+                  {globalAdmin ? <Link className="btn btn-sm" to="/team">Gérer l’équipe et les rôles</Link> : null}
+                  {globalAdmin ? <Link className="btn btn-sm" to="/organisation">Gérer les produits</Link> : null}
+                </div>
+              </div>
+            );
+          })}
+          <p className="muted">Règle des quatre yeux : la validation doit venir d’une personne distincte de l’auteur. La publication suit les contrôles et les autorisations du circuit éditorial.</p>
+        </>
+      )}
+    </section>
   );
 }
 
