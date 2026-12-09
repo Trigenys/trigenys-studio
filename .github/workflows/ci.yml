@@ -176,11 +176,8 @@ jobs:
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Fail if any impacted gate failed
-        run: |
-          echo "Impacted surfaces: ${{ needs.impact.outputs.surfaces }}"
-          echo "Required gates: ${{ needs.impact.outputs.gates }}"
-          if [ "${{ needs.impact.result }}" != "success" ]; then exit 1; fi
-          for r in "${{ needs.web.result }}" "${{ needs.visual-qa.result }}" "${{ needs.contracts.result }}" "${{ needs.api.result }}" "${{ needs.release-config.result }}" "${{ needs.mobile-android.result }}" "${{ needs.mobile-ios.result }}"; do
-            case "$r" in success|skipped) ;; *) exit 1 ;; esac
-          done
+      - name: Reconcile exact required CI outcomes
+        uses: EagleFox31/appfactory-project-automation/actions/impact-terminal@c140b876357474c2ab3f81dcca242b16e010f7a1
+        with:
+          needs_json: ${{ toJSON(needs) }}
+          policy_json: '{"impactJob":"impact","gateJobs":{"web":["web"],"visual-qa":["visual-qa"],"contracts":["contracts"],"api":["api"],"release-config":["release-config"],"mobile-android":["mobile-android"],"mobile-ios":["mobile-ios"]},"alwaysJobs":[]}'
