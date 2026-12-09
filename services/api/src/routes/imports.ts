@@ -1,9 +1,10 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { and, desc, eq, notLike, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ne, notLike, sql, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
 import { audited } from "../auth/audit.ts";
 import { assertAssignable, notificationChannels, queueAssignmentNotice } from "../alerts/assignment.ts";
 import { authorize } from "../auth/middleware.ts";
+import { decide } from "../auth/rbac.ts";
 import type { Db } from "../db/client.ts";
 import { IMPORT_ORIGINS, IMPORT_STATUSES, importItem, product, task, taskSource, type ImportOrigin } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
@@ -96,7 +97,17 @@ const importResource = async (c: Context<AppEnv>) => {
   const id = c.req.param("id") ?? "";
   const [row] = UUID.test(id) ? await c.var.db.select().from(importItem).where(eq(importItem.id, id)) : [];
   if (!row) throw new ProblemError(404, "Unknown import");
-  return { type: "import" as const, id: row.id };
+  return { type: "import" as const, id: row.id, productId: productOfOrigin(row.origin) };
+};
+// CMS articles belong to Trigenys Insight: reading, ignoring or synchronising
+// them needs a role there. Radar proposals are not tied to a product yet; the
+// link to a task is checked against the target product.
+const CMS_PRODUCT = "insight";
+const productOfOrigin = (origin: ImportOrigin) => (origin === "cms" ? CMS_PRODUCT : undefined);
+const syncResource = async (c: Context<AppEnv>) => {
+  const body = (await c.req.json().catch(() => ({}))) as { origin?: unknown };
+  const origin = body.origin ?? "all";
+  return { type: "import" as const, productId: origin === "cms" || origin === "all" ? CMS_PRODUCT : undefined };
 };
 const demoAllowed = (env: AppEnv["Bindings"]) => env.ALLOW_DEMO_IMPORTS === "true";
 const demoRef = (ref: string) => ref.startsWith("mock-");
@@ -214,7 +225,7 @@ const syncImports = createRoute({
   tags: ["imports"],
   summary: "Pull recent items from the CMS and/or the radar (upsert, never resets decisions)",
   security,
-  middleware: [authorize("content.write")] as const,
+  middleware: [authorize("content.write", syncResource)] as const,
   request: { body: jsonBody(SyncImportsSchema) },
   responses: {
     200: { description: "Per-origin counts", content: { "application/json": { schema: SyncReportSchema } } },
@@ -294,6 +305,7 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
     const where: SQL[] = [];
     if (!demoAllowed(c.env)) where.push(notLike(importItem.externalRef, "mock-%"));
     if (q.origin) where.push(eq(importItem.origin, q.origin));
+    if (!decide("content.read", c.var.principal!, { type: "import", productId: CMS_PRODUCT }).allowed) where.push(ne(importItem.origin, "cms"));
     if (q.status) where.push(eq(importItem.status, q.status));
     if (q.locale) where.push(sql`${importItem.payload}->>'locale' = ${q.locale}`);
     const rows = await c.var.db
@@ -356,7 +368,7 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
       if (item.status !== "new") throw new ProblemError(409, `Item already ${item.status}`);
       const [p] = await c.var.db.select({ id: product.id }).from(product).where(eq(product.id, body.productId));
       if (!p) throw new ProblemError(404, "Unknown product");
-      if (item.origin === "cms" && body.productId !== "insight") throw new ProblemError(409, "Insight CMS items belong to Trigenys Insight");
+      if (item.origin === "cms" && body.productId !== CMS_PRODUCT) throw new ProblemError(409, "Insight CMS items belong to Trigenys Insight");
       const title = body.title ?? item.title.slice(0, 200);
       const row = await audited(
         c.var.db,
