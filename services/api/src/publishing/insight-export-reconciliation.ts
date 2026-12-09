@@ -15,9 +15,10 @@ export type AccountObservation = {
   active: boolean;
 };
 type Disposition = "identity_conflict" | "unmatched_source" | "unmapped_channel" |
-  "observed_sent" | "existing_remote" | "unconfirmed_remote";
+  "observed_sent" | "existing_remote" | "unconfirmed_remote" | "blocked_scope_observed";
 const ref = (row: ExportObservation) => `${row.postId}:${row.locale}`;
-const key = (row: ExportObservation) => JSON.stringify([row.postId,row.locale,row.channel?.id ?? null]);
+const observedChannelId = (row: ExportObservation) => row.channelId === undefined ? row.channel?.id ?? null : row.channelId;
+const key = (row: ExportObservation) => JSON.stringify([row.postId,row.locale,observedChannelId(row)]);
 function index<T>(rows: readonly T[], getKey: (r: T) => string) {
   const groups = new Map<string,T[]>();
   for (const row of rows) {
@@ -56,8 +57,11 @@ export function assessInsightExports(
     const source = matches.length === 1 ? matches[0]! : null;
     const mappings = row.channel ? byAccount.get(row.channel.id) ?? [] : [];
     const mapping = !!row.channel && mappings.length === 1 && mappings[0]!.active && mappings[0]!.channel === row.channel.service;
+    const channelId = observedChannelId(row);
+    const blockedScope = row.state === "blocked" && !row.channel && !!channelId &&
+      !row.bufferPostId && !row.bufferStatus && !row.sourceURL;
     const conflict = !row.id || !Number.isSafeInteger(row.postId) || row.postId < 1 ||
-      !["fr","en"].includes(row.locale) || !row.channel?.id ||
+      !["fr","en"].includes(row.locale) || !channelId || (!!row.channel && row.channel.id !== channelId) || (!row.channel && !blockedScope) ||
       (byId.get(row.id)?.length ?? 0) > 1 || (byKey.get(key(row))?.length ?? 0) > 1 ||
       (!!row.bufferPostId && (byRemote.get(row.bufferPostId)?.length ?? 0) > 1) ||
       matches.length > 1 || mappings.length > 1;
@@ -67,9 +71,9 @@ export function assessInsightExports(
     const remoteEvidence = row.bufferStatus === "sent" ? "observed_sent" :
       row.bufferPostId ? "existing_remote" : "unconfirmed_remote";
     const disposition: Disposition = conflict ? "identity_conflict" :
-      !sourceMatched ? "unmatched_source" : !mapping ? "unmapped_channel" : remoteEvidence;
+      blockedScope ? "blocked_scope_observed" : !sourceMatched ? "unmatched_source" : !mapping ? "unmapped_channel" : remoteEvidence;
     return {
-      exportId: row.id, externalRef: ref(row), channelId: row.channel?.id ?? null,
+      exportId: row.id, externalRef: ref(row), channelId,
       taskId: sourceMatched ? source?.taskId ?? null : null,
       localState: row.state, observedRemoteStatus: row.bufferStatus,
       remoteEvidence, sourceMatched, mappingMatched: mapping, disposition,
