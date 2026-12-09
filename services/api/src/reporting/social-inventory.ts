@@ -21,6 +21,7 @@ export const SocialInventorySchema = z.object({
     existingRemote:count,
     unconfirmedRemote:count,
     identityConflicts:count,
+    blockedScopeObserved:count.optional(),
   }).optional(),
 });
 export type SocialInventory = z.infer<typeof SocialInventorySchema>;
@@ -35,9 +36,11 @@ export async function readSocialInventory(env:Bindings, productIds:string[], fet
     const {rows,total,observedAt} = await cms.listSocialExports();
     const accounts=new Map<string,SocialInventory["accounts"][number]>();
     for(const row of rows){
-      const key=row.channel?.id ?? "";
-      const account=accounts.get(key)??{accountRef:row.channel?.id??null,name:row.channel?.name??"Compte non renseigné",channel:row.channel?.service??"unknown",states:Object.create(null) as Record<string,number>};
-      if(account.channel !== (row.channel?.service??"unknown")) return null;
+      const observedId=row.channelId===undefined?row.channel?.id??null:row.channelId;
+      const providerConsistent=!!row.channel&&row.channel.id===observedId;
+      const key=JSON.stringify([providerConsistent?"provider":"unconfirmed",observedId]);
+      const account=accounts.get(key)??{accountRef:observedId,name:providerConsistent?row.channel!.name:observedId?"Canal non confirmé":"Compte non renseigné",channel:providerConsistent?row.channel!.service:"unknown",states:Object.create(null) as Record<string,number>};
+      if(account.channel !== (providerConsistent?row.channel!.service:"unknown")) return null;
       account.states[row.state]=(account.states[row.state]??0)+1;
       accounts.set(key,account);
     }
@@ -64,6 +67,7 @@ export async function readSocialInventory(env:Bindings, productIds:string[], fet
         existingRemote:assessed.filter(r=>r.remoteEvidence==="existing_remote").length,
         unconfirmedRemote:assessed.filter(r=>r.remoteEvidence==="unconfirmed_remote").length,
         identityConflicts:assessed.filter(r=>r.disposition==="identity_conflict").length,
+        blockedScopeObserved:assessed.filter(r=>r.disposition==="blocked_scope_observed").length,
       };
     } catch { /* Missing reconciliation is unknown, never zero or authority. */ }
     return result;
