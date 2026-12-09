@@ -303,3 +303,23 @@ describe("CMS public visibility provenance", () => {
     }
   });
 });
+
+describe("product scope of CMS items", () => {
+  it("an operator of another product sees only radar items and cannot read, ignore or sync Insight CMS items", async () => {
+    await h.db.insert(product).values([{ id: "atelier", name: "Atelier" }]).onConflictDoNothing();
+    const other = await h.signIn("atelier-operator@example.com");
+    await h.grant(await h.userIdOf(other), "operator", "atelier");
+
+    const seen = (await parse(await h.request("/imports?limit=200", {}, other))) as { origin: string }[];
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((i) => i.origin === "radar")).toBe(true);
+    expect(await parse(await h.request("/imports?origin=cms", {}, other))).toEqual([]);
+
+    const [cms] = (await list("?origin=cms")) as { id: string }[];
+    expect((await h.request(`/imports/${cms!.id}`, {}, other)).status).toBe(403);
+    expect((await post(`/imports/${cms!.id}/ignore`, {}, other)).status).toBe(403);
+    expect((await post("/imports/sync", { origin: "cms" }, other)).status).toBe(403);
+    expect((await post("/imports/sync", {}, other)).status).toBe(403);
+    expect((await post("/imports/sync", { origin: "radar" }, other)).status).toBe(200);
+  });
+});
