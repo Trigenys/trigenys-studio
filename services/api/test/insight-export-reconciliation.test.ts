@@ -38,3 +38,20 @@ describe("read-only Insight export reconciliation",()=>{
     expect(inspect([])).toEqual([]);
   });
 });
+
+describe("stored blocked scope observations",()=>{
+  const blocked:ExportObservation={...row,channelId:"channel-1",channel:null,state:"blocked",sourceURL:null,bufferPostId:null,bufferStatus:null};
+  it("observes exact blocked scope but never maps provider, source or authorizes retry",()=>{
+    expect(inspect([blocked])[0]).toMatchObject({channelId:"channel-1",disposition:"blocked_scope_observed",
+      sourceMatched:false,mappingMatched:false,taskId:null,publicationAuthorized:false,retryAuthorized:false});
+    expect(inspect([{...blocked,id:"other",channelId:"channel-2"},blocked]).map(x=>x.disposition))
+      .toEqual(["blocked_scope_observed","blocked_scope_observed"]);
+  });
+  it("preserves duplicate-scope conflicts and refuses inconsistent provider identity",()=>{
+    expect(inspect([blocked,{...row, id:"other"}]).every(x=>x.disposition==="identity_conflict")).toBe(true);
+    expect(inspect([{...row,channelId:"other"}])[0]).toMatchObject({disposition:"identity_conflict",mappingMatched:false});
+    expect(inspect([{...row,channelId:null}])[0]).toMatchObject({disposition:"identity_conflict",mappingMatched:false});
+    expect(inspect([{...blocked,channelId:undefined}])[0]?.disposition).toBe("identity_conflict");
+    expect(inspect([{...blocked,bufferStatus:"sent"}])[0]?.disposition).toBe("identity_conflict");
+  });
+});
