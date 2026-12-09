@@ -127,3 +127,35 @@ test("operator sees observed sent failure without retry authority", async ({ pag
   await expect(section.getByText("Aucun droit de relance ou de publication",{exact:false})).toBeVisible();
   await expect(section.getByRole("button")).toHaveCount(0);
 });
+
+
+test("stored blocked channel is shown separately without a provider mapping or action", async ({ page }) => {
+  await mockApi(page, { socialInventory: {
+    observedAt:"2026-12-09T08:00:00Z",complete:true,total:2,
+    accounts:[
+      {accountRef:"channel1",name:"Insight",channel:"linkedin",states:{draft:1}},
+      {accountRef:"channel1",name:"Canal non confirmé",channel:"unknown",states:{blocked:1}}
+    ],
+    reconciliation:{sourceMatched:1,mappingMatched:1,linkedExports:0,observedSent:0,
+      failedObservedSent:0,existingRemote:1,unconfirmedRemote:1,identityConflicts:0,blockedScopeObserved:1},
+  } });
+  await page.goto("/reports");
+  const section=page.getByRole("region",{name:"Inventaire des diffusions Insight"});
+  await expect(section.getByText("Réservations bloquées à canal identifié",{exact:false})).toBeVisible();
+  await expect(section.getByText("Canal fournisseur non confirmé, aucune diffusion autorisée.",{exact:false})).toBeVisible();
+  const blocked=section.locator(".kit-card").filter({has:page.getByRole("heading",{name:"Canal non confirmé — Fournisseur non confirmé"})});
+  await expect(blocked).toHaveCount(1);
+  await expect(blocked.getByText("Canal non confirmé",{exact:true})).toBeVisible();
+  await expect(blocked.getByRole("button")).toHaveCount(0);
+  await expect(blocked.getByText("Référence Buffer historique",{exact:false})).toHaveCount(0);
+});
+
+test("older inventory does not imply zero blocked reservations", async ({ page }) => {
+  await mockApi(page, { socialInventory: {
+    observedAt:"2026-12-09T08:00:00Z",complete:true,total:0,accounts:[],
+    reconciliation:{sourceMatched:0,mappingMatched:0,linkedExports:0,observedSent:0,
+      failedObservedSent:0,existingRemote:0,unconfirmedRemote:0,identityConflicts:0},
+  } });
+  await page.goto("/reports");
+  await expect(page.getByText("Détail des réservations bloquées indisponible.")).toBeVisible();
+});
