@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { authClient } from "../api/client";
 import { useMe } from "../api/queries";
+import { demoAvailable, startDemo } from "../demo/flag";
 import { BrandLockup } from "../components/Brand";
 import { HelixMark } from "../components/HelixMark";
 import { DocumentIcon, EditorialIcon, EngineeringIcon, MoonIcon, RadarIcon, ShieldIcon, SunIcon } from "../components/icons";
@@ -128,6 +129,11 @@ export function LoginPage() {
             Utiliser une passkey
           </button>
           <p className="login-help">Pas encore d’accès ? Adressez-vous à un administrateur Trigenys.</p>
+          {demoAvailable() && (
+            <button type="button" className="login-demo" onClick={startDemo}>
+              Explorer avec un compte de démonstration
+            </button>
+          )}
           <p role="status" aria-live="polite" className="login-status">
             {status.kind === "sent" ? `Lien envoyé à ${status.email}. Il est valable 15 minutes.` : null}
             {status.kind === "error" ? status.message : null}

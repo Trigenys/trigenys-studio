@@ -145,3 +145,13 @@ test("reviewer rejects from the task page", async ({ page }) => {
   await page.getByRole("link", { name: "Kits de marque" }).click();
   await expect(page).toHaveURL(/\/brand-kits\?product=insight$/);
 });
+
+test("the local demo account opens Ma journée from the login page, without any API", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" }); // the login card floats: Playwright cannot click a moving target
+  await page.goto("/login");
+  await page.getByRole("button", { name: /compte de démonstration/i }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\/today$/);
+});

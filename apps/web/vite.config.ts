@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import openapi from "../../packages/contracts/openapi.json" with { type: "json" };
@@ -18,6 +19,8 @@ const apiPrefixes = [
 
 export default defineConfig({
   plugins: [react()],
+  // The local demo account runs e2e/api-mock.ts in the browser (src/demo); node:crypto has no browser build.
+  resolve: { alias: { "node:crypto": fileURLToPath(new URL("./src/demo/crypto-shim.ts", import.meta.url)) } },
   server: {
     proxy: Object.fromEntries(
       apiPrefixes.map((p) => [
