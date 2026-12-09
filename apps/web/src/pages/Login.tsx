@@ -115,14 +115,17 @@ export function LoginPage() {
           <form onSubmit={sendLink} className="stack">
             <label htmlFor="email">Adresse e-mail</label>
             <input
-              onFocus={startAutofill}
+              onPointerDown={startAutofill}
               id="email"
               type="email"
               name="email"
               autoComplete="email webauthn"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                startAutofill();
+                setEmail(e.target.value);
+              }}
               disabled={busy}
             />
             <button type="submit" className="btn btn-primary" disabled={busy}>
