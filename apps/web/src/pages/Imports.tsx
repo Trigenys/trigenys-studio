@@ -51,14 +51,22 @@ export function ImportsPage({ me }: { me: Me }) {
       ) : null}
 
       <nav className="product-filter" aria-label="Origine">
-        {chip("Toutes les origines", { ...filters, origin: undefined, locale: undefined }, !filters.origin)}
+        {chip("Toutes les origines", { ...filters, origin: undefined, locale: undefined, cmsVisibility: undefined }, !filters.origin)}
         {chip("CMS Insight", { ...filters, origin: "cms", locale: filters.locale ?? "fr" }, filters.origin === "cms")}
-        {chip("Radar", { ...filters, origin: "radar", locale: undefined }, filters.origin === "radar")}
+        {chip("Radar", { ...filters, origin: "radar", locale: undefined, cmsVisibility: undefined }, filters.origin === "radar")}
       </nav>
       {filters.origin === "cms" ? (
         <nav className="product-filter" aria-label="Langue du CMS">
           {chip("Français", { ...filters, locale: "fr" }, filters.locale === "fr")}
           {chip("English", { ...filters, locale: "en" }, filters.locale === "en")}
+        </nav>
+      ) : null}
+      {filters.origin === "cms" ? (
+        <nav className="product-filter" aria-label="Visibilité publique du CMS">
+          {chip("Toutes les visibilités", { ...filters, cmsVisibility: undefined }, !filters.cmsVisibility)}
+          {chip("Public", { ...filters, cmsVisibility: "public" }, filters.cmsVisibility === "public")}
+          {chip("Non public", { ...filters, cmsVisibility: "private" }, filters.cmsVisibility === "private")}
+          {chip("Inconnue", { ...filters, cmsVisibility: "unknown" }, filters.cmsVisibility === "unknown")}
         </nav>
       ) : null}
       <nav className="product-filter" aria-label="Statut">
@@ -93,7 +101,7 @@ function ImportCard({ item, me, writer }: { item: ImportItem; me: Me; writer: bo
   const [productId, setProductId] = useState("");
   const preferred = item.origin === "cms" ? "insight" : (item.payload as { vertical?: string | null }).vertical;
   const selected = writable.some((p) => p.id === productId) ? productId : (writable.find((p) => p.id === preferred)?.id ?? writable[0]?.id ?? "");
-  const payload = item.payload as { angle?: string | null; format?: string | null; vertical?: string | null; score?: number | null; locale?: string; status?: string };
+  const payload = item.payload as { angle?: string | null; format?: string | null; vertical?: string | null; score?: number | null; locale?: string; status?: string; isPublic?: unknown };
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -106,10 +114,17 @@ function ImportCard({ item, me, writer }: { item: ImportItem; me: Me; writer: bo
       <p className="muted">
         {ORIGIN_LABELS[item.origin]} · {item.origin === "cms" && payload.status === "published" && item.url ? "publié" : item.origin === "cms" ? "mis à jour" : "observé"} le {dateFmt.format(new Date(item.observedAt))} · {STATUS_LABELS[item.status]}
         {item.origin === "cms" && payload.locale ? ` · ${payload.locale.toUpperCase()}` : ""}
-        {item.origin === "cms" && payload.status === "draft" ? " · Brouillon CMS" : ""}
+        {item.origin === "cms" && payload.status === "draft" ? " · Dernière révision : Brouillon CMS" : ""}
+        {item.origin === "cms" && payload.status === "published" ? " · Dernière révision : publiée" : ""}
         {payload.vertical ? ` · ${payload.vertical}` : ""}
         {typeof payload.score === "number" ? ` · score ${Math.round(payload.score)}` : ""}
       </p>
+      {item.origin === "cms" ? (
+        <p className="muted">
+          Visibilité publique observée : {payload.isPublic === true ? "publique" : payload.isPublic === false ? "non publique" : "inconnue"}.
+          {" "}La visibilité observée et la dernière révision sont indépendantes.
+        </p>
+      ) : null}
       <h2>
         {item.url ? (
           <a href={item.url} target="_blank" rel="noreferrer">
