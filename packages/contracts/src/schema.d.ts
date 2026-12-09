@@ -8721,6 +8721,7 @@ export interface components {
                     existingRemote: number;
                     unconfirmedRemote: number;
                     identityConflicts: number;
+                    blockedScopeObserved?: number;
                 };
             } | null;
             weeklyEvidence?: {

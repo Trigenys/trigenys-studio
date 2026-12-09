@@ -80,6 +80,7 @@ export type CmsSocialExport = {
   postId: number;
   locale: "fr" | "en";
   channel: { id: string; service: string; name: string } | null;
+  channelId?: string | null;
   state: string;
   bufferPostId: string | null;
   bufferStatus: string | null;

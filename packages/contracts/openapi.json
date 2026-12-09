@@ -3617,6 +3617,10 @@
                   "identityConflicts": {
                     "type": "integer",
                     "minimum": 0
+                  },
+                  "blockedScopeObserved": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 },
                 "required": [

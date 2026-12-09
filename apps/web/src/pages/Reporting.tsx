@@ -260,18 +260,19 @@ function SocialInventory({ inventory, admin }: { inventory: EditorialReport["soc
         <p>Articles sources concordants : <strong>{inventory.reconciliation.sourceMatched} / {inventory.total}</strong></p>
         <p>Comptes associés : <strong>{inventory.reconciliation.mappingMatched} / {inventory.total}</strong> · Exports liés à une tâche : <strong>{inventory.reconciliation.linkedExports}</strong></p>
         <p>Statut distant envoyé observé : <strong>{inventory.reconciliation.observedSent}</strong> · Identifiant distant existant (hors envoyés) : <strong>{inventory.reconciliation.existingRemote}</strong> · État distant non confirmé : <strong>{inventory.reconciliation.unconfirmedRemote}</strong></p>
+        {inventory.reconciliation.blockedScopeObserved !== undefined ? <p>Réservations bloquées à canal identifié : <strong>{inventory.reconciliation.blockedScopeObserved}</strong> · Canal fournisseur non confirmé, aucune diffusion autorisée.</p> : <p className="muted">Détail des réservations bloquées indisponible.</p>}
         {inventory.reconciliation.failedObservedSent > 0 ? <p role="status">Attention : {inventory.reconciliation.failedObservedSent} échec(s) local(aux) avec statut distant envoyé. Ne pas relancer.</p> : null}
         {inventory.reconciliation.identityConflicts > 0 ? <p role="status">Conflits d'identité : {inventory.reconciliation.identityConflicts}. À vérifier.</p> : null}
         <p className="muted">Relevé borné non transactionnel, en lecture seule. Aucun droit de relance ou de publication ; absence de preuve ne signifie pas absence de diffusion.</p>
       </section> : <p className="muted">Rapprochement détaillé indisponible.</p>}
       {mappings.isError ? <p role="status">Rapprochement Studio indisponible.</p> : null}
       {inventory.accounts.map(a => {
-        const match = a.accountRef ? mappings.data?.find(m => m.provider === "buffer" && m.externalRef === a.accountRef && m.channel === a.channel) : undefined;
-        const label = !a.accountRef ? "Référence absente" : mappings.isPending ? "Rapprochement en cours" : mappings.isError ? "Rapprochement indisponible" : match ? (match.active ? "Relié dans Studio" : "Inactif dans Studio") : "Non relié dans Studio";
-        return <div className="kit-card" key={a.accountRef ?? "unmapped"}>
-          <h3>{a.name} — {CHANNEL_LABELS[a.channel] ?? a.channel}</h3>
+        const match = a.accountRef && a.channel !== "unknown" ? mappings.data?.find(m => m.provider === "buffer" && m.externalRef === a.accountRef && m.channel === a.channel) : undefined;
+        const label = !a.accountRef ? "Référence absente" : a.channel === "unknown" ? "Canal non confirmé" : mappings.isPending ? "Rapprochement en cours" : mappings.isError ? "Rapprochement indisponible" : match ? (match.active ? "Relié dans Studio" : "Inactif dans Studio") : "Non relié dans Studio";
+        return <div className="kit-card" key={JSON.stringify([a.channel,a.accountRef])}>
+          <h3>{a.name} — {a.channel === "unknown" ? "Fournisseur non confirmé" : CHANNEL_LABELS[a.channel] ?? a.channel}</h3>
           <p><span className="chip">{label}</span></p>
-          {admin && a.accountRef ? <p className="muted">Référence Buffer historique : {a.accountRef}</p> : null}
+          {admin && a.accountRef ? <p className="muted">{a.channel === "unknown" ? "Identifiant de canal stocké" : "Référence Buffer historique"} : {a.accountRef}</p> : null}
           <p>{Object.entries(a.states).map(([state,count]) => <span className="chip" key={state}>{states[state] ?? state} : {count}</span>)}</p>
         </div>;
       })}
