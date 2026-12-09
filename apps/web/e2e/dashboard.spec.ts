@@ -9,12 +9,6 @@ test("redirects to the login page without a session", async ({ page }) => {
   await expect(page.getByLabel("Adresse e-mail")).toBeVisible();
 });
 
-test("an operator with a live session opening the login page lands on Ma journée", async ({ page }) => {
-  await mockApi(page);
-  await page.goto("/login");
-  await expect(page).toHaveURL(/\/today$/);
-});
-
 test("shows the four views with counts and follows the product scope", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");

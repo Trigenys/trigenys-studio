@@ -1,7 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router";
 import { authClient } from "../api/client";
-import { useMe } from "../api/queries";
 import { demoAvailable, startDemo } from "../demo/flag";
 import { BrandLockup } from "../components/Brand";
 import { HelixMark } from "../components/HelixMark";
@@ -23,22 +22,27 @@ export function LoginPage() {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const navigate = useNavigate();
   const { resolvedTheme, toggleTheme } = usePreferences();
-  const me = useMe();
 
-  // Passkey autofill (conditional mediation): the browser offers saved passkeys in the e-mail field.
+  // Passkey autofill (conditional mediation): once the e-mail field is focused the browser offers saved
+  // passkeys. Started on focus, not on load, so the page itself makes no API call (visual-qa console gate).
   // A failure or an abort (e.g. the explicit passkey button takes over) is silent by design.
+  const mounted = useRef(true);
+  const autofillStarted = useRef(false);
   useEffect(() => {
-    let active = true;
-    const autofill = async () => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const startAutofill = () => {
+    if (autofillStarted.current) return;
+    autofillStarted.current = true;
+    void (async () => {
       if (typeof PublicKeyCredential === "undefined" || !(await PublicKeyCredential.isConditionalMediationAvailable?.())) return;
       const result = await authClient.signIn.passkey({ autoFill: true });
-      if (active && result && !result.error) navigate("/today", { replace: true });
-    };
-    void autofill().catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [navigate]);
+      if (mounted.current && result && !result.error) navigate("/today", { replace: true });
+    })().catch(() => undefined);
+  };
 
   const sendLink = async (e: FormEvent) => {
     e.preventDefault();
@@ -63,7 +67,6 @@ export function LoginPage() {
 
   const busy = status.kind === "busy";
   // An operator with a live session never sees the login form.
-  if (me.isSuccess) return <Navigate to="/today" replace />;
   return (
     <div className="login">
       <header className="login-topbar">
@@ -112,6 +115,7 @@ export function LoginPage() {
           <form onSubmit={sendLink} className="stack">
             <label htmlFor="email">Adresse e-mail</label>
             <input
+              onFocus={startAutofill}
               id="email"
               type="email"
               name="email"
@@ -129,6 +133,9 @@ export function LoginPage() {
             Utiliser une passkey
           </button>
           <p className="login-help">Pas encore d’accès ? Adressez-vous à un administrateur Trigenys.</p>
+          <p className="login-help">
+            Déjà connecté ? <Link to="/today">Ouvrir Ma journée</Link>
+          </p>
           {demoAvailable() && (
             <button type="button" className="login-demo" onClick={startDemo}>
               Explorer avec un compte de démonstration

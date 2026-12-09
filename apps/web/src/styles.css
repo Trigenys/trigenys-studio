@@ -429,6 +429,7 @@ img { max-width: 100%; }
 }
 .login-card .btn { min-height: 44px; border-radius: 12px; font-size: 15px; font-weight: 500; justify-content: center; }
 .login-help { margin: 4px 0 0; font-size: 13px; line-height: 1.5; text-align: center; color: var(--muted); text-wrap: pretty; }
+.login-help a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .login-demo { align-self: center; margin-top: 2px; padding: 8px 14px; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; transition: color 0.15s ease, border-color 0.15s ease; }
 .login-demo:hover { color: var(--text); border-color: var(--text); }
 /* The live region stays in the DOM (so it is announced) but takes no room while empty. */
