@@ -64,6 +64,9 @@ test("CMS inventory separates latest revision from observed public visibility an
   ];
   const queries: URLSearchParams[] = [];
   await page.route(/\/imports(\?.*)?$/, (route) => {
+    // Match the shared mock convention: let Vite serve page navigation.
+    if (route.request().resourceType() === "document") return route.continue();
+    if (route.request().method() !== "GET") return route.fallback();
     const q = new URL(route.request().url()).searchParams;
     queries.push(q);
     const visibility = q.get("cmsVisibility");
