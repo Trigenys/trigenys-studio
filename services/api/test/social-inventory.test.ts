@@ -25,6 +25,20 @@ describe("stored social inventory",()=>{
     expect(result).toMatchObject({complete:true,total:1,accounts:[{accountRef:"channel1",states:{failed:1}}]});
     expect(result).not.toHaveProperty("reconciliation");
   });
+  it("separates stored blocked scopes from verified provider metadata without extra calls",async()=>{
+    let requests=0;
+    const result=await readSocialInventory(env,["insight"],async()=>{
+      requests++;
+      return Response.json(payload([row,{...row,id:"00000000-0000-4000-8000-000000000002",
+        postId:2,state:"blocked",channel:null,channelId:"channel1",bufferPostId:null,bufferStatus:null,sourceURL:null}]));
+    });
+    expect(requests).toBe(1);
+    expect(result?.accounts).toEqual(expect.arrayContaining([
+      expect.objectContaining({accountRef:"channel1",channel:"linkedin",states:{failed:1}}),
+      expect.objectContaining({accountRef:"channel1",channel:"unknown",states:{blocked:1}})
+    ]));
+    expect(result?.accounts).toHaveLength(2);
+  });
   it("does not report a malformed or partial inventory as a successful read",async()=>{
     expect(await readSocialInventory(env,["insight"],async()=>Response.json(payload([row],2)))).toBeNull();
     expect(await readSocialInventory(env,["insight"],async()=>new Response("",{status:403}))).toBeNull();
@@ -52,7 +66,7 @@ describe("stored social inventory",()=>{
       expect(requests).toBe(1);
       expect(result?.accounts).toEqual(expect.arrayContaining([expect.objectContaining({accountRef:null})]));
       expect(result?.reconciliation).toEqual({sourceMatched:1,mappingMatched:1,linkedExports:0,observedSent:1,
-        failedObservedSent:1,existingRemote:0,unconfirmedRemote:1,identityConflicts:1});
+        failedObservedSent:1,existingRemote:0,unconfirmedRemote:1,identityConflicts:1,blockedScopeObserved:0});
       expect(await h.db.select().from(importItem)).toEqual(before);
       expect(await h.db.select().from(task)).toHaveLength(0);
     }finally{await h.close()}
