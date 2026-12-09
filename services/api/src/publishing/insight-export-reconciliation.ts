@@ -55,9 +55,9 @@ export function assessInsightExports(
   return exports.map(row => {
     const matches = byImport.get(ref(row)) ?? [];
     const source = matches.length === 1 ? matches[0]! : null;
-    const mappings = row.channel ? byAccount.get(row.channel.id) ?? [] : [];
-    const mapping = !!row.channel && mappings.length === 1 && mappings[0]!.active && mappings[0]!.channel === row.channel.service;
     const channelId = observedChannelId(row);
+    const mappings = row.channel && row.channel.id === channelId ? byAccount.get(row.channel.id) ?? [] : [];
+    const mapping = !!row.channel && mappings.length === 1 && mappings[0]!.active && mappings[0]!.channel === row.channel.service;
     const blockedScope = row.state === "blocked" && !row.channel && !!channelId &&
       !row.bufferPostId && !row.bufferStatus && !row.sourceURL;
     const conflict = !row.id || !Number.isSafeInteger(row.postId) || row.postId < 1 ||
