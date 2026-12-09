@@ -67,7 +67,11 @@ export async function readSocialInventory(env:Bindings, productIds:string[], fet
         existingRemote:assessed.filter(r=>r.remoteEvidence==="existing_remote").length,
         unconfirmedRemote:assessed.filter(r=>r.remoteEvidence==="unconfirmed_remote").length,
         identityConflicts:assessed.filter(r=>r.disposition==="identity_conflict").length,
-        blockedScopeObserved:assessed.filter(r=>r.disposition==="blocked_scope_observed").length,
+        // Older or mixed upstream rows may omit the new scope field.
+        // Do not turn missing observations into an apparently measured zero.
+        ...(rows.every(r=>r.channelId!==undefined)?{
+          blockedScopeObserved:assessed.filter(r=>r.disposition==="blocked_scope_observed").length,
+        }:{}),
       };
     } catch { /* Missing reconciliation is unknown, never zero or authority. */ }
     return result;
