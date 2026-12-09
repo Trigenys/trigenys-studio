@@ -9535,6 +9535,19 @@
             "required": false,
             "name": "locale",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "public",
+                "private",
+                "unknown"
+              ]
+            },
+            "required": false,
+            "name": "cmsVisibility",
+            "in": "query"
           }
         ],
         "responses": {
