@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { authClient } from "../api/client";
+import { demoAvailable, startDemo } from "../demo/flag";
 import { BrandLockup } from "../components/Brand";
 import { HelixMark } from "../components/HelixMark";
-import { DocumentIcon, EditorialIcon, EngineeringIcon, MoonIcon, RadarIcon, SunIcon } from "../components/icons";
+import { DocumentIcon, EditorialIcon, EngineeringIcon, MoonIcon, RadarIcon, ShieldIcon, SunIcon } from "../components/icons";
 import { usePreferences } from "../theme/preferences";
 
 /** The four workspaces of the shell (see nav-config). */
@@ -21,6 +22,27 @@ export function LoginPage() {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const navigate = useNavigate();
   const { resolvedTheme, toggleTheme } = usePreferences();
+
+  // Passkey autofill (conditional mediation): once the e-mail field is focused the browser offers saved
+  // passkeys. Started on focus, not on load, so the page itself makes no API call (visual-qa console gate).
+  // A failure or an abort (e.g. the explicit passkey button takes over) is silent by design.
+  const mounted = useRef(true);
+  const autofillStarted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const startAutofill = () => {
+    if (autofillStarted.current) return;
+    autofillStarted.current = true;
+    void (async () => {
+      if (typeof PublicKeyCredential === "undefined" || !(await PublicKeyCredential.isConditionalMediationAvailable?.())) return;
+      const result = await authClient.signIn.passkey({ autoFill: true });
+      if (mounted.current && result && !result.error) navigate("/today", { replace: true });
+    })().catch(() => undefined);
+  };
 
   const sendLink = async (e: FormEvent) => {
     e.preventDefault();
@@ -44,21 +66,24 @@ export function LoginPage() {
   };
 
   const busy = status.kind === "busy";
+  // An operator with a live session never sees the login form.
   return (
     <div className="login">
       <header className="login-topbar">
-        <span className="login-brand">
-          <HelixMark size="sm" columns={8} animated={false} />
-          <BrandLockup />
-        </span>
-        <button
-          type="button"
-          className="topbar-icon-btn"
-          onClick={toggleTheme}
-          aria-label={resolvedTheme === "dark" ? "Activer le thème clair" : "Activer le thème sombre"}
-        >
-          {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
-        </button>
+        <div className="login-bar-inner">
+          <span className="login-brand">
+            <HelixMark size="sm" columns={8} animated={false} />
+            <BrandLockup />
+          </span>
+          <button
+            type="button"
+            className="login-theme-btn"
+            onClick={toggleTheme}
+            aria-label={resolvedTheme === "dark" ? "Activer le thème clair" : "Activer le thème sombre"}
+          >
+            {resolvedTheme === "dark" ? <SunIcon size={16} /> : <MoonIcon size={16} />}
+          </button>
+        </div>
       </header>
       <main className="login-center" id="main">
         <div className="login-hero">
@@ -90,13 +115,17 @@ export function LoginPage() {
           <form onSubmit={sendLink} className="stack">
             <label htmlFor="email">Adresse e-mail</label>
             <input
+              onPointerDown={startAutofill}
               id="email"
               type="email"
               name="email"
               autoComplete="email webauthn"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                startAutofill();
+                setEmail(e.target.value);
+              }}
               disabled={busy}
             />
             <button type="submit" className="btn btn-primary" disabled={busy}>
@@ -106,9 +135,15 @@ export function LoginPage() {
           <button type="button" className="btn" onClick={usePasskey} disabled={busy}>
             Utiliser une passkey
           </button>
-          <p className="login-link">
-            <Link to="/today">Déjà connecté ? Ouvrir Ma journée</Link>
+          <p className="login-help">Pas encore d’accès ? Adressez-vous à un administrateur Trigenys.</p>
+          <p className="login-help">
+            Déjà connecté ? <Link to="/today">Ouvrir Ma journée</Link>
           </p>
+          {demoAvailable() && (
+            <button type="button" className="login-demo" onClick={startDemo}>
+              Explorer avec un compte de démonstration
+            </button>
+          )}
           <p role="status" aria-live="polite" className="login-status">
             {status.kind === "sent" ? `Lien envoyé à ${status.email}. Il est valable 15 minutes.` : null}
             {status.kind === "error" ? status.message : null}
@@ -116,8 +151,13 @@ export function LoginPage() {
         </section>
       </main>
       <footer className="login-foot">
-        <span>Authentification sécurisée Better Auth</span>
-        <span>Accès réservé aux opérateurs autorisés Trigenys</span>
+        <div className="login-bar-inner">
+          <span className="login-foot-secure">
+            <ShieldIcon size={13} />
+            Connexion sans mot de passe, sur liaison chiffrée
+          </span>
+          <span>Accès réservé aux opérateurs autorisés Trigenys</span>
+        </div>
       </footer>
     </div>
   );

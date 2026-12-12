@@ -1,3 +1,5 @@
+// Must stay first: on a local demo session it patches fetch before the clients below capture it (empty in production).
+import "../demo/boot";
 import { passkeyClient } from "@better-auth/passkey/client";
 import { createStudioClient, type Problem } from "@trigenys/studio-contracts";
 import { createAuthClient } from "better-auth/react";
