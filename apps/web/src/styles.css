@@ -640,3 +640,4 @@ meter { vertical-align: middle; min-width: 120px; }
   .inbox { grid-template-columns: minmax(0, 1fr); }
   .inbox-pane { position: static; }
 }
+.chip-icon { display: inline-flex; align-items: center; gap: 5px; }

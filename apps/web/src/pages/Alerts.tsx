@@ -1,5 +1,6 @@
 import type { Alert, Me, NotificationPreference } from "@trigenys/studio-contracts";
 import { useState } from "react";
+import { AlertTriangleIcon, CheckCircleIcon, LockIcon, MailIcon, PencilIcon, ShieldIcon } from "../components/icons";
 import { Link, useSearchParams } from "react-router";
 import {
   useAcknowledgeAlert,
@@ -33,6 +34,8 @@ const PRIORITIES: Alert["priority"][] = ["p1", "p2", "p3"];
 
 const stateOf = (v: string | null): StateFilter => (STATES.some((s) => s.value === v) ? (v as StateFilter) : "active");
 const priorityOf = (v: string | null): Alert["priority"] | undefined => (PRIORITIES.includes(v as Alert["priority"]) ? (v as Alert["priority"]) : undefined);
+
+const KIND_ICONS = { task_blocked: LockIcon, content_fix: PencilIcon, approval_required: ShieldIcon, publication_failed: AlertTriangleIcon } as const;
 
 const shortFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
 
@@ -150,7 +153,10 @@ export function AlertsPage({ me }: { me: Me }) {
                   onClick={() => setSelectedId(a.id)}
                 >
                   <span className={`inbox-avatar priority-${a.priority}`} aria-hidden="true">
-                    {productName(a.productId).slice(0, 2).toUpperCase()}
+                    {(() => {
+                      const KindIcon = KIND_ICONS[a.kind];
+                      return <KindIcon size={18} />;
+                    })()}
                   </span>
                   <span className="inbox-text">
                     <span className="inbox-title">{a.title}</span>
@@ -170,9 +176,15 @@ export function AlertsPage({ me }: { me: Me }) {
             <aside className="inbox-pane" aria-label="Détail de l'alerte">
               <div className="actions">
                 <span className={`chip chip-state priority-${selected.priority}`}>{PRIORITY_LABELS[selected.priority]}</span>
-                <span className="chip">{KIND_LABELS[selected.kind]}</span>
+                <span className="chip chip-icon">
+                  {(() => {
+                    const KindIcon = KIND_ICONS[selected.kind];
+                    return <KindIcon size={14} />;
+                  })()}
+                  {KIND_LABELS[selected.kind]}
+                </span>
                 <span className={`chip chip-state state-${selected.state}`}>{STATE_LABELS[selected.state]}</span>
-                {selected.emailStatus === "failed" ? <span className="chip chip-state state-failed">E-mail non remis</span> : null}
+                {selected.emailStatus === "failed" ? <span className="chip chip-state state-failed chip-icon"><MailIcon size={14} />E-mail non remis</span> : null}
               </div>
               <h2>{selected.title}</h2>
               <p>{selected.detail}</p>
@@ -192,6 +204,7 @@ export function AlertsPage({ me }: { me: Me }) {
                     disabled={acknowledge.isPending && acknowledge.variables === selected.id}
                     onClick={() => acknowledge.mutate(selected.id)}
                   >
+                    <CheckCircleIcon size={16} />
                     Acquitter
                   </button>
                 ) : null}
