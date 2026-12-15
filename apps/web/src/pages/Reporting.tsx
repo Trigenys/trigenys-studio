@@ -141,10 +141,8 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
           <span className="v3-kpi-sub">Réseaux sociaux reliés</span>
         </div>
       </div>
-      <section className="card report-wide" aria-labelledby="charts-title">
-        <h2 id="charts-title">Graphiques</h2>
-        <div className="report-grid">
-          <BarChart
+      <div className="chart-grid">
+        <section className="card"><BarChart
             title="Tâches par produit"
             unit="nombre de tâches"
             series={[
@@ -153,8 +151,8 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
               { key: "late", label: "En retard", color: "var(--danger)" },
             ]}
             rows={taskRows}
-          />
-          <BarChart
+          /></section>
+        <section className="card"><BarChart
             title="Diffusions par réseau"
             unit="nombre de publications"
             series={[
@@ -163,9 +161,8 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
               { key: "failed", label: "Échouées", color: "var(--danger)" },
             ]}
             rows={netRows}
-          />
-        </div>
-      </section>
+          /></section>
+      </div>
       <section className="card" aria-labelledby="ops-title">
         <h2 id="ops-title">
           Comptages opérationnels <span className="chip">calculé depuis Studio</span>

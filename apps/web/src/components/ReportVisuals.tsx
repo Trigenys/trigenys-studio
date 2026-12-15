@@ -76,16 +76,17 @@ export function ProductBadge({ name, id, size = 22 }: { name: string; id: string
 export type BarSeries = { key: string; label: string; color: string };
 export type BarRow = { label: string; icon?: ReactNode; values: Record<string, number> };
 
-// Horizontal grouped bars on one linear axis starting at zero (counts, no dual axis).
+// One stacked horizontal bar per row on a shared linear scale from zero (counts, one axis).
 export function BarChart({ title, unit, series, rows }: { title: string; unit: string; series: BarSeries[]; rows: BarRow[] }) {
-  const max = Math.max(1, ...rows.flatMap((r) => series.map((s) => r.values[s.key] ?? 0)));
+  const total = (r: BarRow) => series.reduce((n, s) => n + (r.values[s.key] ?? 0), 0);
+  const max = Math.max(1, ...rows.map(total));
   const summary =
     `${title}. ` + rows.map((r) => `${r.label} : ${series.map((s) => `${r.values[s.key] ?? 0} ${s.label.toLowerCase()}`).join(", ")}`).join(" ; ");
   return (
     <figure className="bar-chart" role="img" aria-label={summary}>
       <figcaption>
         <strong>{title}</strong>
-        <span className="muted"> ({unit})</span>
+        <span className="muted"> · {unit}</span>
       </figcaption>
       <ul className="bar-legend" aria-hidden="true">
         {series.map((s) => (
@@ -102,17 +103,19 @@ export function BarChart({ title, unit, series, rows }: { title: string; unit: s
               {r.icon}
               {r.label}
             </span>
-            <div className="bar-tracks">
-              {series.map((s) => {
-                const v = r.values[s.key] ?? 0;
-                return (
-                  <div className="bar-track" key={s.key} title={`${r.label} — ${s.label} : ${v}`}>
-                    <span className="bar-fill" style={{ width: `${(v / max) * 100}%`, background: s.color }} />
-                    <span className="bar-val">{v}</span>
-                  </div>
-                );
-              })}
+            <div className="bar-track">
+              <div className="bar-stack" style={{ width: `${(total(r) / max) * 100}%` }}>
+                {series.map((s) => {
+                  const v = r.values[s.key] ?? 0;
+                  return v > 0 ? (
+                    <span key={s.key} className="bar-seg" style={{ flexGrow: v, background: s.color }} title={`${r.label} — ${s.label} : ${v}`}>
+                      {v}
+                    </span>
+                  ) : null;
+                })}
+              </div>
             </div>
+            <span className="bar-total">{total(r)}</span>
           </div>
         ))}
       </div>
