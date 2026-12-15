@@ -81,16 +81,15 @@ test("each user sets their e-mail preference per kind, from the defaults", async
   await page.getByText("Mes notifications par e-mail").click();
   const prefs = page.getByRole("list", { name: "Préférences" });
   await expect(prefs.getByRole("listitem")).toHaveCount(4);
-  const approval = page.getByLabel("Approbation requise");
-  await expect(approval).toHaveValue("immediate");
-  const blocked = page.getByLabel("Tâche bloquée");
-  await expect(blocked).toHaveValue("off");
+  const on = (name: string) => page.getByRole("group", { name }).getByRole("button", { name: "E-mail immédiat" });
+  await expect(on("Approbation requise")).toHaveAttribute("aria-pressed", "true");
+  await expect(on("Tâche bloquée")).toHaveAttribute("aria-pressed", "false");
   const row = prefs.getByRole("listitem").filter({ hasText: "Tâche bloquée" });
   await expect(row.getByText("par défaut")).toBeVisible();
-  await blocked.selectOption("immediate");
-  await expect(blocked).toHaveValue("immediate");
+  await on("Tâche bloquée").click();
+  await expect(on("Tâche bloquée")).toHaveAttribute("aria-pressed", "true");
   await expect(row.getByText("réglé par vous")).toBeVisible();
-  await expect(approval).toHaveValue("immediate");
+  await expect(on("Approbation requise")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("only an admin can trigger a reconciliation and reads its report", async ({ page }) => {

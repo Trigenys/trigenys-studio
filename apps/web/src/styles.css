@@ -641,3 +641,19 @@ meter { vertical-align: middle; min-width: 120px; }
   .inbox-pane { position: static; }
 }
 .chip-icon { display: inline-flex; align-items: center; gap: 5px; }
+/* Alerts: e-mail preferences */
+.prefs > summary { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px; }
+.prefs > summary::before { display: none; }
+.prefs > summary > svg { margin-top: 2px; color: var(--accent); flex: none; }
+.prefs > summary strong { display: block; font-weight: 600; }
+.prefs > summary small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; font-weight: 400; }
+.prefs > summary::after { content: "\203A"; margin-left: auto; color: var(--muted); font-size: 22px; line-height: 1; transition: transform 0.15s; }
+.prefs[open] > summary::after { transform: rotate(90deg); }
+.prefs > .card-body { padding: 0 18px 8px; }
+.prefs-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.prefs-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 0; }
+.prefs-row + .prefs-row { border-top: 1px solid var(--line); }
+.prefs-text { display: flex; flex-direction: column; gap: 2px; }
+.prefs-name { font-weight: 500; }
+.prefs .seg-label { display: none; }
+@media (max-width: 640px) { .prefs-row { grid-template-columns: auto minmax(0, 1fr); } .prefs-row .seg-group { grid-column: 1 / -1; } }

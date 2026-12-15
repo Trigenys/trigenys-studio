@@ -226,32 +226,39 @@ function Preferences() {
   const current = (kind: Alert["kind"]): NotificationPreference["email"] => prefs.data?.find((p) => p.kind === kind)?.email ?? "off";
 
   return (
-    <details className="card card-details">
-      <summary>Mes notifications par e-mail</summary>
+    <details className="card card-details prefs">
+      <summary>
+        <MailIcon size={18} />
+        <span>
+          <strong>Mes notifications par e-mail</strong>
+          <small>Les alertes restent visibles ici quoi qu'il arrive ; l'e-mail ne part que pour les types choisis.</small>
+        </span>
+      </summary>
       <div className="card-body">
-        <p className="muted">Les alertes restent visibles ici quoi qu'il arrive ; l'e-mail ne part que pour les types choisis.</p>
         {prefs.isPending ? <Loading /> : null}
         {prefs.isError ? <ErrorState error={prefs.error} /> : null}
         {prefs.data ? (
-          <ul className="list" aria-label="Préférences">
-            {ALERT_KINDS.map((kind) => (
-              <li key={kind} className="actions">
-                <label htmlFor={`pref-${kind}`}>{KIND_LABELS[kind]}</label>
-                <select
-                  id={`pref-${kind}`}
-                  value={current(kind)}
-                  disabled={update.isPending}
-                  onChange={(e) => update.mutate({ preferences: [{ kind, email: e.target.value as NotificationPreference["email"] }] })}
-                >
-                  {(["off", "immediate"] as const).map((v) => (
-                    <option key={v} value={v}>
-                      {EMAIL_LABELS[v]}
-                    </option>
-                  ))}
-                </select>
-                <span className="muted">{prefs.data.find((p) => p.kind === kind)?.source === "user" ? "réglé par vous" : "par défaut"}</span>
-              </li>
-            ))}
+          <ul className="prefs-list" aria-label="Préférences">
+            {ALERT_KINDS.map((kind) => {
+              const KindIcon = KIND_ICONS[kind];
+              return (
+                <li key={kind} className="prefs-row">
+                  <span className="inbox-avatar" aria-hidden="true">
+                    <KindIcon size={18} />
+                  </span>
+                  <span className="prefs-text">
+                    <span className="prefs-name">{KIND_LABELS[kind]}</span>
+                    <span className="muted">{prefs.data.find((p) => p.kind === kind)?.source === "user" ? "réglé par vous" : "par défaut"}</span>
+                  </span>
+                  <Segmented
+                    label={KIND_LABELS[kind]}
+                    value={current(kind)}
+                    options={(["off", "immediate"] as const).map((v) => ({ value: v, label: EMAIL_LABELS[v] }))}
+                    onChange={(v) => update.mutate({ preferences: [{ kind, email: v as NotificationPreference["email"] }] })}
+                  />
+                </li>
+              );
+            })}
           </ul>
         ) : null}
         {update.isError ? <ErrorState error={update.error} /> : null}
