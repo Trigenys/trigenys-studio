@@ -657,3 +657,7 @@ meter { vertical-align: middle; min-width: 120px; }
 .prefs-name { font-weight: 500; }
 .prefs .seg-label { display: none; }
 @media (max-width: 640px) { .prefs-row { grid-template-columns: auto minmax(0, 1fr); } .prefs-row .seg-group { grid-column: 1 / -1; } }
+/* Reports: denser layout */
+.report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: var(--section-gap, 16px); align-items: start; }
+.report-wide { grid-column: 1 / -1; }
+.verified-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-bottom: 12px; }

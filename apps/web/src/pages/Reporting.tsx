@@ -61,12 +61,12 @@ export function ReportingPage({ me }: { me: Me }) {
         </div>
       </div>
       {products.data ? (
-        <nav className="product-filter" aria-label="Produit">
-          <button type="button" className="chip-btn" aria-pressed={productId === null} onClick={() => setProductId(null)}>
+        <nav className="product-filter seg" aria-label="Produit">
+          <button type="button" aria-pressed={productId === null} onClick={() => setProductId(null)}>
             Tous
           </button>
           {products.data.map((p) => (
-            <button key={p.id} type="button" className="chip-btn" aria-pressed={p.id === productId} onClick={() => setProductId(p.id)}>
+            <button key={p.id} type="button" aria-pressed={p.id === productId} onClick={() => setProductId(p.id)}>
               {p.name}
             </button>
           ))}
@@ -174,17 +174,13 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
         )}
       </section>
 
+      <div className="report-grid">
       <section className="card" aria-labelledby="objectives-title">
         <h2 id="objectives-title">Objectifs mensuels par produit</h2>
         <p className="muted">Ces compteurs concernent les objectifs mensuels enregistrés pour chaque produit. Ils ne suffisent pas à vérifier une obligation hebdomadaire commune à plusieurs produits ni les publications effectuées hors Studio.</p>
         <Objectives rows={report.objectives} nameOf={nameOf} admin={admin} />
         {admin && productId ? <NewObjective productId={productId} /> : null}
         {admin && !productId ? <p className="muted">Choisissez un produit pour ajouter un objectif.</p> : null}
-      </section>
-
-      <section className="card" aria-labelledby="campaigns-title">
-        <h2 id="campaigns-title">Campagnes par produit et réseau</h2>
-        <Campaigns rows={report.operational.campaigns} nameOf={nameOf} />
       </section>
 
       <section className="card" aria-labelledby="articles-title">
@@ -214,6 +210,11 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
         )}
       </section>
 
+      <section className="card report-wide" aria-labelledby="campaigns-title">
+        <h2 id="campaigns-title">Campagnes par produit et réseau</h2>
+        <Campaigns rows={report.operational.campaigns} nameOf={nameOf} />
+      </section>
+
       {report.products.some(p => p.id === "insight") ? <SocialInventory inventory={report.socialInventory} admin={admin} /> : null}
 
       <section className="card stack" aria-labelledby="seo-summary-title">
@@ -231,12 +232,15 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
           </div>)}
         </>}
       </section>
+      </div>
 
       <section className="card" aria-labelledby="verified-title">
         <h2 id="verified-title">Mesures vérifiées</h2>
-        {report.verified.map((v) => (
-          <Verified key={v.productId} section={v} product={report.products.find((p) => p.id === v.productId)!} admin={admin} />
-        ))}
+        <div className="verified-grid">
+          {report.verified.map((v) => (
+            <Verified key={v.productId} section={v} product={report.products.find((p) => p.id === v.productId)!} admin={admin} />
+          ))}
+        </div>
         {admin ? <RefreshButton /> : null}
       </section>
     </div>
