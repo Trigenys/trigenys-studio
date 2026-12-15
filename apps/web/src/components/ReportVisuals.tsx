@@ -122,3 +122,105 @@ export function BarChart({ title, unit, series, rows }: { title: string; unit: s
     </figure>
   );
 }
+
+// Vertical grouped columns, one group per category, shared linear scale from zero.
+export function ColumnChart({ title, unit, series, rows }: { title: string; unit: string; series: BarSeries[]; rows: BarRow[] }) {
+  const max = Math.max(1, ...rows.flatMap((r) => series.map((s) => r.values[s.key] ?? 0)));
+  const summary =
+    `${title}. ` + rows.map((r) => `${r.label} : ${series.map((s) => `${r.values[s.key] ?? 0} ${s.label.toLowerCase()}`).join(", ")}`).join(" ; ");
+  return (
+    <figure className="bar-chart" role="img" aria-label={summary}>
+      <figcaption>
+        <strong>{title}</strong>
+        <span className="muted"> · {unit}</span>
+      </figcaption>
+      <ul className="bar-legend" aria-hidden="true">
+        {series.map((s) => (
+          <li key={s.key}>
+            <i style={{ background: s.color }} />
+            {s.label}
+          </li>
+        ))}
+      </ul>
+      <div className="col-chart" aria-hidden="true">
+        {rows.map((r) => (
+          <div className="col-group" key={r.label}>
+            <div className="col-bars">
+              {series.map((s) => {
+                const v = r.values[s.key] ?? 0;
+                return (
+                  <div className="col-bar" key={s.key} title={`${r.label} — ${s.label} : ${v}`}>
+                    <span className="col-val">{v}</span>
+                    <span className="col-fill" style={{ height: `${(v / max) * 100}%`, background: s.color }} />
+                  </div>
+                );
+              })}
+            </div>
+            <span className="col-label">
+              {r.icon}
+              {r.label}
+            </span>
+          </div>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
+export type Slice = { label: string; value: number; color: string };
+
+// Donut of shares; the centre shows the total. Slices with 0 are skipped.
+export function DonutChart({ title, unit, slices }: { title: string; unit: string; slices: Slice[] }) {
+  const total = slices.reduce((n, s) => n + s.value, 0);
+  const r = 42;
+  const c = 2 * Math.PI * r;
+  let offset = 0;
+  const summary = `${title}. ${slices.map((s) => `${s.value} ${s.label.toLowerCase()}`).join(", ")}`;
+  return (
+    <figure className="bar-chart" role="img" aria-label={summary}>
+      <figcaption>
+        <strong>{title}</strong>
+        <span className="muted"> · {unit}</span>
+      </figcaption>
+      <div className="donut-wrap" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="160" height="160">
+          <circle cx="60" cy="60" r={r} fill="none" stroke="var(--line)" strokeWidth="16" />
+          {total > 0
+            ? slices.map((s) => {
+                if (s.value === 0) return null;
+                const len = (s.value / total) * c;
+                const el = (
+                  <circle
+                    key={s.label}
+                    cx="60"
+                    cy="60"
+                    r={r}
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth="16"
+                    strokeDasharray={`${Math.max(len - 2, 0.5)} ${c}`}
+                    strokeDashoffset={-offset}
+                    transform="rotate(-90 60 60)"
+                  />
+                );
+                offset += len;
+                return el;
+              })
+            : null}
+          <text x="60" y="64" textAnchor="middle" fontSize="22" fontWeight="700" fill="var(--text)">
+            {total}
+          </text>
+        </svg>
+        <ul className="donut-legend">
+          {slices.map((s) => (
+            <li key={s.label}>
+              <i style={{ background: s.color }} />
+              {s.label}
+              <strong>{s.value}</strong>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </figure>
+  );
+}

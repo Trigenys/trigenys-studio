@@ -5,7 +5,7 @@ import { usePreferredTimeZone } from "../api/me-preferences";
 import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useSocialAccounts, useUpdateObjective, useUpdateProduct } from "../api/queries";
 import { dateFmt } from "../components/dates";
 import { AlertTriangleIcon, CalendarIcon, CheckCircleIcon, DocumentIcon, MailIcon } from "../components/icons";
-import { BarChart, NetworkLogo, ProductBadge } from "../components/ReportVisuals";
+import { BarChart, ColumnChart, DonutChart, NetworkLogo, ProductBadge } from "../components/ReportVisuals";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { isAdmin } from "./BrandKits";
 
@@ -142,17 +142,19 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
         </div>
       </div>
       <div className="chart-grid">
-        <section className="card"><BarChart
-            title="Tâches par produit"
-            unit="nombre de tâches"
-            series={[
-              { key: "due", label: "Échues", color: "var(--accent)" },
-              { key: "done", label: "Terminées", color: "var(--success)" },
-              { key: "late", label: "En retard", color: "var(--danger)" },
+        <section className="card">
+          <DonutChart
+            title="Répartition des tâches"
+            unit="part du total"
+            slices={[
+              { label: "Échues", value: totalDue, color: "var(--accent)" },
+              { label: "Terminées", value: totalDone, color: "var(--success)" },
+              { label: "En retard", value: totalLate, color: "var(--danger)" },
             ]}
-            rows={taskRows}
-          /></section>
-        <section className="card"><BarChart
+          />
+        </section>
+        <section className="card">
+          <ColumnChart
             title="Diffusions par réseau"
             unit="nombre de publications"
             series={[
@@ -161,7 +163,20 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
               { key: "failed", label: "Échouées", color: "var(--danger)" },
             ]}
             rows={netRows}
-          /></section>
+          />
+        </section>
+        <section className="card chart-wide">
+          <BarChart
+            title="Tâches par produit"
+            unit="nombre de tâches"
+            series={[
+              { key: "due", label: "Échues", color: "var(--accent)" },
+              { key: "done", label: "Terminées", color: "var(--success)" },
+              { key: "late", label: "En retard", color: "var(--danger)" },
+            ]}
+            rows={taskRows}
+          />
+        </section>
       </div>
       <section className="card" aria-labelledby="ops-title">
         <h2 id="ops-title">
