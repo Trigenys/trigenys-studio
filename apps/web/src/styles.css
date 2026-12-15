@@ -610,7 +610,7 @@ meter { vertical-align: middle; min-width: 120px; }
 .seg-dot.priority-p2 { background: var(--warn); }
 .seg-dot.priority-p3 { background: var(--accent); }
 
-.inbox { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; align-items: start; }
+.inbox { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; align-items: start; margin-bottom: 24px; }
 .inbox-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
 .inbox-list li + li { border-top: 1px solid var(--line); }
 .inbox-row {
