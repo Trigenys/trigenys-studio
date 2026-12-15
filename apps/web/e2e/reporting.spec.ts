@@ -15,6 +15,8 @@ test("report shows operational counts and says when no verified source is connec
   await expect(counts.getByRole("row").filter({ hasText: "Trigenys Insight" }).filter({ hasText: "Posts" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Mesures vérifiées" }).getByText("non connecté", { exact: true })).toHaveCount(3);
   await expect(page.getByText(/Aucune source vérifiée n'est connectée/).first()).toBeVisible();
+  await expect(page.getByRole("img", { name: /^Tâches par produit/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /^Diffusions par réseau/ })).toBeVisible();
   await expect(page.getByText("Impressions")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Visibilité Google — SEO Monitor" }).getByText("Source SEO non connectée ou relevé indisponible.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Inventaire des diffusions Insight" }).getByText("Inventaire social indisponible.")).toBeVisible();

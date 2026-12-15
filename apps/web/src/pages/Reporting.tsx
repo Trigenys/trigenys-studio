@@ -4,6 +4,8 @@ import { Link } from "react-router";
 import { usePreferredTimeZone } from "../api/me-preferences";
 import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useSocialAccounts, useUpdateObjective, useUpdateProduct } from "../api/queries";
 import { dateFmt } from "../components/dates";
+import { AlertTriangleIcon, CalendarIcon, CheckCircleIcon, DocumentIcon, MailIcon } from "../components/icons";
+import { BarChart, NetworkLogo, ProductBadge } from "../components/ReportVisuals";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { isAdmin } from "./BrandKits";
 
@@ -67,7 +69,7 @@ export function ReportingPage({ me }: { me: Me }) {
           </button>
           {products.data.map((p) => (
             <button key={p.id} type="button" aria-pressed={p.id === productId} onClick={() => setProductId(p.id)}>
-              {p.name}
+              <ProductBadge id={p.id} name={p.name} size={18} />{p.name}
             </button>
           ))}
         </nav>
@@ -90,35 +92,80 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
   const totalLate = report.operational.tasks.reduce((s, r) => s + r.late, 0);
   const totalSent = report.operational.campaigns.reduce((s, c) => s + c.sent, 0);
 
+  const taskAgg = new Map<string, Record<string, number>>();
+  for (const t of report.operational.tasks) {
+    const a = taskAgg.get(t.productId) ?? { due: 0, done: 0, late: 0 };
+    a.due += t.due; a.done += t.done; a.late += t.late;
+    taskAgg.set(t.productId, a);
+  }
+  const taskRows = [...taskAgg].map(([id, values]) => ({ label: nameOf(id), icon: <ProductBadge id={id} name={nameOf(id)} size={18} />, values }));
+  const netAgg = new Map<string, Record<string, number>>();
+  for (const c of report.operational.campaigns) {
+    const a = netAgg.get(c.channel) ?? { scheduled: 0, sent: 0, failed: 0 };
+    a.scheduled += c.scheduled; a.sent += c.sent; a.failed += c.failed;
+    netAgg.set(c.channel, a);
+  }
+  const netRows = [...netAgg].map(([ch, values]) => ({ label: CHANNEL_LABELS[ch] ?? ch, icon: <NetworkLogo channel={ch} size={18} />, values }));
+
   return (
     <div className="stack">
       <div className="v3-kpi-grid">
         <div className="v3-kpi-card">
+          <span className="kpi-ico"><CalendarIcon size={16} /></span>
           <span className="v3-kpi-label">Tâches échues</span>
           <strong className="v3-kpi-value">{totalDue}</strong>
           <span className="v3-kpi-sub">Comptage interne</span>
         </div>
-        <div className="v3-kpi-card">
+        <div className="v3-kpi-card k-ok">
+          <span className="kpi-ico"><CheckCircleIcon size={16} /></span>
           <span className="v3-kpi-label">Tâches terminées</span>
           <strong className="v3-kpi-value">{totalDone}</strong>
           <span className="v3-kpi-sub">Mois sélectionné</span>
         </div>
-        <div className="v3-kpi-card">
+        <div className="v3-kpi-card k-bad">
+          <span className="kpi-ico"><AlertTriangleIcon size={16} /></span>
           <span className="v3-kpi-label">En retard</span>
           <strong className="v3-kpi-value">{totalLate}</strong>
           <span className="v3-kpi-sub">Échéance dépassée</span>
         </div>
-        <div className="v3-kpi-card">
+        <div className="v3-kpi-card k-warn">
+          <span className="kpi-ico"><DocumentIcon size={16} /></span>
           <span className="v3-kpi-label">Articles publiés</span>
           <strong className="v3-kpi-value">{report.operational.publishedArticles.length}</strong>
           <span className="v3-kpi-sub">Enregistrés dans Studio</span>
         </div>
-        <div className="v3-kpi-card">
+        <div className="v3-kpi-card k-ok">
+          <span className="kpi-ico"><MailIcon size={16} /></span>
           <span className="v3-kpi-label">Diffusions envoyées</span>
           <strong className="v3-kpi-value">{totalSent}</strong>
           <span className="v3-kpi-sub">Réseaux sociaux reliés</span>
         </div>
       </div>
+      <section className="card report-wide" aria-labelledby="charts-title">
+        <h2 id="charts-title">Graphiques</h2>
+        <div className="report-grid">
+          <BarChart
+            title="Tâches par produit"
+            unit="nombre de tâches"
+            series={[
+              { key: "due", label: "Échues", color: "var(--accent)" },
+              { key: "done", label: "Terminées", color: "var(--success)" },
+              { key: "late", label: "En retard", color: "var(--danger)" },
+            ]}
+            rows={taskRows}
+          />
+          <BarChart
+            title="Diffusions par réseau"
+            unit="nombre de publications"
+            series={[
+              { key: "scheduled", label: "Planifiées", color: "var(--accent)" },
+              { key: "sent", label: "Envoyées", color: "var(--success)" },
+              { key: "failed", label: "Échouées", color: "var(--danger)" },
+            ]}
+            rows={netRows}
+          />
+        </div>
+      </section>
       <section className="card" aria-labelledby="ops-title">
         <h2 id="ops-title">
           Comptages opérationnels <span className="chip">calculé depuis Studio</span>
@@ -411,8 +458,8 @@ function Campaigns({ rows, nameOf }: { rows: ChannelCampaign[]; nameOf: (id: str
       <tbody>
         {rows.map((c) => (
           <tr key={`${c.productId}-${c.channel}`}>
-            <td>{nameOf(c.productId)}</td>
-            <td>{CHANNEL_LABELS[c.channel] ?? c.channel}</td>
+            <td><ProductBadge id={c.productId} name={nameOf(c.productId)} size={18} />{nameOf(c.productId)}</td>
+            <td><NetworkLogo channel={c.channel} size={18} />{CHANNEL_LABELS[c.channel] ?? c.channel}</td>
             <td>{c.scheduled}</td>
             <td>{c.handedOff}</td>
             <td>{c.sent}</td>
