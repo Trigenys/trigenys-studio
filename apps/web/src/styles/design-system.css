@@ -1311,16 +1311,20 @@
   cursor: pointer;
 }
 
+.settings-nav { margin-bottom: 16px; }
+.settings-nav .ds-tab { text-decoration: none; display: inline-flex; align-items: center; }
 .ds-tab:hover {
   color: var(--text);
 }
 
-.ds-tab[aria-selected="true"] {
+.ds-tab[aria-selected="true"],
+.ds-tab[aria-current="page"] {
   color: var(--text);
   font-weight: 600;
 }
 
-.ds-tab[aria-selected="true"]::after {
+.ds-tab[aria-selected="true"]::after,
+.ds-tab[aria-current="page"]::after {
   content: "";
   position: absolute;
   inset-inline: 0;

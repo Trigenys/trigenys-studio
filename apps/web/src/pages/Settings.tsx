@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useMyPreferences, useUpdateMyPreferences, type UpdateUserPreferences, type UserPreferences } from "../api/me-preferences";
 import { useProducts } from "../api/queries";
+import { SettingsNav } from "../components/SettingsNav";
 import { ErrorState, Loading } from "../components/States";
 
 const ROLE_LABELS: Record<Me["grants"][number]["role"], string> = {
@@ -69,6 +70,7 @@ export function SettingsPage({ me }: { me: Me }) {
 
   return (
     <>
+      <SettingsNav me={me} />
       <div className="page-head">
         <div className="stack" style={{ gap: 4 }}>
           <h1 className="page-title">Paramètres</h1>

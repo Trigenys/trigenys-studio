@@ -6,6 +6,7 @@ import { useCreateProduct, useProducts } from "../api/queries";
 import { PRODUCT_TYPES, type ProductType, UNCLASSIFIED } from "../api/v3-queries";
 import { ProductTypeSelect } from "../components/ProductTypeSelect";
 import { dayFmt } from "../components/dates";
+import { SettingsNav } from "../components/SettingsNav";
 import { getPermissions } from "../components/shell/nav-config";
 import { DataTable, Dialog, EmptyState, ErrorState, MonoText, PageHeader, SkeletonStack, type DataColumn } from "../components/ui";
 
@@ -175,6 +176,7 @@ export function OrganisationPage({ me }: { me: Me }) {
 
   return (
     <>
+      <SettingsNav me={me} />
       <PageHeader
         eyebrow="Réglages · Organisation"
         title="Produits du portefeuille"
