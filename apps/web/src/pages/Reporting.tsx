@@ -122,7 +122,7 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
   const heatCols = heatNets.map((ch) => ({ key: ch, label: CHANNEL_LABELS[ch] ?? ch, icon: <NetworkLogo channel={ch} size={16} /> }));
 
   return (
-    <div className="stack">
+    <div className="stack report-body">
       <div className="v3-kpi-grid">
         <div className="v3-kpi-card">
           <span className="kpi-ico"><CalendarIcon size={16} /></span>
@@ -266,16 +266,18 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
       <section className="card" aria-labelledby="articles-title">
         <h2 id="articles-title">Articles publiés</h2>
         {report.operational.publishedArticles.length === 0 ? (
-          <Empty>Aucun article publié ce mois-ci.</Empty>
+          <div className="obj-empty"><span className="kpi-ico"><DocumentIcon size={16} /></span><p>Aucun article publié ce mois-ci.</p></div>
         ) : (
-          <ul className="list" aria-label="Articles publiés">
+          <ul className="art-list" aria-label="Articles publiés">
             {report.operational.publishedArticles.map((a) => (
               <li key={a.taskId}>
+                <ProductBadge id={a.productId} name={nameOf(a.productId)} size={28} />
+                <div>
                 <Link to={`/tasks/${a.taskId}`}>{a.title}</Link>
-                <span className="muted">
+                <span className="muted art-sub">
                   {" "}
-                  · {nameOf(a.productId)} · publié le {dateFmt.format(new Date(a.publishedAt))}
-                </span>
+                  {nameOf(a.productId)} · publié le {dateFmt.format(new Date(a.publishedAt))}
+                </span></div>
                 {a.url ? (
                   <>
                     {" "}
@@ -304,9 +306,13 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
           <p>Fenêtre : {report.seoSummary.window.currentStart} — {report.seoSummary.window.currentEnd} · relevé du {dateFmt.format(new Date(report.seoSummary.checkedAt))}</p>
           {Date.now() - Date.parse(report.seoSummary.checkedAt) > 3 * 86400000 ? <p className="muted">Relevé ancien : vérifier la fraîcheur de la collecte.</p> : null}
           {report.seoSummary.products.map(p => <div className="kit-card" key={p.productId}>
-            <h3>{nameOf(p.productId)}</h3>
+            <h3 className="prod-h"><ProductBadge id={p.productId} name={nameOf(p.productId)} size={22} />{nameOf(p.productId)}</h3>
             {p.status === "available" && p.current && p.previous ? <>
-              <p>Impressions : <strong>{p.current.impressions}</strong> · Clics : <strong>{p.current.clicks}</strong> · CTR : <strong>{(p.current.ctr * 100).toFixed(2)} %</strong></p>
+              <dl className="stat-row">
+                <div><dt>Impressions</dt><dd>{p.current.impressions}</dd></div>
+                <div><dt>Clics</dt><dd>{p.current.clicks}</dd></div>
+                <div><dt>CTR</dt><dd>{(p.current.ctr * 100).toFixed(2)} %</dd></div>
+              </dl>
               <p className="muted">Fenêtre précédente ({report.seoSummary!.window.previousStart} — {report.seoSummary!.window.previousEnd}) : {p.previous.impressions} impressions, {p.previous.clicks} clics.</p>
             </> : <p className="muted">Données indisponibles pour ce produit.</p>}
           </div>)}
@@ -514,8 +520,8 @@ function Campaigns({ rows, nameOf }: { rows: ChannelCampaign[]; nameOf: (id: str
 function Verified({ section, product, admin }: { section: VerifiedMetrics; product: EditorialReport["products"][number]; admin: boolean }) {
   return (
     <div className="kit-card" data-testid={`verified-${section.productId}`}>
-      <h3>
-        {product.name}{" "}
+      <h3 className="prod-h">
+        <ProductBadge id={product.id} name={product.name} size={22} />{product.name}{" "}
         {section.status === "connected" ? <span className="chip">source {section.provider}</span> : <span className="chip">non connecté</span>}
       </h3>
       {section.status === "not_connected" ? (
