@@ -2769,6 +2769,8 @@
 }
 .inbox-item:hover { background: var(--surface-2); }
 .inbox-item[aria-current="true"] { background: var(--accent-soft); border-color: rgba(127, 32, 68, 0.2); }
+.inbox-item[data-unread] .inbox-item-title { font-weight: 700; }
+.inbox-item:not([data-unread]) .inbox-item-title { font-weight: 500; color: var(--muted); }
 .inbox-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--line-strong); }
 [data-priority="p1"] > .inbox-dot { background: var(--danger-solid); box-shadow: 0 0 0 3px var(--danger-soft); }
 [data-priority="p2"] > .inbox-dot { background: var(--warn); }
