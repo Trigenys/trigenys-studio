@@ -301,9 +301,9 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
 
       <section className="card stack" aria-labelledby="seo-summary-title">
         <h2 id="seo-summary-title">Visibilité Google — SEO Monitor</h2>
-        <p className="muted">Dernier relevé disponible, indépendant du mois sélectionné. Ces mesures concernent la recherche Web Google, pas les réseaux sociaux.</p>
+        <p className="note-callout">Dernier relevé disponible, indépendant du mois sélectionné. Ces mesures concernent la recherche Web Google, pas les réseaux sociaux.</p>
         {!report.seoSummary ? <Empty>Source SEO non connectée ou relevé indisponible.</Empty> : <>
-          <p>Fenêtre : {report.seoSummary.window.currentStart} — {report.seoSummary.window.currentEnd} · relevé du {dateFmt.format(new Date(report.seoSummary.checkedAt))}</p>
+          <p className="actions"><span className="chip">Fenêtre : {dateFmt.format(new Date(report.seoSummary.window.currentStart))} — {dateFmt.format(new Date(report.seoSummary.window.currentEnd))}</span><span className="chip">relevé du {dateFmt.format(new Date(report.seoSummary.checkedAt))}</span></p>
           {Date.now() - Date.parse(report.seoSummary.checkedAt) > 3 * 86400000 ? <p className="muted">Relevé ancien : vérifier la fraîcheur de la collecte.</p> : null}
           {report.seoSummary.products.map(p => <div className="kit-card" key={p.productId}>
             <h3 className="prod-h"><ProductBadge id={p.productId} name={nameOf(p.productId)} size={22} />{nameOf(p.productId)}</h3>
@@ -313,7 +313,7 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
                 <div><dt>Clics</dt><dd>{p.current.clicks}</dd></div>
                 <div><dt>CTR</dt><dd>{(p.current.ctr * 100).toFixed(2)} %</dd></div>
               </dl>
-              <p className="muted">Fenêtre précédente ({report.seoSummary!.window.previousStart} — {report.seoSummary!.window.previousEnd}) : {p.previous.impressions} impressions, {p.previous.clicks} clics.</p>
+              <p className="muted">Fenêtre précédente ({dateFmt.format(new Date(report.seoSummary!.window.previousStart))} — {dateFmt.format(new Date(report.seoSummary!.window.previousEnd))}) : {p.previous.impressions} impressions, {p.previous.clicks} clics.</p>
             </> : <p className="muted">Données indisponibles pour ce produit.</p>}
           </div>)}
         </>}
@@ -321,13 +321,15 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
       </div>
 
       <section className="card" aria-labelledby="verified-title">
-        <h2 id="verified-title">Mesures vérifiées</h2>
+        <div className="sec-head">
+          <h2 id="verified-title">Mesures vérifiées</h2>
+          {admin ? <RefreshButton /> : null}
+        </div>
         <div className="verified-grid">
           {report.verified.map((v) => (
             <Verified key={v.productId} section={v} product={report.products.find((p) => p.id === v.productId)!} admin={admin} />
           ))}
         </div>
-        {admin ? <RefreshButton /> : null}
       </section>
     </div>
   );
@@ -340,26 +342,31 @@ function SocialInventory({ inventory, admin }: { inventory: EditorialReport["soc
   const states: Record<string, string> = { scheduled: "Programmés", draft: "Brouillons", failed: "Échecs", sent: "Envoyés", uncertain: "À réconcilier", blocked: "Bloqués" };
   return <section className="card stack" aria-labelledby="social-inventory-title">
     <h2 id="social-inventory-title">Inventaire des diffusions Insight</h2>
-    <p className="muted">Historique conservé dans Insight, tous mois confondus. Ni preuve de publication effective, ni bilan contractuel, ni confirmation de connexion actuelle à Buffer.</p>
-    {admin ? <p><Link to="/social-accounts">Gérer les comptes sociaux</Link></p> : null}
+    <p className="note-callout">Historique conservé dans Insight, tous mois confondus. Ni preuve de publication effective, ni bilan contractuel, ni confirmation de connexion actuelle à Buffer.</p>
+    {admin ? <p className="actions"><Link className="btn" to="/social-accounts">Gérer les comptes sociaux</Link></p> : null}
     {!inventory ? <Empty>Inventaire social indisponible.</Empty> : <>
       <p>{inventory.total} enregistrements annoncés par Insight · consulté le {dateFmt.format(new Date(inventory.observedAt))}</p>
       {!inventory.complete ? <p className="muted">Inventaire partiel : ne pas utiliser ces compteurs comme bilan contractuel.</p> : null}
       {inventory.reconciliation ? <section className="kit-card stack" aria-label="Rapprochement des exports">
         <h3>Rapprochement des exports</h3>
-        <p>Articles sources concordants : <strong>{inventory.reconciliation.sourceMatched} / {inventory.total}</strong></p>
-        <p>Comptes associés : <strong>{inventory.reconciliation.mappingMatched} / {inventory.total}</strong> · Exports liés à une tâche : <strong>{inventory.reconciliation.linkedExports}</strong></p>
-        <p>Statut distant envoyé observé : <strong>{inventory.reconciliation.observedSent}</strong> · Identifiant distant existant (hors envoyés) : <strong>{inventory.reconciliation.existingRemote}</strong> · État distant non confirmé : <strong>{inventory.reconciliation.unconfirmedRemote}</strong></p>
+        <dl className="stat-row stat-wrap">
+          <div><dt>Articles sources concordants</dt><dd>{inventory.reconciliation.sourceMatched} / {inventory.total}</dd></div>
+          <div><dt>Comptes associés</dt><dd>{inventory.reconciliation.mappingMatched} / {inventory.total}</dd></div>
+          <div><dt>Exports liés à une tâche</dt><dd>{inventory.reconciliation.linkedExports}</dd></div>
+          <div><dt>Statut distant envoyé observé</dt><dd>{inventory.reconciliation.observedSent}</dd></div>
+          <div><dt>Identifiant distant existant (hors envoyés)</dt><dd>{inventory.reconciliation.existingRemote}</dd></div>
+          <div><dt>État distant non confirmé</dt><dd>{inventory.reconciliation.unconfirmedRemote}</dd></div>
+        </dl>
         {inventory.reconciliation.failedObservedSent > 0 ? <p role="status">Attention : {inventory.reconciliation.failedObservedSent} échec(s) local(aux) avec statut distant envoyé. Ne pas relancer.</p> : null}
         {inventory.reconciliation.identityConflicts > 0 ? <p role="status">Conflits d'identité : {inventory.reconciliation.identityConflicts}. À vérifier.</p> : null}
-        <p className="muted">Relevé borné non transactionnel, en lecture seule. Aucun droit de relance ou de publication ; absence de preuve ne signifie pas absence de diffusion.</p>
+        <p className="note-callout">Relevé borné non transactionnel, en lecture seule. Aucun droit de relance ou de publication ; absence de preuve ne signifie pas absence de diffusion.</p>
       </section> : <p className="muted">Rapprochement détaillé indisponible.</p>}
       {mappings.isError ? <p role="status">Rapprochement Studio indisponible.</p> : null}
       {inventory.accounts.map(a => {
         const match = a.accountRef ? mappings.data?.find(m => m.provider === "buffer" && m.externalRef === a.accountRef && m.channel === a.channel) : undefined;
         const label = !a.accountRef ? "Référence absente" : mappings.isPending ? "Rapprochement en cours" : mappings.isError ? "Rapprochement indisponible" : match ? (match.active ? "Relié dans Studio" : "Inactif dans Studio") : "Non relié dans Studio";
         return <div className="kit-card" key={a.accountRef ?? "unmapped"}>
-          <h3>{a.name} — {CHANNEL_LABELS[a.channel] ?? a.channel}</h3>
+          <h3 className="prod-h"><NetworkLogo channel={a.channel} size={20} />{a.name} — {CHANNEL_LABELS[a.channel] ?? a.channel}</h3>
           <p><span className="chip">{label}</span></p>
           {admin && a.accountRef ? <p className="muted">Référence Buffer historique : {a.accountRef}</p> : null}
           <p>{Object.entries(a.states).map(([state,count]) => <span className="chip" key={state}>{states[state] ?? state} : {count}</span>)}</p>
@@ -505,11 +512,11 @@ function Campaigns({ rows, nameOf }: { rows: ChannelCampaign[]; nameOf: (id: str
           <tr key={`${c.productId}-${c.channel}`}>
             <td><ProductBadge id={c.productId} name={nameOf(c.productId)} size={18} />{nameOf(c.productId)}</td>
             <td><NetworkLogo channel={c.channel} size={18} />{CHANNEL_LABELS[c.channel] ?? c.channel}</td>
-            <td>{c.scheduled}</td>
-            <td>{c.handedOff}</td>
-            <td>{c.sent}</td>
-            <td>{c.failed}</td>
-            <td>{c.cancelled}</td>
+            <td className={c.scheduled ? "" : "num-zero"}>{c.scheduled}</td>
+            <td className={c.handedOff ? "" : "num-zero"}>{c.handedOff}</td>
+            <td className={c.sent ? "num-ok" : "num-zero"}>{c.sent}</td>
+            <td className={c.failed ? "num-late" : "num-zero"}>{c.failed}</td>
+            <td className={c.cancelled ? "" : "num-zero"}>{c.cancelled}</td>
           </tr>
         ))}
       </tbody>
@@ -525,7 +532,7 @@ function Verified({ section, product, admin }: { section: VerifiedMetrics; produ
         {section.status === "connected" ? <span className="chip">source {section.provider}</span> : <span className="chip">non connecté</span>}
       </h3>
       {section.status === "not_connected" ? (
-        <p className="muted">{section.reason}</p>
+        <p className="note-callout">{section.reason}</p>
       ) : section.snapshots.length === 0 ? (
         <Empty>Aucune mesure pour ce mois : rien n'a encore été relevé sur les contenus publiés.</Empty>
       ) : (
@@ -599,7 +606,7 @@ function SeoMonitorLink({ product, admin }: { product: EditorialReport["products
     );
   }
   return (
-    <p className="actions">
+    <p className="actions verified-foot">
       {product.seoMonitorUrl ? (
         <a className="btn" href={product.seoMonitorUrl} target="_blank" rel="noreferrer noopener">
           Ouvrir SEO Monitor
@@ -608,7 +615,7 @@ function SeoMonitorLink({ product, admin }: { product: EditorialReport["products
         <span className="muted">Pas d'adresse SEO Monitor pour ce produit.</span>
       )}
       {admin ? (
-        <button type="button" className="btn btn-ghost" onClick={() => setEditing(true)}>
+        <button type="button" className="btn" onClick={() => setEditing(true)}>
           {product.seoMonitorUrl ? "Modifier l'adresse" : "Définir l'adresse"}
         </button>
       ) : null}

@@ -753,3 +753,16 @@ meter { vertical-align: middle; min-width: 120px; }
 .stat-row > div { flex: 1; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); }
 .stat-row dt { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .stat-row dd { margin: 2px 0 0; font-size: 1.375rem; font-weight: 700; }
+
+.num-ok { color: var(--success); font-weight: 600; }
+.stat-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.stat-wrap dt { text-transform: none; letter-spacing: 0; font-size: 0.75rem; min-height: 2.4em; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.sec-head h2 { margin: 0; }
+.verified-grid .kit-card { align-content: start; grid-template-rows: auto auto 1fr auto; }
+.verified-foot { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); align-self: end; }
+.verified-foot .muted { font-size: 0.8125rem; }
+.report-body .kit-card p, .report-body .kit-card h3 { margin: 0; }
+.stat-wrap { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.stat-wrap dt { min-height: 0; }
+.stat-wrap dd { font-size: 1.125rem; }
