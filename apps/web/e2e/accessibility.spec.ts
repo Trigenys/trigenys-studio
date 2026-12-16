@@ -20,7 +20,7 @@ test("login page has no serious accessibility violation", async ({ page }) => {
   await mockApi(page, { signedIn: false });
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Connexion" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Ouvrir Ma journée/ })).toHaveAttribute("href", "/today");
+  await expect(page.getByText(/Adressez-vous à un administrateur Trigenys/)).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });
 

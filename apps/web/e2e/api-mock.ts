@@ -301,6 +301,10 @@ const problem = (status: number, title: string) => ({ type: "about:blank", title
 // Intercepts every API call the app makes with an in-memory store per page,
 // mirroring the Worker's rules the UI relies on: product filtering, frozen
 // content, optimistic version on updates, transitions recorded in history.
+// Runtime-neutral base64 helpers: this mock also runs in the browser for the local demo account (src/demo).
+const toB64 = (text: string): string => btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join(""));
+const fromB64 = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
 export async function mockApi(
   page: Page,
   { signedIn = true, tasksStatus = 200, updateStatus = 200, reviewerOnly = false, admin = false, approvedKit = true, publishable = false, metricsConnected = false, socialInventory, documents = true, displayZone, preferencesStatus = 200 }: Options = {},
@@ -1106,10 +1110,10 @@ export async function mockApi(
   // Idempotency-Key replay, 5 MiB limit, attachment download.
   type StoredVersion = DocumentVersion & { base64: string };
   type StoredDoc = Omit<DocumentDetail, "latest" | "versions"> & { versions: StoredVersion[] };
-  const sha = (b64: string) => createHash("sha256").update(Buffer.from(b64, "base64")).digest("hex");
+  const sha = (b64: string) => createHash("sha256").update(fromB64(b64)).digest("hex");
   const version = (n: number, filename: string, mime: string, text: string, uploadedBy: string | null, createdAt: string): StoredVersion => {
-    const base64 = Buffer.from(text).toString("base64");
-    return { n, filename, mime, bytes: Buffer.byteLength(text), sha256: sha(base64), uploadedBy, createdAt, base64 };
+    const base64 = toB64(text);
+    return { n, filename, mime, bytes: new TextEncoder().encode(text).length, sha256: sha(base64), uploadedBy, createdAt, base64 };
   };
   const library: StoredDoc[] = documents
     ? [
@@ -1135,7 +1139,7 @@ export async function mockApi(
     productId === null
       ? whoami.grants.some((g) => g.role === "admin" && g.productId === null)
       : whoami.grants.some((g) => (g.role === "admin" || g.role === "operator") && (g.productId === null || g.productId === productId));
-  const tooBig = (b64: string) => Buffer.from(b64, "base64").length > 5 * 1024 * 1024;
+  const tooBig = (b64: string) => fromB64(b64).length > 5 * 1024 * 1024;
   const docRoute = (url: string) => new URL(url).pathname.split("/");
   await page.route(/\/documents(\?.*)?$/, (route) => {
     if (!signedIn) return json(route, 401, problem(401, "No valid session"));
@@ -1160,7 +1164,7 @@ export async function mockApi(
     if (tooBig(body.file.base64)) return json(route, 413, problem(413, "File too large"));
     const now = stamp();
     const doc: StoredDoc = { id: uuid(), productId: body.productId, title: body.title, category: body.category ?? "other", createdAt: now, updatedAt: now,
-      versions: [{ n: 1, filename: body.file.filename, mime: body.file.mime, bytes: Buffer.from(body.file.base64, "base64").length, sha256: sha(body.file.base64), uploadedBy: whoami.userId, createdAt: now, base64: body.file.base64 }] };
+      versions: [{ n: 1, filename: body.file.filename, mime: body.file.mime, bytes: fromB64(body.file.base64).length, sha256: sha(body.file.base64), uploadedBy: whoami.userId, createdAt: now, base64: body.file.base64 }] };
     library.push(doc);
     const result = { status: 201, body: docDetail(doc) };
     if (key) docReplays.set(key, result);
@@ -1187,7 +1191,7 @@ export async function mockApi(
     if (sha(file.base64) !== latest.sha256) {
       status = 201;
       d.updatedAt = stamp();
-      d.versions.push({ n: latest.n + 1, filename: file.filename, mime: file.mime, bytes: Buffer.from(file.base64, "base64").length, sha256: sha(file.base64), uploadedBy: whoami.userId, createdAt: d.updatedAt, base64: file.base64 });
+      d.versions.push({ n: latest.n + 1, filename: file.filename, mime: file.mime, bytes: fromB64(file.base64).length, sha256: sha(file.base64), uploadedBy: whoami.userId, createdAt: d.updatedAt, base64: file.base64 });
     }
     const result = { status, body: docDetail(d) };
     if (key) docReplays.set(key, result);
@@ -1198,7 +1202,7 @@ export async function mockApi(
     const d = library.find((x) => x.id === parts.at(-4));
     const v = d?.versions.find((x) => x.n === Number(parts.at(-2)));
     if (!d || !v || !readable(d.productId)) return json(route, 404, problem(404, "Unknown document or version"));
-    return route.fulfill({ status: 200, contentType: v.mime, headers: { "content-disposition": `attachment; filename="${v.filename}"` }, body: Buffer.from(v.base64, "base64") });
+    return route.fulfill({ status: 200, contentType: v.mime, headers: { "content-disposition": `attachment; filename="${v.filename}"` }, body: typeof Buffer !== "undefined" ? Buffer.from(v.base64, "base64") : (fromB64(v.base64) as unknown as Buffer) });
   });
   await page.route("**/directory/members", (route) => {
     if (!whoami.grants.some((g) => g.role === "admin" && g.productId === null)) return json(route, 403, problem(403, "Forbidden"));
