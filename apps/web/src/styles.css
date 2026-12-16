@@ -724,3 +724,17 @@ meter { vertical-align: middle; min-width: 120px; }
 .num-zero { color: var(--muted); }
 .num-late { color: var(--danger); font-weight: 600; }
 .week-grid + .note-callout { margin-top: 4px; }
+.obj-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.obj-card { position: relative; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.obj-head { display: flex; gap: 10px; align-items: center; }
+.obj-head .net-logo { margin-right: 0; }
+.obj-sub { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.8125rem; }
+.obj-figure { display: flex; align-items: baseline; justify-content: space-between; }
+.obj-num { font-size: 1.625rem; font-weight: 700; line-height: 1.1; }
+.obj-bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.obj-bar span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.obj-bar.done span { background: var(--success); }
+.obj-bar.low span { background: var(--warn); }
+.obj-off { justify-self: start; }
+.obj-new { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.obj-new h3 { margin: 0 0 10px; font-size: 0.9375rem; }

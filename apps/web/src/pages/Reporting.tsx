@@ -259,7 +259,7 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
         <h2 id="objectives-title">Objectifs mensuels par produit</h2>
         <p className="muted">Objectifs mensuels enregistrés par produit. Ils ne couvrent ni une obligation hebdomadaire commune à plusieurs produits ni les publications faites hors Studio.</p>
         <Objectives rows={report.objectives} nameOf={nameOf} admin={admin} />
-        {admin && productId ? <NewObjective productId={productId} /> : null}
+        {admin && productId ? <div className="obj-new"><h3>Nouvel objectif</h3><NewObjective productId={productId} /></div> : null}
         {admin && !productId ? <p className="muted">Choisissez un produit pour ajouter un objectif.</p> : null}
       </section>
 
@@ -368,34 +368,40 @@ function Objectives({ rows, nameOf, admin }: { rows: ObjectiveProgress[]; nameOf
   const update = useUpdateObjective();
   if (rows.length === 0) return <Empty>Aucun objectif actif pour ce périmètre.</Empty>;
   return (
-    <ul className="list" aria-label="Objectifs">
-      {rows.map(({ objective: o, actual, ratio }) => (
-        <li key={o.id} className="kit-card">
-          <strong>{METRIC_LABELS[o.metric]}</strong>
-          {o.taskType ? <span className="chip">{TYPE_LABELS[o.taskType] ?? o.taskType}</span> : null}
-          {o.channel ? <span className="chip">{CHANNEL_LABELS[o.channel] ?? o.channel}</span> : null}
-          <span className="muted"> · {nameOf(o.productId)}</span>
-          <div>
-            <span data-testid="objective-progress">
+    <ul className="obj-list" aria-label="Objectifs">
+      {rows.map(({ objective: o, actual, ratio }) => {
+        const pct = Math.round(ratio * 100);
+        const state = pct >= 100 ? "done" : pct >= 50 ? "mid" : "low";
+        return (
+        <li key={o.id} className="obj-card">
+          <div className="obj-head">
+            <ProductBadge id={o.productId} name={nameOf(o.productId)} size={28} />
+            <div>
+              <strong>{METRIC_LABELS[o.metric]}</strong>
+              <div className="muted obj-sub">
+                {nameOf(o.productId)}
+                {o.taskType ? <span className="chip">{TYPE_LABELS[o.taskType] ?? o.taskType}</span> : null}
+                {o.channel ? <span className="chip">{CHANNEL_LABELS[o.channel] ?? o.channel}</span> : null}
+              </div>
+            </div>
+          </div>
+          <div className="obj-figure">
+            <span className="obj-num" data-testid="objective-progress">
               {actual} / {o.target}
-            </span>{" "}
-            <meter min={0} max={o.target} value={Math.min(actual, o.target)} aria-label={`${METRIC_LABELS[o.metric]} : ${actual} sur ${o.target}`} />{" "}
-            <span className="muted">({Math.round(ratio * 100)} %)</span>
+            </span>
+            <span className="muted">{pct} %</span>
+          </div>
+          <div className={`obj-bar ${state}`} role="meter" aria-valuemin={0} aria-valuemax={o.target} aria-valuenow={Math.min(actual, o.target)} aria-label={`${METRIC_LABELS[o.metric]} : ${actual} sur ${o.target}`}>
+            <span style={{ width: `${Math.min(pct, 100)}%` }} />
           </div>
           {admin ? (
-            <div className="actions">
-              <button
-                type="button"
-                className="btn btn-danger"
-                disabled={update.isPending}
-                onClick={() => update.mutate({ id: o.id, version: o.version, active: false })}
-              >
-                Désactiver
-              </button>
-            </div>
+            <button type="button" className="btn btn-danger obj-off" disabled={update.isPending} onClick={() => update.mutate({ id: o.id, version: o.version, active: false })}>
+              Désactiver
+            </button>
           ) : null}
         </li>
-      ))}
+        );
+      })}
       {update.isError ? <ErrorState error={update.error} /> : null}
     </ul>
   );
