@@ -63,7 +63,12 @@ export function NetworkLogo({ channel, size = 22 }: { channel: string; size?: nu
 }
 
 // Stable per-product hue from its id: the same product keeps its color everywhere.
+// Real logos for the house products (public/brand-logos/<id>.<ext>); any other product keeps the generated initial.
+const PRODUCT_LOGOS: Record<string, string> = { insight: "insight.svg", precis: "precis.png", atelier: "atelier.svg" };
+
 export function ProductBadge({ name, id, size = 22 }: { name: string; id: string; size?: number }) {
+  const logo = PRODUCT_LOGOS[id];
+  if (logo) return <img className="net-logo" src={`/brand-logos/${logo}`} alt="" width={size} height={size} style={{ objectFit: "contain", background: "transparent" }} aria-hidden="true" />;
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
