@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { usePreferredTimeZone } from "../api/me-preferences";
 import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useSocialAccounts, useUpdateObjective, useUpdateProduct } from "../api/queries";
 import { dateFmt } from "../components/dates";
-import { AlertTriangleIcon, CalendarIcon, CheckCircleIcon, DocumentIcon, MailIcon } from "../components/icons";
+import { AlertTriangleIcon, CalendarIcon, CheckCircleIcon, DocumentIcon, InboxIcon, MailIcon, SearchIcon } from "../components/icons";
 import { BarChart, ColumnChart, DonutChart, Heatmap, NetworkLogo, ProductBadge } from "../components/ReportVisuals";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { isAdmin } from "./BrandKits";
@@ -235,36 +235,49 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
       </section>
 
       <section className="card stack" aria-labelledby="weekly-title">
-        <h2 id="weekly-title">Suivi hebdomadaire des diffusions</h2>
-        <p className="muted">Semaines du lundi au dimanche{zone ? `, heure de l’organisation (${zone})` : ""}. Les semaines à cheval sur deux mois sont affichées en entier.</p>
+        <div className="sec-head sec-head-flush">
+          <h2 id="weekly-title">Suivi hebdomadaire des diffusions</h2>
+          {report.weeklyEvidence ? (() => {
+            const sum = report.weeklyEvidence.reduce((acc, w) => acc + w.sent.reduce((n, c) => n + c.count, 0), 0);
+            return <span className="chip">{sum} {sum > 1 ? "envois" : "envoi"}</span>;
+          })() : null}
+        </div>
+        <p className="muted sec-sub">Semaines du lundi au dimanche{zone ? `, heure de l’organisation (${zone})` : ""}. Les semaines à cheval sur deux mois sont affichées en entier.</p>
         {!report.weeklyEvidence ? <Empty>Relevé hebdomadaire indisponible sur cette version de l'API.</Empty> : !zone && !zoneFailed ? <Loading label="Chargement de votre fuseau horaire…" /> : (
-          <>{zoneFailed ? <p className="muted" role="note">Fuseau de l’organisation indisponible : dates affichées en UTC.</p> : null}
+          <>{zoneFailed ? <p className="muted sec-sub" role="note">Fuseau de l’organisation indisponible : dates affichées en UTC.</p> : null}
           <div className="week-grid">
             {report.weeklyEvidence.map((week) => {
               const fmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: zone ?? "UTC" });
               const total = week.sent.reduce((n, c) => n + c.count, 0);
-              return <section className="week-tile" key={week.from}>
+              return <section className="week-tile" key={week.from} data-zero={total === 0 || undefined}>
                 <h3>Du {fmt.format(new Date(week.from))} au {fmt.format(new Date(Date.parse(week.to) - 1))}</h3>
                 <p className="week-total"><strong>{total}</strong> <span className="muted">{total > 1 ? "envois" : "envoi"}</span></p>
-                {week.sent.length === 0 ? <p className="muted">Aucun envoi</p> : <ul className="week-ch">{week.sent.map(({ channel, count }) => <li key={channel}><NetworkLogo channel={channel} size={18} />{CHANNEL_LABELS[channel] ?? channel}<strong>{count}</strong></li>)}</ul>}
+                {week.sent.length === 0 ? <p className="muted week-none">Aucun envoi</p> : <ul className="week-ch">{week.sent.map(({ channel, count }) => <li key={channel}><NetworkLogo channel={channel} size={18} />{CHANNEL_LABELS[channel] ?? channel}<strong>{count}</strong></li>)}</ul>}
               </section>;
             })}
           </div></>
         )}
-        <p className="note-callout" role="note">Seuls les envois enregistrés dans Studio avec un identifiant fournisseur sont comptés. Les diffusions externes, les événements et les responsabilités restent à rapprocher avant tout bilan contractuel.</p>
+        <p className="muted sec-sub sec-footnote" role="note">Seuls les envois enregistrés dans Studio avec un identifiant fournisseur sont comptés. Les diffusions externes, les événements et les responsabilités restent à rapprocher avant tout bilan contractuel.</p>
       </section>
 
       <div className="report-grid">
-      <section className="card" aria-labelledby="objectives-title">
-        <h2 id="objectives-title">Objectifs mensuels par produit</h2>
-        <p className="muted">Objectifs mensuels enregistrés par produit. Ils ne couvrent ni une obligation hebdomadaire commune à plusieurs produits ni les publications faites hors Studio.</p>
+      <section className="card stack" aria-labelledby="objectives-title">
+        <div className="sec-head sec-head-flush">
+          <h2 id="objectives-title">Objectifs mensuels par produit</h2>
+          {report.objectives.length > 0 ? <span className="chip">{report.objectives.length} actif{report.objectives.length > 1 ? "s" : ""}</span> : null}
+        </div>
+        <p className="muted sec-sub">Objectifs mensuels enregistrés par produit. Ils ne couvrent ni une obligation hebdomadaire commune à plusieurs produits ni les publications faites hors Studio.</p>
         <Objectives rows={report.objectives} nameOf={nameOf} admin={admin} />
         {admin && productId ? <div className="obj-new"><h3>Nouvel objectif</h3><NewObjective productId={productId} /></div> : null}
         {admin && !productId ? <p className="muted obj-hint">Choisissez un produit pour ajouter un objectif.</p> : null}
       </section>
 
-      <section className="card" aria-labelledby="articles-title">
-        <h2 id="articles-title">Articles publiés</h2>
+      <section className="card stack" aria-labelledby="articles-title">
+        <div className="sec-head sec-head-flush">
+          <h2 id="articles-title">Articles publiés</h2>
+          <span className="chip">{report.operational.publishedArticles.length} publié{report.operational.publishedArticles.length > 1 ? "s" : ""}</span>
+        </div>
+        <p className="muted sec-sub">Contenus éditoriaux passés à l'état publié sur le mois sélectionné.</p>
         {report.operational.publishedArticles.length === 0 ? (
           <div className="obj-empty"><span className="kpi-ico"><DocumentIcon size={16} /></span><p>Aucun article publié ce mois-ci.</p></div>
         ) : (
@@ -300,10 +313,22 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
       {report.products.some(p => p.id === "insight") ? <SocialInventory inventory={report.socialInventory} admin={admin} /> : null}
 
       <section className="card stack" aria-labelledby="seo-summary-title">
-        <h2 id="seo-summary-title">Visibilité Google — SEO Monitor</h2>
-        <p className="note-callout">Dernier relevé disponible, indépendant du mois sélectionné. Ces mesures concernent la recherche Web Google, pas les réseaux sociaux.</p>
-        {!report.seoSummary ? <Empty>Source SEO non connectée ou relevé indisponible.</Empty> : <>
-          <p className="actions"><span className="chip">Fenêtre : {dateFmt.format(new Date(report.seoSummary.window.currentStart))} — {dateFmt.format(new Date(report.seoSummary.window.currentEnd))}</span><span className="chip">relevé du {dateFmt.format(new Date(report.seoSummary.checkedAt))}</span></p>
+        <div className="sec-head sec-head-flush">
+          <h2 id="seo-summary-title">Visibilité Google — SEO Monitor</h2>
+          {report.seoSummary ? (
+            <span className="chip">Relevé du {dateFmt.format(new Date(report.seoSummary.checkedAt))}</span>
+          ) : (
+            <span className="chip">Source inactive</span>
+          )}
+        </div>
+        <p className="muted sec-sub">Dernier relevé disponible, indépendant du mois sélectionné. Ces mesures concernent la recherche Web Google, pas les réseaux sociaux.</p>
+        {!report.seoSummary ? (
+          <div className="obj-empty">
+            <span className="kpi-ico"><SearchIcon size={16} /></span>
+            <p>Source SEO non connectée ou relevé indisponible.</p>
+          </div>
+        ) : <>
+          <p className="actions"><span className="chip">Fenêtre : {dateFmt.format(new Date(report.seoSummary.window.currentStart))} — {dateFmt.format(new Date(report.seoSummary.window.currentEnd))}</span></p>
           {Date.now() - Date.parse(report.seoSummary.checkedAt) > 3 * 86400000 ? <p className="muted">Relevé ancien : vérifier la fraîcheur de la collecte.</p> : null}
           {report.seoSummary.products.map(p => <div className="kit-card" key={p.productId}>
             <h3 className="prod-h"><ProductBadge id={p.productId} name={nameOf(p.productId)} size={22} />{nameOf(p.productId)}</h3>
@@ -322,7 +347,10 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
 
       <section className="card" aria-labelledby="verified-title">
         <div className="sec-head">
-          <h2 id="verified-title">Mesures vérifiées</h2>
+          <div className="sec-title-group">
+            <h2 id="verified-title">Mesures vérifiées</h2>
+            <p className="muted sec-sub">Relevés externes certifiés par produit (Analytics et SEO Monitor).</p>
+          </div>
           {admin ? <RefreshButton /> : null}
         </div>
         <div className="verified-grid">
@@ -341,10 +369,17 @@ function SocialInventory({ inventory, admin }: { inventory: EditorialReport["soc
   const mappings = useSocialAccounts("insight");
   const states: Record<string, string> = { scheduled: "Programmés", draft: "Brouillons", failed: "Échecs", sent: "Envoyés", uncertain: "À réconcilier", blocked: "Bloqués" };
   return <section className="card stack" aria-labelledby="social-inventory-title">
-    <h2 id="social-inventory-title">Inventaire des diffusions Insight</h2>
-    <p className="note-callout">Historique conservé dans Insight, tous mois confondus. Ni preuve de publication effective, ni bilan contractuel, ni confirmation de connexion actuelle à Buffer.</p>
-    {admin ? <p className="actions"><Link className="btn" to="/social-accounts">Gérer les comptes sociaux</Link></p> : null}
-    {!inventory ? <Empty>Inventaire social indisponible.</Empty> : <>
+    <div className="sec-head sec-head-flush">
+      <h2 id="social-inventory-title">Inventaire des diffusions Insight</h2>
+      {admin ? <Link className="btn btn-sm" to="/social-accounts">Gérer les comptes sociaux</Link> : null}
+    </div>
+    <p className="muted sec-sub">Historique conservé dans Insight, tous mois confondus. Ni preuve de publication effective, ni bilan contractuel, ni confirmation de connexion actuelle à Buffer.</p>
+    {!inventory ? (
+      <div className="obj-empty">
+        <span className="kpi-ico"><InboxIcon size={16} /></span>
+        <p>Inventaire social indisponible.</p>
+      </div>
+    ) : <>
       <p>{inventory.total} enregistrements annoncés par Insight · consulté le {dateFmt.format(new Date(inventory.observedAt))}</p>
       {!inventory.complete ? <p className="muted">Inventaire partiel : ne pas utiliser ces compteurs comme bilan contractuel.</p> : null}
       {inventory.reconciliation ? <section className="kit-card stack" aria-label="Rapprochement des exports">
@@ -527,12 +562,25 @@ function Campaigns({ rows, nameOf }: { rows: ChannelCampaign[]; nameOf: (id: str
 function Verified({ section, product, admin }: { section: VerifiedMetrics; product: EditorialReport["products"][number]; admin: boolean }) {
   return (
     <div className="kit-card" data-testid={`verified-${section.productId}`}>
-      <h3 className="prod-h">
-        <ProductBadge id={product.id} name={product.name} size={22} />{product.name}{" "}
-        {section.status === "connected" ? <span className="chip">source {section.provider}</span> : <span className="chip">non connecté</span>}
+      <h3 className="prod-h verified-head">
+        <span className="verified-prod">
+          <ProductBadge id={product.id} name={product.name} size={22} />
+          {product.name}
+        </span>
+        {section.status === "connected" ? (
+          <span className="chip verified-status ok">source {section.provider}</span>
+        ) : (
+          <span className="chip verified-status">non connecté</span>
+        )}
       </h3>
       {section.status === "not_connected" ? (
-        <p className="note-callout">{section.reason}</p>
+        <div className="verified-empty">
+          <p className="verified-empty-title">Aucune source vérifiée n'est connectée.</p>
+          <details className="verified-tech">
+            <summary>Configuration requise</summary>
+            <p>{section.reason}</p>
+          </details>
+        </div>
       ) : section.snapshots.length === 0 ? (
         <Empty>Aucune mesure pour ce mois : rien n'a encore été relevé sur les contenus publiés.</Empty>
       ) : (
@@ -615,7 +663,7 @@ function SeoMonitorLink({ product, admin }: { product: EditorialReport["products
         <span className="muted">Pas d'adresse SEO Monitor pour ce produit.</span>
       )}
       {admin ? (
-        <button type="button" className="btn" onClick={() => setEditing(true)}>
+        <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>
           {product.seoMonitorUrl ? "Modifier l'adresse" : "Définir l'adresse"}
         </button>
       ) : null}

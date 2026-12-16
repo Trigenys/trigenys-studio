@@ -6,6 +6,8 @@ import { useCreateEditorialSeason, useEditorialSeason, useEditorialSeasons, useM
 import { EditorialDateInput } from "../components/EditorialDateInput";
 import { EditorialEpisodeActions } from "../components/EditorialEpisodeActions";
 import { Empty, ErrorState, Loading } from "../components/States";
+import { PageHeader } from "../components/ui";
+import { ProductBadge } from "../components/ReportVisuals";
 import { canWrite } from "../views";
 import { useMyPreferences } from "../api/me-preferences";
 
@@ -28,19 +30,20 @@ export function EditorialSeriesPage({ me }: { me: Me }) {
   const writable = !!productId && canWrite(me, productId);
   return (
     <article aria-labelledby="series-title" className="stack">
-      <p><Link to="/calendar" className="back">← Calendrier</Link></p>
-      <div className="page-head"><h1 id="series-title" className="page-title">Séries éditoriales</h1>
-        {writable ? <button className="btn btn-primary" type="button" onClick={() => setCreating(v => !v)}>{creating ? "Fermer le formulaire" : "Nouvelle saison"}</button> : null}
-      </div>
-      <p className="muted">Planifiez les épisodes. Les dates cibles ne sont pas des confirmations de publication.</p>
+      <PageHeader
+        eyebrow="Production éditoriale"
+        title="Séries éditoriales"
+        lede="Planifiez les épisodes. Les dates cibles ne sont pas des confirmations de publication."
+        actions={writable ? <button className="btn btn-primary" type="button" onClick={() => setCreating(v => !v)}>{creating ? "Fermer le formulaire" : "Nouvelle saison"}</button> : null}
+      />
       {products.isPending ? <Loading label="Chargement des produits…" /> : null}
       {products.isError ? <ErrorState error={products.error} retry={() => void products.refetch()} /> : null}
       {products.data && !productId ? <Empty>Aucun produit accessible.</Empty> : null}
       {productId ? <>
-        <label htmlFor="series-product">Produit</label>
+        <div className="series-bar"><ProductBadge id={productId} name={visible.find(p => p.id === productId)?.name ?? productId} size={28} /><label htmlFor="series-product">Produit</label>
         <select id="series-product" value={productId} onChange={e => { setPicked(e.target.value); setOffset(0); setSelected(null); setCreating(false); }}>
           {visible.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        </select></div>
         {creating && writable ? <CreateSeason key={productId} productId={productId} onCreated={scope => { setCreating(false); setOffset(0); setSelected(scope); }} /> : null}
         <section aria-label="Saisons" className="stack">
           <h2>Saisons</h2>
@@ -48,7 +51,7 @@ export function EditorialSeriesPage({ me }: { me: Me }) {
           {list.isError ? <ErrorState error={list.error} retry={() => void list.refetch()} /> : null}
           {list.data?.length === 0 ? <Empty>Aucune saison sur cette page.</Empty> : null}
           {list.data?.length ? <ul className="task-list">{list.data.map(s =>
-            <li key={identity(s)} className="card stack">
+            <li key={identity(s)} className="card stack season-card">
               <strong>{s.seriesTitle} — saison {s.season}</strong>
               <span className="muted">{s.seriesKey} · version {s.version}</span>
               <div className="actions"><button type="button" className="btn" aria-pressed={same(current, s)}

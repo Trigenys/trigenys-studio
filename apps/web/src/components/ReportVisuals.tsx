@@ -194,6 +194,7 @@ export function DonutChart({ title, unit, slices }: { title: string; unit: strin
             ? slices.map((s) => {
                 if (s.value === 0) return null;
                 const len = (s.value / total) * c;
+                const dash = s.value === total ? c : Math.max(len - 2, 0.5);
                 const el = (
                   <circle
                     key={s.label}
@@ -203,7 +204,7 @@ export function DonutChart({ title, unit, slices }: { title: string; unit: strin
                     fill="none"
                     stroke={s.color}
                     strokeWidth="16"
-                    strokeDasharray={`${Math.max(len - 2, 0.5)} ${c}`}
+                    strokeDasharray={`${dash} ${c}`}
                     strokeDashoffset={-offset}
                     transform="rotate(-90 60 60)"
                   />
@@ -212,18 +213,25 @@ export function DonutChart({ title, unit, slices }: { title: string; unit: strin
                 return el;
               })
             : null}
-          <text x="60" y="64" textAnchor="middle" fontSize="22" fontWeight="700" fill="var(--text)">
+          <text x="60" y="59" textAnchor="middle" fontSize="22" fontWeight="700" fill="var(--text)">
             {total}
+          </text>
+          <text x="60" y="74" textAnchor="middle" fontSize="10.5" fontWeight="500" fill="var(--muted)">
+            {total > 1 ? "tâches" : "tâche"}
           </text>
         </svg>
         <ul className="donut-legend">
-          {slices.map((s) => (
-            <li key={s.label}>
-              <i style={{ background: s.color }} />
-              {s.label}
-              <strong>{s.value}</strong>
-            </li>
-          ))}
+          {slices.map((s) => {
+            const pct = total > 0 ? Math.round((s.value / total) * 100) : 0;
+            return (
+              <li key={s.label} data-zero={s.value === 0 || undefined}>
+                <i style={{ background: s.color }} />
+                <span className="donut-name">{s.label}</span>
+                <strong className="donut-val">{s.value}</strong>
+                <span className="donut-pct">{pct} %</span>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </figure>
