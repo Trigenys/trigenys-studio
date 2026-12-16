@@ -224,3 +224,66 @@ export function DonutChart({ title, unit, slices }: { title: string; unit: strin
     </figure>
   );
 }
+
+// Heatmap (matrix): rows x columns, one sequential hue, intensity = value / max. A real table, so it reads without color.
+export function Heatmap({
+  title,
+  unit,
+  corner,
+  cols,
+  rows,
+}: {
+  title: string;
+  unit: string;
+  corner: string;
+  cols: { key: string; label: string; icon?: ReactNode }[];
+  rows: { label: string; icon?: ReactNode; values: Record<string, number> }[];
+}) {
+  const max = Math.max(1, ...rows.flatMap((r) => cols.map((c) => r.values[c.key] ?? 0)));
+  return (
+    <figure className="bar-chart">
+      <figcaption>
+        <strong>{title}</strong>
+        <span className="muted"> · {unit}</span>
+      </figcaption>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label={title}>
+        <table className="heatmap" aria-label={`Carte de chaleur : ${title}`}>
+          <thead>
+            <tr>
+              <th scope="col">{corner}</th>
+              {cols.map((c) => (
+                <th scope="col" key={c.key}>
+                  {c.icon}
+                  {c.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label}>
+                <th scope="row">
+                  {r.icon}
+                  {r.label}
+                </th>
+                {cols.map((c) => {
+                  const v = r.values[c.key] ?? 0;
+                  const k = v / max;
+                  return (
+                    <td
+                      key={c.key}
+                      className={k > 0.5 ? "hot" : undefined}
+                      style={{ background: v > 0 ? `color-mix(in srgb, var(--accent) ${Math.round(12 + k * 73)}%, transparent)` : undefined }}
+                    >
+                      {v}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </figure>
+  );
+}

@@ -703,3 +703,12 @@ meter { vertical-align: middle; min-width: 120px; }
 .donut-legend i { width: 10px; height: 10px; border-radius: 50%; }
 .donut-legend strong { margin-left: auto; padding-left: 16px; font-variant-numeric: tabular-nums; }
 .chart-grid .chart-wide { grid-column: 1 / -1; }
+.heatmap { border-collapse: separate; border-spacing: 4px; width: 100%; font-size: 13px; }
+.heatmap th { font-weight: 600; text-align: left; white-space: nowrap; padding: 6px 8px; }
+.heatmap thead th { text-align: center; }
+.heatmap td { text-align: center; padding: 14px 8px; border-radius: 8px; background: var(--surface-2, rgba(127,127,127,.1)); color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.heatmap td[style] { color: var(--text); }
+.heatmap td.hot { color: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .heatmap td.hot { color: #1a1218; } }
+:root[data-theme="dark"] .heatmap td.hot { color: #1a1218; }
+.heatmap thead th:first-child { text-align: left; }

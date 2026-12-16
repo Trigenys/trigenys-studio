@@ -5,7 +5,7 @@ import { usePreferredTimeZone } from "../api/me-preferences";
 import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useSocialAccounts, useUpdateObjective, useUpdateProduct } from "../api/queries";
 import { dateFmt } from "../components/dates";
 import { AlertTriangleIcon, CalendarIcon, CheckCircleIcon, DocumentIcon, MailIcon } from "../components/icons";
-import { BarChart, ColumnChart, DonutChart, NetworkLogo, ProductBadge } from "../components/ReportVisuals";
+import { BarChart, ColumnChart, DonutChart, Heatmap, NetworkLogo, ProductBadge } from "../components/ReportVisuals";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { isAdmin } from "./BrandKits";
 
@@ -107,6 +107,20 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
   }
   const netRows = [...netAgg].map(([ch, values]) => ({ label: CHANNEL_LABELS[ch] ?? ch, icon: <NetworkLogo channel={ch} size={18} />, values }));
 
+  const typeRows = [...new Set(report.operational.tasks.map((t) => t.productId))].map((id) => ({
+    label: nameOf(id),
+    icon: <ProductBadge id={id} name={nameOf(id)} size={18} />,
+    values: Object.fromEntries(report.operational.tasks.filter((t) => t.productId === id).map((t) => [t.type, t.due + t.done + t.late])),
+  }));
+  const typeCols = [...new Set(report.operational.tasks.map((t) => t.type))].map((k) => ({ key: k, label: TYPE_LABELS[k] ?? k }));
+  const heatNets = [...new Set(report.operational.campaigns.map((c) => c.channel))];
+  const heatRows = [...new Set(report.operational.campaigns.map((c) => c.productId))].map((id) => ({
+    label: nameOf(id),
+    icon: <ProductBadge id={id} name={nameOf(id)} size={18} />,
+    values: Object.fromEntries(heatNets.map((ch) => [ch, report.operational.campaigns.filter((c) => c.productId === id && c.channel === ch).reduce((n, c) => n + c.scheduled + c.handedOff + c.sent + c.failed + c.cancelled, 0)])),
+  }));
+  const heatCols = heatNets.map((ch) => ({ key: ch, label: CHANNEL_LABELS[ch] ?? ch, icon: <NetworkLogo channel={ch} size={16} /> }));
+
   return (
     <div className="stack">
       <div className="v3-kpi-grid">
@@ -164,6 +178,12 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
             ]}
             rows={netRows}
           />
+        </section>
+        <section className="card">
+          <Heatmap title="Tâches : produits × types" unit="tâches" corner="Produit" cols={typeCols} rows={typeRows} />
+        </section>
+        <section className="card">
+          <Heatmap title="Campagnes : produits × réseaux" unit="publications" corner="Produit" cols={heatCols} rows={heatRows} />
         </section>
         <section className="card chart-wide">
           <BarChart
