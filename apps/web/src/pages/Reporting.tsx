@@ -222,11 +222,11 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
             <tbody>
               {report.operational.tasks.map((t) => (
                 <tr key={`${t.productId}-${t.type}`}>
-                  <td>{nameOf(t.productId)}</td>
+                  <td><ProductBadge id={t.productId} name={nameOf(t.productId)} size={20} />{nameOf(t.productId)}</td>
                   <td>{TYPE_LABELS[t.type] ?? t.type}</td>
-                  <td>{t.due}</td>
-                  <td>{t.done}</td>
-                  <td>{t.late}</td>
+                  <td className={t.due ? "" : "num-zero"}>{t.due}</td>
+                  <td className={t.done ? "" : "num-zero"}>{t.done}</td>
+                  <td className={t.late ? "num-late" : "num-zero"}>{t.late}</td>
                 </tr>
               ))}
             </tbody>
@@ -237,26 +237,27 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
       <section className="card stack" aria-labelledby="weekly-title">
         <h2 id="weekly-title">Suivi hebdomadaire des diffusions</h2>
         <p className="muted">Semaines du lundi au dimanche{zone ? `, heure de l’organisation (${zone})` : ""}. Les semaines à cheval sur deux mois sont affichées en entier.</p>
-        <p>Ce relevé compte uniquement les envois enregistrés dans Studio avec un identifiant fournisseur. Les diffusions externes, les événements et les responsabilités restent à rapprocher avant tout bilan contractuel.</p>
         {!report.weeklyEvidence ? <Empty>Relevé hebdomadaire indisponible sur cette version de l'API.</Empty> : !zone && !zoneFailed ? <Loading label="Chargement de votre fuseau horaire…" /> : (
           <>{zoneFailed ? <p className="muted" role="note">Fuseau de l’organisation indisponible : dates affichées en UTC.</p> : null}
-          <div className="stack">
+          <div className="week-grid">
             {report.weeklyEvidence.map((week) => {
               const fmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: zone ?? "UTC" });
-              return <section className="kit-card" key={week.from}>
+              const total = week.sent.reduce((n, c) => n + c.count, 0);
+              return <section className="week-tile" key={week.from}>
                 <h3>Du {fmt.format(new Date(week.from))} au {fmt.format(new Date(Date.parse(week.to) - 1))}</h3>
-                <div className="form-row">{week.sent.map(({ channel, count }) => <p key={channel}>{CHANNEL_LABELS[channel] ?? channel} : <strong>{count}</strong></p>)}</div>
-                <p className="muted">Envois connus de Studio · couverture externe non vérifiée</p>
+                <p className="week-total"><strong>{total}</strong> <span className="muted">{total > 1 ? "envois" : "envoi"}</span></p>
+                {week.sent.length === 0 ? <p className="muted">Aucun envoi</p> : <ul className="week-ch">{week.sent.map(({ channel, count }) => <li key={channel}><NetworkLogo channel={channel} size={18} />{CHANNEL_LABELS[channel] ?? channel}<strong>{count}</strong></li>)}</ul>}
               </section>;
             })}
           </div></>
         )}
+        <p className="note-callout" role="note">Seuls les envois enregistrés dans Studio avec un identifiant fournisseur sont comptés. Les diffusions externes, les événements et les responsabilités restent à rapprocher avant tout bilan contractuel.</p>
       </section>
 
       <div className="report-grid">
       <section className="card" aria-labelledby="objectives-title">
         <h2 id="objectives-title">Objectifs mensuels par produit</h2>
-        <p className="muted">Ces compteurs concernent les objectifs mensuels enregistrés pour chaque produit. Ils ne suffisent pas à vérifier une obligation hebdomadaire commune à plusieurs produits ni les publications effectuées hors Studio.</p>
+        <p className="muted">Objectifs mensuels enregistrés par produit. Ils ne couvrent ni une obligation hebdomadaire commune à plusieurs produits ni les publications faites hors Studio.</p>
         <Objectives rows={report.objectives} nameOf={nameOf} admin={admin} />
         {admin && productId ? <NewObjective productId={productId} /> : null}
         {admin && !productId ? <p className="muted">Choisissez un produit pour ajouter un objectif.</p> : null}

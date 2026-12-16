@@ -712,3 +712,15 @@ meter { vertical-align: middle; min-width: 120px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .heatmap td.hot { color: #1a1218; } }
 :root[data-theme="dark"] .heatmap td.hot { color: #1a1218; }
 .heatmap thead th:first-child { text-align: left; }
+.week-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.week-tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--surface); }
+.week-tile h3 { margin: 0 0 6px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.week-total { margin: 0 0 8px; font-size: 1.5rem; line-height: 1.1; }
+.week-ch { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.week-ch li { display: flex; align-items: center; gap: 8px; font-size: 0.875rem; }
+.week-ch li .net-logo { margin-right: 0; }
+.week-ch li strong { margin-left: auto; }
+.note-callout { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line); background: var(--surface-2, transparent); color: var(--muted); font-size: 0.8125rem; border-radius: 0 8px 8px 0; }
+.num-zero { color: var(--muted); }
+.num-late { color: var(--danger); font-weight: 600; }
+.week-grid + .note-callout { margin-top: 4px; }
