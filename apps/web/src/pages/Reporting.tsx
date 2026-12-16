@@ -260,7 +260,7 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
         <p className="muted">Objectifs mensuels enregistrés par produit. Ils ne couvrent ni une obligation hebdomadaire commune à plusieurs produits ni les publications faites hors Studio.</p>
         <Objectives rows={report.objectives} nameOf={nameOf} admin={admin} />
         {admin && productId ? <div className="obj-new"><h3>Nouvel objectif</h3><NewObjective productId={productId} /></div> : null}
-        {admin && !productId ? <p className="muted">Choisissez un produit pour ajouter un objectif.</p> : null}
+        {admin && !productId ? <p className="muted obj-hint">Choisissez un produit pour ajouter un objectif.</p> : null}
       </section>
 
       <section className="card" aria-labelledby="articles-title">
@@ -366,7 +366,7 @@ function SocialInventory({ inventory, admin }: { inventory: EditorialReport["soc
 
 function Objectives({ rows, nameOf, admin }: { rows: ObjectiveProgress[]; nameOf: (id: string) => string; admin: boolean }) {
   const update = useUpdateObjective();
-  if (rows.length === 0) return <Empty>Aucun objectif actif pour ce périmètre.</Empty>;
+  if (rows.length === 0) return <div className="obj-empty"><span className="kpi-ico"><CheckCircleIcon size={16} /></span><p>Aucun objectif actif pour ce périmètre.</p></div>;
   return (
     <ul className="obj-list" aria-label="Objectifs">
       {rows.map(({ objective: o, actual, ratio }) => {
