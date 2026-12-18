@@ -19,6 +19,7 @@ const ImportsPage = lazy(() => import("./pages/Imports").then((m) => ({ default:
 const NewTaskPage = lazy(() => import("./pages/NewTask").then((m) => ({ default: m.NewTaskPage })));
 const ReportingPage = lazy(() => import("./pages/Reporting").then((m) => ({ default: m.ReportingPage })));
 const OrganisationPage = lazy(() => import("./pages/Organisation").then((m) => ({ default: m.OrganisationPage })));
+const DecisionsPage = lazy(() => import("./pages/Decisions").then((m) => ({ default: m.DecisionsPage })));
 const GovernancePage = lazy(() => import("./pages/Governance").then((m) => ({ default: m.GovernancePage })));
 const InboxPage = lazy(() => import("./pages/Inbox").then((m) => ({ default: m.InboxPage })));
 const TeamPage = lazy(() => import("./pages/Team").then((m) => ({ default: m.TeamPage })));
@@ -58,6 +59,7 @@ function Authenticated() {
         <Route path="social-accounts" element={<SocialAccountsPage me={me.data} />} />
         <Route path="organisation" element={<OrganisationPage me={me.data} />} />
           <Route path="team" element={<TeamPage me={me.data} />} />
+        <Route path="decisions" element={<DecisionsPage me={me.data} />} />
         <Route path="governance" element={<GovernancePage me={me.data} />} />
         <Route path="tasks/new" element={<NewTaskPage me={me.data} />} />
         <Route path="tasks/:id" element={<TaskPage me={me.data} />} />
