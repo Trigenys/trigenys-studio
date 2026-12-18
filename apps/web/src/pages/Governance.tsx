@@ -13,6 +13,7 @@ import {
   type IntegrationStatus,
   type Outcome,
 } from "../api/governance";
+import { SettingsNav } from "../components/SettingsNav";
 import { getPermissions } from "../components/shell/nav-config";
 import {
   DataTable,
@@ -59,6 +60,7 @@ export function GovernancePage({ me }: { me: Me }) {
 
   return (
     <article className="gov-page" aria-labelledby="gov-title">
+      <SettingsNav me={me} />
       <PageHeader
         eyebrow="Réglages · Gouvernance"
         title={<span id="gov-title">Audit & intégrations</span>}

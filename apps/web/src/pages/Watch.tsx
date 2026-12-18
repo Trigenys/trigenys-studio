@@ -1,8 +1,9 @@
 import type { Me, WatchAction, WatchItem, WatchReport } from "@trigenys/studio-contracts";
 import { useState } from "react";
-import { Link, Navigate } from "react-router";
+import { Navigate } from "react-router";
 import { useSetWatchActionStatus, useWatchReport, useWatchReports } from "../api/queries";
 import { ErrorState, Loading } from "../components/States";
+import { PageHeader } from "../components/ui";
 import { isAdmin } from "./BrandKits";
 
 // Watch (veille) reports sent by an external agent, shown as structured data:
@@ -35,17 +36,12 @@ export function WatchPage({ me }: { me: Me }) {
   if (!isAdmin(me)) return <Navigate to="/today" replace />;
 
   return (
-    <article aria-labelledby="watch-title">
-      <p>
-        <Link to="/today" className="back">
-          ← Ma journée
-        </Link>
-      </p>
-      <div className="page-head">
-        <h1 id="watch-title" className="page-title">
-          Veille
-        </h1>
-      </div>
+    <article className="watch-page" aria-labelledby="watch-title">
+      <PageHeader
+        eyebrow="Pilotage"
+        title="Veille"
+        lede="Rapports de l'agent de veille : signaux, marchés, prospects et actions prioritaires suivies comme des tâches."
+      />
 
       {reports.isPending ? <Loading label="Chargement des rapports…" /> : null}
       {reports.isError ? <ErrorState error={reports.error} retry={() => void reports.refetch()} /> : null}
@@ -74,7 +70,7 @@ export function WatchPage({ me }: { me: Me }) {
 
 function ReportView({ report }: { report: WatchReport }) {
   return (
-    <section className="stack" aria-labelledby="report-title">
+    <section className="stack watch-report" aria-labelledby="report-title">
       <h2 id="report-title">{report.title}</h2>
       <p className="muted">
         {report.periodStart && report.periodEnd ? `Période du ${day(report.periodStart)} au ${day(report.periodEnd)}` : `Rapport du ${day(report.reportDate)}`}
@@ -84,7 +80,7 @@ function ReportView({ report }: { report: WatchReport }) {
       {report.counters.length > 0 ? (
         <dl className="watch-counters">
           {report.counters.map((c) => (
-            <div key={c.label} className="card">
+            <div key={c.label} className="watch-counter">
               <dt>{c.label}</dt>
               <dd>{c.value}</dd>
             </div>
@@ -92,10 +88,10 @@ function ReportView({ report }: { report: WatchReport }) {
         </dl>
       ) : null}
 
-      <h3>Actions prioritaires</h3>
+      <h3 className="watch-h">Actions prioritaires <span className="chip">{report.actions.filter((a) => a.status !== "done").length} à faire</span></h3>
       {report.actions.length === 0 ? <p className="muted">Aucune action.</p> : null}
       {report.actions.length > 0 ? (
-        <ul className="task-list" aria-label="Actions prioritaires">
+        <ul className="watch-list" aria-label="Actions prioritaires">
           {report.actions.map((a) => (
             <ActionRow key={a.id} action={a} />
           ))}
@@ -103,13 +99,15 @@ function ReportView({ report }: { report: WatchReport }) {
       ) : null}
 
       {report.sections.map((s, i) => (
-        <section key={`${i}-${s.title}`} className="stack" aria-label={s.title}>
-          <h3>
-            {String(i + 1).padStart(2, "0")} · {s.title}
+        <section key={`${i}-${s.title}`} className="card stack" aria-label={s.title}>
+          <h3 className="watch-h">
+            <span className="watch-num">{String(i + 1).padStart(2, "0")}</span>
+            {s.title}
+            <span className="chip">{s.items.length}</span>
           </h3>
           {s.items.length === 0 ? <p className="muted">Rien à signaler.</p> : null}
           {s.items.length > 0 ? (
-            <ul className="task-list">
+            <ul className="watch-list">
               {s.items.map((item, j) => (
                 <ItemCard key={j} item={item} />
               ))}
@@ -125,11 +123,11 @@ function ActionRow({ action }: { action: WatchAction }) {
   const set = useSetWatchActionStatus();
   const done = action.status === "done";
   return (
-    <li className="card stack">
+    <li className={`watch-item stack${done ? " is-done" : ""}`}>
       <p>
         <strong>{done ? <s>{action.title}</s> : action.title}</strong>
         {action.dueOn ? <span className="muted"> · avant le {day(action.dueOn)}</span> : null}
-        <span className="muted"> · {done ? "fait" : "à faire"}</span>
+        <span className={`chip ${done ? "chip-ok" : "chip-todo"}`}>{done ? "fait" : "à faire"}</span>
       </p>
       {action.detail ? <p className="prose">{action.detail}</p> : null}
       <Links label={action.title} links={action.links} />
@@ -160,11 +158,11 @@ function ItemCard({ item }: { item: WatchItem }) {
     item.location,
   ].filter(Boolean);
   return (
-    <li className="card stack">
-      <p className="muted">{facts.join(" · ")}</p>
+    <li className="watch-item stack">
       <p>
         <strong>{item.title}</strong>
       </p>
+      <p className="watch-facts">{facts.map((f, i) => <span className={i === 0 ? "chip chip-kind" : "chip"} key={i}>{f}</span>)}</p>
       {item.notes ? <p className="prose">{item.notes}</p> : null}
       <Links label={item.title} links={item.links} />
     </li>

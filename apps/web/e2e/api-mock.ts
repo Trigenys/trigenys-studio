@@ -1034,6 +1034,10 @@ export async function mockApi(
       to: to.toISOString(),
       generatedAt: stamp(),
       operational: { tasks: [...counts.values()], publishedArticles: [], campaigns: [...campaigns.values()] },
+      weeklyEvidence: [0, 1, 2, 3].map((i) => {
+        const wf = new Date(from.getTime() + i * 7 * 86_400_000);
+        return { from: wf.toISOString(), to: new Date(wf.getTime() + 7 * 86_400_000).toISOString(), sent: i === 1 ? [{ channel: "linkedin", count: 2 }, { channel: "x", count: 1 }] : i === 3 ? [{ channel: "newsletter", count: 1 }] : [] };
+      }),
       objectives,
       verified,
       products: scoped.map((p) => ({ id: p.id, name: p.name, seoMonitorUrl: p.seoMonitorUrl })),

@@ -1,4 +1,6 @@
 import type { Alert, Me, NotificationPreference } from "@trigenys/studio-contracts";
+import { useState } from "react";
+import { AlertTriangleIcon, CheckCircleIcon, LockIcon, MailIcon, PencilIcon, ShieldIcon } from "../components/icons";
 import { Link, useSearchParams } from "react-router";
 import {
   useAcknowledgeAlert,
@@ -33,6 +35,40 @@ const PRIORITIES: Alert["priority"][] = ["p1", "p2", "p3"];
 const stateOf = (v: string | null): StateFilter => (STATES.some((s) => s.value === v) ? (v as StateFilter) : "active");
 const priorityOf = (v: string | null): Alert["priority"] | undefined => (PRIORITIES.includes(v as Alert["priority"]) ? (v as Alert["priority"]) : undefined);
 
+const KIND_ICONS = { task_blocked: LockIcon, content_fix: PencilIcon, approval_required: ShieldIcon, publication_failed: AlertTriangleIcon } as const;
+
+const shortFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
+
+// Segmented control: one group of exclusive buttons, same a11y contract as
+// the former chips (role=group, aria-pressed).
+function Segmented({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string; dot?: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="seg-group" role="group" aria-label={label}>
+      <span className="seg-label" aria-hidden="true">
+        {label}
+      </span>
+      <div className="seg">
+        {options.map((o) => (
+          <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+            {o.dot ? <span className={`seg-dot priority-${o.dot}`} aria-hidden="true" /> : null}
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function AlertsPage({ me }: { me: Me }) {
   const [params, setParams] = useSearchParams();
   const state = stateOf(params.get("state"));
@@ -52,6 +88,9 @@ export function AlertsPage({ me }: { me: Me }) {
     else next.delete(key);
     setParams(next, { replace: true });
   };
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = alerts.data?.find((a) => a.id === selectedId) ?? alerts.data?.[0];
 
   const productName = (id: string) => products.data?.find((p) => p.id === id)?.name ?? id;
 
@@ -81,84 +120,98 @@ export function AlertsPage({ me }: { me: Me }) {
       ) : null}
       {reconcile.isError ? <ErrorState error={reconcile.error} /> : null}
 
-      <div className="filters">
-      <div className="filter-group" role="group" aria-label="État">
-        <span className="filter-label" aria-hidden="true">État</span>
-        {STATES.map((s) => (
-          <button
-            key={s.value}
-            type="button"
-            className="chip-btn"
-            aria-pressed={state === s.value}
-            onClick={() => setParam("state", s.value === "active" ? undefined : s.value)}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
-      <div className="filter-group" role="group" aria-label="Priorité">
-        <span className="filter-label" aria-hidden="true">Priorité</span>
-        <button type="button" className="chip-btn" aria-pressed={!priority} onClick={() => setParam("priority", undefined)}>
-          Toutes
-        </button>
-        {PRIORITIES.map((p) => (
-          <button key={p} type="button" className="chip-btn" aria-pressed={priority === p} onClick={() => setParam("priority", p)}>
-            {PRIORITY_LABELS[p]}
-          </button>
-        ))}
-      </div>
-      {products.data && products.data.length > 1 ? (
-        <div className="filter-group" role="group" aria-label="Produit">
-          <span className="filter-label" aria-hidden="true">Produit</span>
-          <button type="button" className="chip-btn" aria-pressed={!productId} onClick={() => setParam("product", undefined)}>
-            Tous les produits
-          </button>
-          {products.data.map((p) => (
-            <button key={p.id} type="button" className="chip-btn" aria-pressed={productId === p.id} onClick={() => setParam("product", p.id)}>
-              {p.name}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      <div className="alerts-bar">
+        <Segmented label="État" value={state} options={STATES} onChange={(v) => setParam("state", v === "active" ? undefined : v)} />
+        <Segmented
+          label="Priorité"
+          value={priority ?? ""}
+          options={[{ value: "", label: "Toutes" }, ...PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p], dot: p }))]}
+          onChange={(v) => setParam("priority", v || undefined)}
+        />
+        {products.data && products.data.length > 1 ? (
+          <Segmented
+            label="Produit"
+            value={productId ?? ""}
+            options={[{ value: "", label: "Tous les produits" }, ...products.data.map((p) => ({ value: p.id, label: p.name }))]}
+            onChange={(v) => setParam("product", v || undefined)}
+          />
+        ) : null}
       </div>
 
       {alerts.isPending ? <Loading /> : null}
       {alerts.isError ? <ErrorState error={alerts.error} /> : null}
       {alerts.data && alerts.data.length === 0 ? <Empty>Rien à signaler.</Empty> : null}
       {alerts.data && alerts.data.length > 0 ? (
-        <ul className="list" aria-label="Alertes">
-          {alerts.data.map((a) => (
-            <li key={a.id} className="card">
+        <div className="inbox">
+          <ul className="inbox-list" aria-label="Alertes">
+            {alerts.data.map((a) => (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  className={`inbox-row${a.state === "open" ? " unread" : ""}`}
+                  aria-pressed={selected?.id === a.id}
+                  onClick={() => setSelectedId(a.id)}
+                >
+                  <span className={`inbox-avatar priority-${a.priority}`} aria-hidden="true">
+                    {(() => {
+                      const KindIcon = KIND_ICONS[a.kind];
+                      return <KindIcon size={18} />;
+                    })()}
+                  </span>
+                  <span className="inbox-text">
+                    <span className="inbox-title">{a.title}</span>
+                    <span className="inbox-sub">
+                      {productName(a.productId)} · {KIND_LABELS[a.kind]}
+                    </span>
+                  </span>
+                  <span className="inbox-meta">
+                    <span className={`chip chip-state priority-${a.priority}`}>{PRIORITY_LABELS[a.priority]}</span>
+                    <time dateTime={a.firstSeenAt}>{shortFmt.format(new Date(a.firstSeenAt))}</time>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {selected ? (
+            <aside className="inbox-pane" aria-label="Détail de l'alerte">
               <div className="actions">
-                <span className={`chip chip-state priority-${a.priority}`}>{PRIORITY_LABELS[a.priority]}</span>
-                <span className="chip">{KIND_LABELS[a.kind]}</span>
-                <span className={`chip chip-state state-${a.state}`}>{STATE_LABELS[a.state]}</span>
-                {a.emailStatus === "failed" ? <span className="chip chip-state state-failed">E-mail non remis</span> : null}
+                <span className={`chip chip-state priority-${selected.priority}`}>{PRIORITY_LABELS[selected.priority]}</span>
+                <span className="chip chip-icon">
+                  {(() => {
+                    const KindIcon = KIND_ICONS[selected.kind];
+                    return <KindIcon size={14} />;
+                  })()}
+                  {KIND_LABELS[selected.kind]}
+                </span>
+                <span className={`chip chip-state state-${selected.state}`}>{STATE_LABELS[selected.state]}</span>
+                {selected.emailStatus === "failed" ? <span className="chip chip-state state-failed chip-icon"><MailIcon size={14} />E-mail non remis</span> : null}
               </div>
-              <h2>
-                <Link to={alertPath(a)}>{a.title}</Link>
-              </h2>
-              <p>{a.detail}</p>
+              <h2>{selected.title}</h2>
+              <p>{selected.detail}</p>
               <p className="muted">
-                {productName(a.productId)} · depuis le {dateFmt.format(new Date(a.firstSeenAt))}
-                {a.acknowledgedAt ? ` · vue le ${dateFmt.format(new Date(a.acknowledgedAt))}` : ""}
-                {a.resolvedAt ? ` · résolue le ${dateFmt.format(new Date(a.resolvedAt))}` : ""}
+                {productName(selected.productId)} · depuis le {dateFmt.format(new Date(selected.firstSeenAt))}
+                {selected.acknowledgedAt ? ` · vue le ${dateFmt.format(new Date(selected.acknowledgedAt))}` : ""}
+                {selected.resolvedAt ? ` · résolue le ${dateFmt.format(new Date(selected.resolvedAt))}` : ""}
               </p>
-              {a.state === "open" ? (
-                <div className="actions">
+              <div className="actions">
+                <Link to={alertPath(selected)} className="btn btn-primary">
+                  Ouvrir la tâche →
+                </Link>
+                {selected.state === "open" ? (
                   <button
                     type="button"
                     className="btn"
-                    disabled={acknowledge.isPending && acknowledge.variables === a.id}
-                    onClick={() => acknowledge.mutate(a.id)}
+                    disabled={acknowledge.isPending && acknowledge.variables === selected.id}
+                    onClick={() => acknowledge.mutate(selected.id)}
                   >
+                    <CheckCircleIcon size={16} />
                     Acquitter
                   </button>
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+                ) : null}
+              </div>
+            </aside>
+          ) : null}
+        </div>
       ) : null}
       {acknowledge.isError ? <ErrorState error={acknowledge.error} /> : null}
 
@@ -173,32 +226,39 @@ function Preferences() {
   const current = (kind: Alert["kind"]): NotificationPreference["email"] => prefs.data?.find((p) => p.kind === kind)?.email ?? "off";
 
   return (
-    <details className="card card-details">
-      <summary>Mes notifications par e-mail</summary>
+    <details className="card card-details prefs">
+      <summary>
+        <MailIcon size={18} />
+        <span>
+          <strong>Mes notifications par e-mail</strong>
+          <small>Les alertes restent visibles ici quoi qu'il arrive ; l'e-mail ne part que pour les types choisis.</small>
+        </span>
+      </summary>
       <div className="card-body">
-        <p className="muted">Les alertes restent visibles ici quoi qu'il arrive ; l'e-mail ne part que pour les types choisis.</p>
         {prefs.isPending ? <Loading /> : null}
         {prefs.isError ? <ErrorState error={prefs.error} /> : null}
         {prefs.data ? (
-          <ul className="list" aria-label="Préférences">
-            {ALERT_KINDS.map((kind) => (
-              <li key={kind} className="actions">
-                <label htmlFor={`pref-${kind}`}>{KIND_LABELS[kind]}</label>
-                <select
-                  id={`pref-${kind}`}
-                  value={current(kind)}
-                  disabled={update.isPending}
-                  onChange={(e) => update.mutate({ preferences: [{ kind, email: e.target.value as NotificationPreference["email"] }] })}
-                >
-                  {(["off", "immediate"] as const).map((v) => (
-                    <option key={v} value={v}>
-                      {EMAIL_LABELS[v]}
-                    </option>
-                  ))}
-                </select>
-                <span className="muted">{prefs.data.find((p) => p.kind === kind)?.source === "user" ? "réglé par vous" : "par défaut"}</span>
-              </li>
-            ))}
+          <ul className="prefs-list" aria-label="Préférences">
+            {ALERT_KINDS.map((kind) => {
+              const KindIcon = KIND_ICONS[kind];
+              return (
+                <li key={kind} className="prefs-row">
+                  <span className="inbox-avatar" aria-hidden="true">
+                    <KindIcon size={18} />
+                  </span>
+                  <span className="prefs-text">
+                    <span className="prefs-name">{KIND_LABELS[kind]}</span>
+                    <span className="muted">{prefs.data.find((p) => p.kind === kind)?.source === "user" ? "réglé par vous" : "par défaut"}</span>
+                  </span>
+                  <Segmented
+                    label={KIND_LABELS[kind]}
+                    value={current(kind)}
+                    options={(["off", "immediate"] as const).map((v) => ({ value: v, label: EMAIL_LABELS[v] }))}
+                    onChange={(v) => update.mutate({ preferences: [{ kind, email: v as NotificationPreference["email"] }] })}
+                  />
+                </li>
+              );
+            })}
           </ul>
         ) : null}
         {update.isError ? <ErrorState error={update.error} /> : null}

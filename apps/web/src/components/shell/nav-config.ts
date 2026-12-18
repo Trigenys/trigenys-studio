@@ -87,6 +87,7 @@ const DOMAINS: readonly (NavDomain & { requires: Requirement })[] = [
       { to: "/briefing", label: "Synthèse", Icon: ReportsIcon, section: "Pilotage" },
       { to: "/today", label: "Ma journée", Icon: TodayIcon, section: "Pilotage" },
       { to: "/inbox", label: "Boîte de réception", Icon: MailIcon, section: "Pilotage" },
+      { to: "/decisions", label: "Décisions", Icon: ShieldIcon, section: "Pilotage" },
       { to: "/imports", label: "Entrées", Icon: InboxIcon, section: "Production" },
       { to: "/calendar", label: "Calendrier", Icon: CalendarIcon, section: "Production" },
       { to: "/series", label: "Séries éditoriales", Icon: SeriesIcon, section: "Production" },
@@ -174,6 +175,7 @@ const VIEW_TITLES: Record<string, string> = {
   "/social-accounts": "Comptes sociaux",
   "/organisation": "Produits du portefeuille",
   "/team": "Équipe & rôles",
+  "/decisions": "Décisions & approbations",
   "/governance": "Audit & intégrations",
   "/settings": "Paramètres",
 };

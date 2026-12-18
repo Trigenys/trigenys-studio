@@ -12,13 +12,17 @@ test("inbox lists active alerts with priority and links each one to its task", a
   const list = page.getByRole("list", { name: "Alertes" });
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list.getByText("Contenu à corriger : Lancement Insight sur LinkedIn")).toHaveCount(0);
+  const pane = page.getByRole("complementary", { name: "Détail de l'alerte" });
   const late = list.getByRole("listitem").filter({ hasText: "Tâche en retard" });
   await expect(late.getByText("P1", { exact: true })).toBeVisible();
-  await expect(late.getByText("Tâche bloquée")).toBeVisible();
+  await late.getByRole("button").click();
+  await expect(pane.getByText("Tâche bloquée")).toBeVisible();
   const failed = list.getByRole("listitem").filter({ hasText: "Publication refusée" });
-  await expect(failed.getByText("E-mail non remis")).toBeVisible();
-  await expect(failed.getByRole("link")).toHaveAttribute("href", "/tasks/33333333-3333-4333-8333-333333333333#publication");
-  await late.getByRole("link", { name: /Atelier Maître/ }).click();
+  await failed.getByRole("button").click();
+  await expect(pane.getByText("E-mail non remis")).toBeVisible();
+  await expect(pane.getByRole("link", { name: /Ouvrir la tâche/ })).toHaveAttribute("href", "/tasks/33333333-3333-4333-8333-333333333333#publication");
+  await late.getByRole("button").click();
+  await pane.getByRole("link", { name: /Ouvrir la tâche/ }).click();
   await expect(page).toHaveURL(/\/tasks\/44444444-4444-4444-8444-444444444444$/);
 });
 
@@ -28,7 +32,7 @@ test("filters by state, priority and product follow the URL", async ({ page }) =
   const list = page.getByRole("list", { name: "Alertes" });
   await expect(page.getByRole("group", { name: "État" }).getByRole("button", { name: "Résolues" })).toHaveAttribute("aria-pressed", "true");
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByText("Résolue", { exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Détail de l'alerte" }).getByText("Résolue", { exact: true })).toBeVisible();
 
   await page.getByRole("group", { name: "État" }).getByRole("button", { name: "En cours" }).click();
   await page.getByRole("group", { name: "Priorité" }).getByRole("button", { name: "P2" }).click();
@@ -41,18 +45,19 @@ test("filters by state, priority and product follow the URL", async ({ page }) =
   await page.getByRole("group", { name: "Produit" }).getByRole("button", { name: "Précis Translator" }).click();
   await expect(page).toHaveURL(/product=precis/);
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByRole("link", { name: /Publication refusée/ })).toBeVisible();
+  await expect(list.getByRole("button", { name: /Publication refusée/ })).toBeVisible();
 });
 
 test("acknowledging an alert marks it seen and removes its button", async ({ page }) => {
   await mockApi(page);
   await page.goto("/alerts");
-  const late = page.getByRole("list", { name: "Alertes" }).getByRole("listitem").filter({ hasText: "Tâche en retard" });
-  await expect(late.getByText("À traiter")).toBeVisible();
-  await late.getByRole("button", { name: "Acquitter" }).click();
-  await expect(late.getByText("Vue", { exact: true })).toBeVisible();
-  await expect(late.getByRole("button", { name: "Acquitter" })).toHaveCount(0);
-  await expect(late.getByText(/vue le/)).toBeVisible();
+  const pane = page.getByRole("complementary", { name: "Détail de l'alerte" });
+  await page.getByRole("list", { name: "Alertes" }).getByRole("listitem").filter({ hasText: "Tâche en retard" }).getByRole("button").click();
+  await expect(pane.getByText("À traiter")).toBeVisible();
+  await pane.getByRole("button", { name: "Acquitter" }).click();
+  await expect(pane.getByText("Vue", { exact: true })).toBeVisible();
+  await expect(pane.getByRole("button", { name: "Acquitter" })).toHaveCount(0);
+  await expect(pane.getByText(/vue le/)).toBeVisible();
 });
 
 test("empty inbox says there is nothing to report", async ({ page }) => {
@@ -76,16 +81,15 @@ test("each user sets their e-mail preference per kind, from the defaults", async
   await page.getByText("Mes notifications par e-mail").click();
   const prefs = page.getByRole("list", { name: "Préférences" });
   await expect(prefs.getByRole("listitem")).toHaveCount(4);
-  const approval = page.getByLabel("Approbation requise");
-  await expect(approval).toHaveValue("immediate");
-  const blocked = page.getByLabel("Tâche bloquée");
-  await expect(blocked).toHaveValue("off");
+  const on = (name: string) => page.getByRole("group", { name }).getByRole("button", { name: "E-mail immédiat" });
+  await expect(on("Approbation requise")).toHaveAttribute("aria-pressed", "true");
+  await expect(on("Tâche bloquée")).toHaveAttribute("aria-pressed", "false");
   const row = prefs.getByRole("listitem").filter({ hasText: "Tâche bloquée" });
   await expect(row.getByText("par défaut")).toBeVisible();
-  await blocked.selectOption("immediate");
-  await expect(blocked).toHaveValue("immediate");
+  await on("Tâche bloquée").click();
+  await expect(on("Tâche bloquée")).toHaveAttribute("aria-pressed", "true");
   await expect(row.getByText("réglé par vous")).toBeVisible();
-  await expect(approval).toHaveValue("immediate");
+  await expect(on("Approbation requise")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("only an admin can trigger a reconciliation and reads its report", async ({ page }) => {

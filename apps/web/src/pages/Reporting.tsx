@@ -4,6 +4,8 @@ import { Link } from "react-router";
 import { usePreferredTimeZone } from "../api/me-preferences";
 import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useSocialAccounts, useUpdateObjective, useUpdateProduct } from "../api/queries";
 import { dateFmt } from "../components/dates";
+import { AlertTriangleIcon, CalendarIcon, CheckCircleIcon, DocumentIcon, InboxIcon, MailIcon, SearchIcon } from "../components/icons";
+import { BarChart, ColumnChart, DonutChart, Heatmap, NetworkLogo, ProductBadge } from "../components/ReportVisuals";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { isAdmin } from "./BrandKits";
 
@@ -61,13 +63,13 @@ export function ReportingPage({ me }: { me: Me }) {
         </div>
       </div>
       {products.data ? (
-        <nav className="product-filter" aria-label="Produit">
-          <button type="button" className="chip-btn" aria-pressed={productId === null} onClick={() => setProductId(null)}>
+        <nav className="product-filter seg" aria-label="Produit">
+          <button type="button" aria-pressed={productId === null} onClick={() => setProductId(null)}>
             Tous
           </button>
           {products.data.map((p) => (
-            <button key={p.id} type="button" className="chip-btn" aria-pressed={p.id === productId} onClick={() => setProductId(p.id)}>
-              {p.name}
+            <button key={p.id} type="button" aria-pressed={p.id === productId} onClick={() => setProductId(p.id)}>
+              <ProductBadge id={p.id} name={p.name} size={18} />{p.name}
             </button>
           ))}
         </nav>
@@ -90,34 +92,111 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
   const totalLate = report.operational.tasks.reduce((s, r) => s + r.late, 0);
   const totalSent = report.operational.campaigns.reduce((s, c) => s + c.sent, 0);
 
+  const taskAgg = new Map<string, Record<string, number>>();
+  for (const t of report.operational.tasks) {
+    const a = taskAgg.get(t.productId) ?? { due: 0, done: 0, late: 0 };
+    a.due += t.due; a.done += t.done; a.late += t.late;
+    taskAgg.set(t.productId, a);
+  }
+  const taskRows = [...taskAgg].map(([id, values]) => ({ label: nameOf(id), icon: <ProductBadge id={id} name={nameOf(id)} size={18} />, values }));
+  const netAgg = new Map<string, Record<string, number>>();
+  for (const c of report.operational.campaigns) {
+    const a = netAgg.get(c.channel) ?? { scheduled: 0, sent: 0, failed: 0 };
+    a.scheduled += c.scheduled; a.sent += c.sent; a.failed += c.failed;
+    netAgg.set(c.channel, a);
+  }
+  const netRows = [...netAgg].map(([ch, values]) => ({ label: CHANNEL_LABELS[ch] ?? ch, icon: <NetworkLogo channel={ch} size={18} />, values }));
+
+  const typeRows = [...new Set(report.operational.tasks.map((t) => t.productId))].map((id) => ({
+    label: nameOf(id),
+    icon: <ProductBadge id={id} name={nameOf(id)} size={18} />,
+    values: Object.fromEntries(report.operational.tasks.filter((t) => t.productId === id).map((t) => [t.type, t.due + t.done + t.late])),
+  }));
+  const typeCols = [...new Set(report.operational.tasks.map((t) => t.type))].map((k) => ({ key: k, label: TYPE_LABELS[k] ?? k }));
+  const heatNets = [...new Set(report.operational.campaigns.map((c) => c.channel))];
+  const heatRows = [...new Set(report.operational.campaigns.map((c) => c.productId))].map((id) => ({
+    label: nameOf(id),
+    icon: <ProductBadge id={id} name={nameOf(id)} size={18} />,
+    values: Object.fromEntries(heatNets.map((ch) => [ch, report.operational.campaigns.filter((c) => c.productId === id && c.channel === ch).reduce((n, c) => n + c.scheduled + c.handedOff + c.sent + c.failed + c.cancelled, 0)])),
+  }));
+  const heatCols = heatNets.map((ch) => ({ key: ch, label: CHANNEL_LABELS[ch] ?? ch, icon: <NetworkLogo channel={ch} size={16} /> }));
+
   return (
-    <div className="stack">
+    <div className="stack report-body">
       <div className="v3-kpi-grid">
         <div className="v3-kpi-card">
+          <span className="kpi-ico"><CalendarIcon size={16} /></span>
           <span className="v3-kpi-label">Tâches échues</span>
           <strong className="v3-kpi-value">{totalDue}</strong>
           <span className="v3-kpi-sub">Comptage interne</span>
         </div>
-        <div className="v3-kpi-card">
+        <div className="v3-kpi-card k-ok">
+          <span className="kpi-ico"><CheckCircleIcon size={16} /></span>
           <span className="v3-kpi-label">Tâches terminées</span>
           <strong className="v3-kpi-value">{totalDone}</strong>
           <span className="v3-kpi-sub">Mois sélectionné</span>
         </div>
-        <div className="v3-kpi-card">
+        <div className="v3-kpi-card k-bad">
+          <span className="kpi-ico"><AlertTriangleIcon size={16} /></span>
           <span className="v3-kpi-label">En retard</span>
           <strong className="v3-kpi-value">{totalLate}</strong>
           <span className="v3-kpi-sub">Échéance dépassée</span>
         </div>
-        <div className="v3-kpi-card">
+        <div className="v3-kpi-card k-warn">
+          <span className="kpi-ico"><DocumentIcon size={16} /></span>
           <span className="v3-kpi-label">Articles publiés</span>
           <strong className="v3-kpi-value">{report.operational.publishedArticles.length}</strong>
           <span className="v3-kpi-sub">Enregistrés dans Studio</span>
         </div>
-        <div className="v3-kpi-card">
+        <div className="v3-kpi-card k-ok">
+          <span className="kpi-ico"><MailIcon size={16} /></span>
           <span className="v3-kpi-label">Diffusions envoyées</span>
           <strong className="v3-kpi-value">{totalSent}</strong>
           <span className="v3-kpi-sub">Réseaux sociaux reliés</span>
         </div>
+      </div>
+      <div className="chart-grid">
+        <section className="card">
+          <DonutChart
+            title="Répartition des tâches"
+            unit="part du total"
+            slices={[
+              { label: "Échues", value: totalDue, color: "var(--accent)" },
+              { label: "Terminées", value: totalDone, color: "var(--success)" },
+              { label: "En retard", value: totalLate, color: "var(--danger)" },
+            ]}
+          />
+        </section>
+        <section className="card">
+          <ColumnChart
+            title="Diffusions par réseau"
+            unit="nombre de publications"
+            series={[
+              { key: "scheduled", label: "Planifiées", color: "var(--accent)" },
+              { key: "sent", label: "Envoyées", color: "var(--success)" },
+              { key: "failed", label: "Échouées", color: "var(--danger)" },
+            ]}
+            rows={netRows}
+          />
+        </section>
+        <section className="card">
+          <Heatmap title="Tâches : produits × types" unit="tâches" corner="Produit" cols={typeCols} rows={typeRows} />
+        </section>
+        <section className="card">
+          <Heatmap title="Campagnes : produits × réseaux" unit="publications" corner="Produit" cols={heatCols} rows={heatRows} />
+        </section>
+        <section className="card chart-wide">
+          <BarChart
+            title="Tâches par produit"
+            unit="nombre de tâches"
+            series={[
+              { key: "due", label: "Échues", color: "var(--accent)" },
+              { key: "done", label: "Terminées", color: "var(--success)" },
+              { key: "late", label: "En retard", color: "var(--danger)" },
+            ]}
+            rows={taskRows}
+          />
+        </section>
       </div>
       <section className="card" aria-labelledby="ops-title">
         <h2 id="ops-title">
@@ -143,11 +222,11 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
             <tbody>
               {report.operational.tasks.map((t) => (
                 <tr key={`${t.productId}-${t.type}`}>
-                  <td>{nameOf(t.productId)}</td>
+                  <td><ProductBadge id={t.productId} name={nameOf(t.productId)} size={20} />{nameOf(t.productId)}</td>
                   <td>{TYPE_LABELS[t.type] ?? t.type}</td>
-                  <td>{t.due}</td>
-                  <td>{t.done}</td>
-                  <td>{t.late}</td>
+                  <td className={t.due ? "" : "num-zero"}>{t.due}</td>
+                  <td className={t.done ? "" : "num-zero"}>{t.done}</td>
+                  <td className={t.late ? "num-late" : "num-zero"}>{t.late}</td>
                 </tr>
               ))}
             </tbody>
@@ -156,50 +235,62 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
       </section>
 
       <section className="card stack" aria-labelledby="weekly-title">
-        <h2 id="weekly-title">Suivi hebdomadaire des diffusions</h2>
-        <p className="muted">Semaines du lundi au dimanche{zone ? `, heure de l’organisation (${zone})` : ""}. Les semaines à cheval sur deux mois sont affichées en entier.</p>
-        <p>Ce relevé compte uniquement les envois enregistrés dans Studio avec un identifiant fournisseur. Les diffusions externes, les événements et les responsabilités restent à rapprocher avant tout bilan contractuel.</p>
+        <div className="sec-head sec-head-flush">
+          <h2 id="weekly-title">Suivi hebdomadaire des diffusions</h2>
+          {report.weeklyEvidence ? (() => {
+            const sum = report.weeklyEvidence.reduce((acc, w) => acc + w.sent.reduce((n, c) => n + c.count, 0), 0);
+            return <span className="chip">{sum} {sum > 1 ? "envois" : "envoi"}</span>;
+          })() : null}
+        </div>
+        <p className="muted sec-sub">Semaines du lundi au dimanche{zone ? `, heure de l’organisation (${zone})` : ""}. Les semaines à cheval sur deux mois sont affichées en entier.</p>
         {!report.weeklyEvidence ? <Empty>Relevé hebdomadaire indisponible sur cette version de l'API.</Empty> : !zone && !zoneFailed ? <Loading label="Chargement de votre fuseau horaire…" /> : (
-          <>{zoneFailed ? <p className="muted" role="note">Fuseau de l’organisation indisponible : dates affichées en UTC.</p> : null}
-          <div className="stack">
+          <>{zoneFailed ? <p className="muted sec-sub" role="note">Fuseau de l’organisation indisponible : dates affichées en UTC.</p> : null}
+          <div className="week-grid">
             {report.weeklyEvidence.map((week) => {
               const fmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: zone ?? "UTC" });
-              return <section className="kit-card" key={week.from}>
+              const total = week.sent.reduce((n, c) => n + c.count, 0);
+              return <section className="week-tile" key={week.from} data-zero={total === 0 || undefined}>
                 <h3>Du {fmt.format(new Date(week.from))} au {fmt.format(new Date(Date.parse(week.to) - 1))}</h3>
-                <div className="form-row">{week.sent.map(({ channel, count }) => <p key={channel}>{CHANNEL_LABELS[channel] ?? channel} : <strong>{count}</strong></p>)}</div>
-                <p className="muted">Envois connus de Studio · couverture externe non vérifiée</p>
+                <p className="week-total"><strong>{total}</strong> <span className="muted">{total > 1 ? "envois" : "envoi"}</span></p>
+                {week.sent.length === 0 ? <p className="muted week-none">Aucun envoi</p> : <ul className="week-ch">{week.sent.map(({ channel, count }) => <li key={channel}><NetworkLogo channel={channel} size={18} />{CHANNEL_LABELS[channel] ?? channel}<strong>{count}</strong></li>)}</ul>}
               </section>;
             })}
           </div></>
         )}
+        <p className="muted sec-sub sec-footnote" role="note">Seuls les envois enregistrés dans Studio avec un identifiant fournisseur sont comptés. Les diffusions externes, les événements et les responsabilités restent à rapprocher avant tout bilan contractuel.</p>
       </section>
 
-      <section className="card" aria-labelledby="objectives-title">
-        <h2 id="objectives-title">Objectifs mensuels par produit</h2>
-        <p className="muted">Ces compteurs concernent les objectifs mensuels enregistrés pour chaque produit. Ils ne suffisent pas à vérifier une obligation hebdomadaire commune à plusieurs produits ni les publications effectuées hors Studio.</p>
+      <div className="report-grid">
+      <section className="card stack" aria-labelledby="objectives-title">
+        <div className="sec-head sec-head-flush">
+          <h2 id="objectives-title">Objectifs mensuels par produit</h2>
+          {report.objectives.length > 0 ? <span className="chip">{report.objectives.length} actif{report.objectives.length > 1 ? "s" : ""}</span> : null}
+        </div>
+        <p className="muted sec-sub">Objectifs mensuels enregistrés par produit. Ils ne couvrent ni une obligation hebdomadaire commune à plusieurs produits ni les publications faites hors Studio.</p>
         <Objectives rows={report.objectives} nameOf={nameOf} admin={admin} />
-        {admin && productId ? <NewObjective productId={productId} /> : null}
-        {admin && !productId ? <p className="muted">Choisissez un produit pour ajouter un objectif.</p> : null}
+        {admin && productId ? <div className="obj-new"><h3>Nouvel objectif</h3><NewObjective productId={productId} /></div> : null}
+        {admin && !productId ? <p className="muted obj-hint">Choisissez un produit pour ajouter un objectif.</p> : null}
       </section>
 
-      <section className="card" aria-labelledby="campaigns-title">
-        <h2 id="campaigns-title">Campagnes par produit et réseau</h2>
-        <Campaigns rows={report.operational.campaigns} nameOf={nameOf} />
-      </section>
-
-      <section className="card" aria-labelledby="articles-title">
-        <h2 id="articles-title">Articles publiés</h2>
+      <section className="card stack" aria-labelledby="articles-title">
+        <div className="sec-head sec-head-flush">
+          <h2 id="articles-title">Articles publiés</h2>
+          <span className="chip">{report.operational.publishedArticles.length} publié{report.operational.publishedArticles.length > 1 ? "s" : ""}</span>
+        </div>
+        <p className="muted sec-sub">Contenus éditoriaux passés à l'état publié sur le mois sélectionné.</p>
         {report.operational.publishedArticles.length === 0 ? (
-          <Empty>Aucun article publié ce mois-ci.</Empty>
+          <div className="obj-empty"><span className="kpi-ico"><DocumentIcon size={16} /></span><p>Aucun article publié ce mois-ci.</p></div>
         ) : (
-          <ul className="list" aria-label="Articles publiés">
+          <ul className="art-list" aria-label="Articles publiés">
             {report.operational.publishedArticles.map((a) => (
               <li key={a.taskId}>
+                <ProductBadge id={a.productId} name={nameOf(a.productId)} size={28} />
+                <div>
                 <Link to={`/tasks/${a.taskId}`}>{a.title}</Link>
-                <span className="muted">
+                <span className="muted art-sub">
                   {" "}
-                  · {nameOf(a.productId)} · publié le {dateFmt.format(new Date(a.publishedAt))}
-                </span>
+                  {nameOf(a.productId)} · publié le {dateFmt.format(new Date(a.publishedAt))}
+                </span></div>
                 {a.url ? (
                   <>
                     {" "}
@@ -214,30 +305,59 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
         )}
       </section>
 
+      <section className="card report-wide" aria-labelledby="campaigns-title">
+        <h2 id="campaigns-title">Campagnes par produit et réseau</h2>
+        <Campaigns rows={report.operational.campaigns} nameOf={nameOf} />
+      </section>
+
       {report.products.some(p => p.id === "insight") ? <SocialInventory inventory={report.socialInventory} admin={admin} /> : null}
 
       <section className="card stack" aria-labelledby="seo-summary-title">
-        <h2 id="seo-summary-title">Visibilité Google — SEO Monitor</h2>
-        <p className="muted">Dernier relevé disponible, indépendant du mois sélectionné. Ces mesures concernent la recherche Web Google, pas les réseaux sociaux.</p>
-        {!report.seoSummary ? <Empty>Source SEO non connectée ou relevé indisponible.</Empty> : <>
-          <p>Fenêtre : {report.seoSummary.window.currentStart} — {report.seoSummary.window.currentEnd} · relevé du {dateFmt.format(new Date(report.seoSummary.checkedAt))}</p>
+        <div className="sec-head sec-head-flush">
+          <h2 id="seo-summary-title">Visibilité Google — SEO Monitor</h2>
+          {report.seoSummary ? (
+            <span className="chip">Relevé du {dateFmt.format(new Date(report.seoSummary.checkedAt))}</span>
+          ) : (
+            <span className="chip">Source inactive</span>
+          )}
+        </div>
+        <p className="muted sec-sub">Dernier relevé disponible, indépendant du mois sélectionné. Ces mesures concernent la recherche Web Google, pas les réseaux sociaux.</p>
+        {!report.seoSummary ? (
+          <div className="obj-empty">
+            <span className="kpi-ico"><SearchIcon size={16} /></span>
+            <p>Source SEO non connectée ou relevé indisponible.</p>
+          </div>
+        ) : <>
+          <p className="actions"><span className="chip">Fenêtre : {dateFmt.format(new Date(report.seoSummary.window.currentStart))} — {dateFmt.format(new Date(report.seoSummary.window.currentEnd))}</span></p>
           {Date.now() - Date.parse(report.seoSummary.checkedAt) > 3 * 86400000 ? <p className="muted">Relevé ancien : vérifier la fraîcheur de la collecte.</p> : null}
           {report.seoSummary.products.map(p => <div className="kit-card" key={p.productId}>
-            <h3>{nameOf(p.productId)}</h3>
+            <h3 className="prod-h"><ProductBadge id={p.productId} name={nameOf(p.productId)} size={22} />{nameOf(p.productId)}</h3>
             {p.status === "available" && p.current && p.previous ? <>
-              <p>Impressions : <strong>{p.current.impressions}</strong> · Clics : <strong>{p.current.clicks}</strong> · CTR : <strong>{(p.current.ctr * 100).toFixed(2)} %</strong></p>
-              <p className="muted">Fenêtre précédente ({report.seoSummary!.window.previousStart} — {report.seoSummary!.window.previousEnd}) : {p.previous.impressions} impressions, {p.previous.clicks} clics.</p>
+              <dl className="stat-row">
+                <div><dt>Impressions</dt><dd>{p.current.impressions}</dd></div>
+                <div><dt>Clics</dt><dd>{p.current.clicks}</dd></div>
+                <div><dt>CTR</dt><dd>{(p.current.ctr * 100).toFixed(2)} %</dd></div>
+              </dl>
+              <p className="muted">Fenêtre précédente ({dateFmt.format(new Date(report.seoSummary!.window.previousStart))} — {dateFmt.format(new Date(report.seoSummary!.window.previousEnd))}) : {p.previous.impressions} impressions, {p.previous.clicks} clics.</p>
             </> : <p className="muted">Données indisponibles pour ce produit.</p>}
           </div>)}
         </>}
       </section>
+      </div>
 
       <section className="card" aria-labelledby="verified-title">
-        <h2 id="verified-title">Mesures vérifiées</h2>
-        {report.verified.map((v) => (
-          <Verified key={v.productId} section={v} product={report.products.find((p) => p.id === v.productId)!} admin={admin} />
-        ))}
-        {admin ? <RefreshButton /> : null}
+        <div className="sec-head">
+          <div className="sec-title-group">
+            <h2 id="verified-title">Mesures vérifiées</h2>
+            <p className="muted sec-sub">Relevés externes certifiés par produit (Analytics et SEO Monitor).</p>
+          </div>
+          {admin ? <RefreshButton /> : null}
+        </div>
+        <div className="verified-grid">
+          {report.verified.map((v) => (
+            <Verified key={v.productId} section={v} product={report.products.find((p) => p.id === v.productId)!} admin={admin} />
+          ))}
+        </div>
       </section>
     </div>
   );
@@ -249,27 +369,39 @@ function SocialInventory({ inventory, admin }: { inventory: EditorialReport["soc
   const mappings = useSocialAccounts("insight");
   const states: Record<string, string> = { scheduled: "Programmés", draft: "Brouillons", failed: "Échecs", sent: "Envoyés", uncertain: "À réconcilier", blocked: "Bloqués" };
   return <section className="card stack" aria-labelledby="social-inventory-title">
-    <h2 id="social-inventory-title">Inventaire des diffusions Insight</h2>
-    <p className="muted">Historique conservé dans Insight, tous mois confondus. Ni preuve de publication effective, ni bilan contractuel, ni confirmation de connexion actuelle à Buffer.</p>
-    {admin ? <p><Link to="/social-accounts">Gérer les comptes sociaux</Link></p> : null}
-    {!inventory ? <Empty>Inventaire social indisponible.</Empty> : <>
+    <div className="sec-head sec-head-flush">
+      <h2 id="social-inventory-title">Inventaire des diffusions Insight</h2>
+      {admin ? <Link className="btn btn-sm" to="/social-accounts">Gérer les comptes sociaux</Link> : null}
+    </div>
+    <p className="muted sec-sub">Historique conservé dans Insight, tous mois confondus. Ni preuve de publication effective, ni bilan contractuel, ni confirmation de connexion actuelle à Buffer.</p>
+    {!inventory ? (
+      <div className="obj-empty">
+        <span className="kpi-ico"><InboxIcon size={16} /></span>
+        <p>Inventaire social indisponible.</p>
+      </div>
+    ) : <>
       <p>{inventory.total} enregistrements annoncés par Insight · consulté le {dateFmt.format(new Date(inventory.observedAt))}</p>
       {!inventory.complete ? <p className="muted">Inventaire partiel : ne pas utiliser ces compteurs comme bilan contractuel.</p> : null}
       {inventory.reconciliation ? <section className="kit-card stack" aria-label="Rapprochement des exports">
         <h3>Rapprochement des exports</h3>
-        <p>Articles sources concordants : <strong>{inventory.reconciliation.sourceMatched} / {inventory.total}</strong></p>
-        <p>Comptes associés : <strong>{inventory.reconciliation.mappingMatched} / {inventory.total}</strong> · Exports liés à une tâche : <strong>{inventory.reconciliation.linkedExports}</strong></p>
-        <p>Statut distant envoyé observé : <strong>{inventory.reconciliation.observedSent}</strong> · Identifiant distant existant (hors envoyés) : <strong>{inventory.reconciliation.existingRemote}</strong> · État distant non confirmé : <strong>{inventory.reconciliation.unconfirmedRemote}</strong></p>
+        <dl className="stat-row stat-wrap">
+          <div><dt>Articles sources concordants</dt><dd>{inventory.reconciliation.sourceMatched} / {inventory.total}</dd></div>
+          <div><dt>Comptes associés</dt><dd>{inventory.reconciliation.mappingMatched} / {inventory.total}</dd></div>
+          <div><dt>Exports liés à une tâche</dt><dd>{inventory.reconciliation.linkedExports}</dd></div>
+          <div><dt>Statut distant envoyé observé</dt><dd>{inventory.reconciliation.observedSent}</dd></div>
+          <div><dt>Identifiant distant existant (hors envoyés)</dt><dd>{inventory.reconciliation.existingRemote}</dd></div>
+          <div><dt>État distant non confirmé</dt><dd>{inventory.reconciliation.unconfirmedRemote}</dd></div>
+        </dl>
         {inventory.reconciliation.failedObservedSent > 0 ? <p role="status">Attention : {inventory.reconciliation.failedObservedSent} échec(s) local(aux) avec statut distant envoyé. Ne pas relancer.</p> : null}
         {inventory.reconciliation.identityConflicts > 0 ? <p role="status">Conflits d'identité : {inventory.reconciliation.identityConflicts}. À vérifier.</p> : null}
-        <p className="muted">Relevé borné non transactionnel, en lecture seule. Aucun droit de relance ou de publication ; absence de preuve ne signifie pas absence de diffusion.</p>
+        <p className="note-callout">Relevé borné non transactionnel, en lecture seule. Aucun droit de relance ou de publication ; absence de preuve ne signifie pas absence de diffusion.</p>
       </section> : <p className="muted">Rapprochement détaillé indisponible.</p>}
       {mappings.isError ? <p role="status">Rapprochement Studio indisponible.</p> : null}
       {inventory.accounts.map(a => {
         const match = a.accountRef ? mappings.data?.find(m => m.provider === "buffer" && m.externalRef === a.accountRef && m.channel === a.channel) : undefined;
         const label = !a.accountRef ? "Référence absente" : mappings.isPending ? "Rapprochement en cours" : mappings.isError ? "Rapprochement indisponible" : match ? (match.active ? "Relié dans Studio" : "Inactif dans Studio") : "Non relié dans Studio";
         return <div className="kit-card" key={a.accountRef ?? "unmapped"}>
-          <h3>{a.name} — {CHANNEL_LABELS[a.channel] ?? a.channel}</h3>
+          <h3 className="prod-h"><NetworkLogo channel={a.channel} size={20} />{a.name} — {CHANNEL_LABELS[a.channel] ?? a.channel}</h3>
           <p><span className="chip">{label}</span></p>
           {admin && a.accountRef ? <p className="muted">Référence Buffer historique : {a.accountRef}</p> : null}
           <p>{Object.entries(a.states).map(([state,count]) => <span className="chip" key={state}>{states[state] ?? state} : {count}</span>)}</p>
@@ -282,36 +414,42 @@ function SocialInventory({ inventory, admin }: { inventory: EditorialReport["soc
 
 function Objectives({ rows, nameOf, admin }: { rows: ObjectiveProgress[]; nameOf: (id: string) => string; admin: boolean }) {
   const update = useUpdateObjective();
-  if (rows.length === 0) return <Empty>Aucun objectif actif pour ce périmètre.</Empty>;
+  if (rows.length === 0) return <div className="obj-empty"><span className="kpi-ico"><CheckCircleIcon size={16} /></span><p>Aucun objectif actif pour ce périmètre.</p></div>;
   return (
-    <ul className="list" aria-label="Objectifs">
-      {rows.map(({ objective: o, actual, ratio }) => (
-        <li key={o.id} className="kit-card">
-          <strong>{METRIC_LABELS[o.metric]}</strong>
-          {o.taskType ? <span className="chip">{TYPE_LABELS[o.taskType] ?? o.taskType}</span> : null}
-          {o.channel ? <span className="chip">{CHANNEL_LABELS[o.channel] ?? o.channel}</span> : null}
-          <span className="muted"> · {nameOf(o.productId)}</span>
-          <div>
-            <span data-testid="objective-progress">
+    <ul className="obj-list" aria-label="Objectifs">
+      {rows.map(({ objective: o, actual, ratio }) => {
+        const pct = Math.round(ratio * 100);
+        const state = pct >= 100 ? "done" : pct >= 50 ? "mid" : "low";
+        return (
+        <li key={o.id} className="obj-card">
+          <div className="obj-head">
+            <ProductBadge id={o.productId} name={nameOf(o.productId)} size={28} />
+            <div>
+              <strong>{METRIC_LABELS[o.metric]}</strong>
+              <div className="muted obj-sub">
+                {nameOf(o.productId)}
+                {o.taskType ? <span className="chip">{TYPE_LABELS[o.taskType] ?? o.taskType}</span> : null}
+                {o.channel ? <span className="chip">{CHANNEL_LABELS[o.channel] ?? o.channel}</span> : null}
+              </div>
+            </div>
+          </div>
+          <div className="obj-figure">
+            <span className="obj-num" data-testid="objective-progress">
               {actual} / {o.target}
-            </span>{" "}
-            <meter min={0} max={o.target} value={Math.min(actual, o.target)} aria-label={`${METRIC_LABELS[o.metric]} : ${actual} sur ${o.target}`} />{" "}
-            <span className="muted">({Math.round(ratio * 100)} %)</span>
+            </span>
+            <span className="muted">{pct} %</span>
+          </div>
+          <div className={`obj-bar ${state}`} role="meter" aria-valuemin={0} aria-valuemax={o.target} aria-valuenow={Math.min(actual, o.target)} aria-label={`${METRIC_LABELS[o.metric]} : ${actual} sur ${o.target}`}>
+            <span style={{ width: `${Math.min(pct, 100)}%` }} />
           </div>
           {admin ? (
-            <div className="actions">
-              <button
-                type="button"
-                className="btn btn-danger"
-                disabled={update.isPending}
-                onClick={() => update.mutate({ id: o.id, version: o.version, active: false })}
-              >
-                Désactiver
-              </button>
-            </div>
+            <button type="button" className="btn btn-danger obj-off" disabled={update.isPending} onClick={() => update.mutate({ id: o.id, version: o.version, active: false })}>
+              Désactiver
+            </button>
           ) : null}
         </li>
-      ))}
+        );
+      })}
       {update.isError ? <ErrorState error={update.error} /> : null}
     </ul>
   );
@@ -407,13 +545,13 @@ function Campaigns({ rows, nameOf }: { rows: ChannelCampaign[]; nameOf: (id: str
       <tbody>
         {rows.map((c) => (
           <tr key={`${c.productId}-${c.channel}`}>
-            <td>{nameOf(c.productId)}</td>
-            <td>{CHANNEL_LABELS[c.channel] ?? c.channel}</td>
-            <td>{c.scheduled}</td>
-            <td>{c.handedOff}</td>
-            <td>{c.sent}</td>
-            <td>{c.failed}</td>
-            <td>{c.cancelled}</td>
+            <td><ProductBadge id={c.productId} name={nameOf(c.productId)} size={18} />{nameOf(c.productId)}</td>
+            <td><NetworkLogo channel={c.channel} size={18} />{CHANNEL_LABELS[c.channel] ?? c.channel}</td>
+            <td className={c.scheduled ? "" : "num-zero"}>{c.scheduled}</td>
+            <td className={c.handedOff ? "" : "num-zero"}>{c.handedOff}</td>
+            <td className={c.sent ? "num-ok" : "num-zero"}>{c.sent}</td>
+            <td className={c.failed ? "num-late" : "num-zero"}>{c.failed}</td>
+            <td className={c.cancelled ? "" : "num-zero"}>{c.cancelled}</td>
           </tr>
         ))}
       </tbody>
@@ -424,12 +562,25 @@ function Campaigns({ rows, nameOf }: { rows: ChannelCampaign[]; nameOf: (id: str
 function Verified({ section, product, admin }: { section: VerifiedMetrics; product: EditorialReport["products"][number]; admin: boolean }) {
   return (
     <div className="kit-card" data-testid={`verified-${section.productId}`}>
-      <h3>
-        {product.name}{" "}
-        {section.status === "connected" ? <span className="chip">source {section.provider}</span> : <span className="chip">non connecté</span>}
+      <h3 className="prod-h verified-head">
+        <span className="verified-prod">
+          <ProductBadge id={product.id} name={product.name} size={22} />
+          {product.name}
+        </span>
+        {section.status === "connected" ? (
+          <span className="chip verified-status ok">source {section.provider}</span>
+        ) : (
+          <span className="chip verified-status">non connecté</span>
+        )}
       </h3>
       {section.status === "not_connected" ? (
-        <p className="muted">{section.reason}</p>
+        <div className="verified-empty">
+          <p className="verified-empty-title">Aucune source vérifiée n'est connectée.</p>
+          <details className="verified-tech">
+            <summary>Configuration requise</summary>
+            <p>{section.reason}</p>
+          </details>
+        </div>
       ) : section.snapshots.length === 0 ? (
         <Empty>Aucune mesure pour ce mois : rien n'a encore été relevé sur les contenus publiés.</Empty>
       ) : (
@@ -503,7 +654,7 @@ function SeoMonitorLink({ product, admin }: { product: EditorialReport["products
     );
   }
   return (
-    <p className="actions">
+    <p className="actions verified-foot">
       {product.seoMonitorUrl ? (
         <a className="btn" href={product.seoMonitorUrl} target="_blank" rel="noreferrer noopener">
           Ouvrir SEO Monitor
@@ -512,7 +663,7 @@ function SeoMonitorLink({ product, admin }: { product: EditorialReport["products
         <span className="muted">Pas d'adresse SEO Monitor pour ce produit.</span>
       )}
       {admin ? (
-        <button type="button" className="btn btn-ghost" onClick={() => setEditing(true)}>
+        <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>
           {product.seoMonitorUrl ? "Modifier l'adresse" : "Définir l'adresse"}
         </button>
       ) : null}
