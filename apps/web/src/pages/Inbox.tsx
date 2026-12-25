@@ -104,7 +104,7 @@ export function InboxPage() {
         <>
           <div className="inbox-toolbar">
             <div className="product-filter" role="group" aria-label="Filtrer par type">
-              <button type="button" className="chip-btn" aria-pressed={!kind} onClick={() => update({ kind: null, item: null })}>
+              <button type="button" className="chip-btn" aria-pressed={!kind && !system} onClick={() => update({ kind: null, item: null })}>
                 Tout <span className="inbox-count">{total}</span>
               </button>
               {INBOX_KINDS.map((k) => (
