@@ -28,7 +28,7 @@ const HEALTH: Record<PortfolioHealth["health"], { label: string; tone: BadgeTone
   ok: { label: "Sain", tone: "success", hint: "Aucun retard ni incident" },
 };
 const HEALTH_ORDER = ["at_risk", "watch", "ok"] as const;
-const TABS = ["phases", "planning", "backlog", "portfolio"] as const;
+const TABS = ["phases", "kanban", "planning", "backlog", "portfolio"] as const;
 type TabId = (typeof TABS)[number];
 
 const norm = (s: string) => s.toLocaleLowerCase("fr");
@@ -214,6 +214,37 @@ function PhasesTab({ roadmap }: { roadmap: RoadmapSnapshot }) {
           </Panel>
         ) : null}
       </aside>
+    </div>
+  );
+}
+
+// Same tasks as « Phases & jalons », regrouped by progress instead of by phase.
+function KanbanTab({ roadmap }: { roadmap: RoadmapSnapshot }) {
+  const cards = roadmap.phases.flatMap((p) => p.tasks.map((t) => ({ ...t, phase: p.id })));
+  if (cards.length === 0) return <EmptyState title="Aucune tâche dans cette roadmap" description="Les tâches des phases apparaîtront ici, classées par avancement." />;
+  return (
+    <div className="crm-board rm-kanban">
+      {(["planned", "partial", "prepared"] as const).map((status) => {
+        const col = cards.filter((c) => c.status === status);
+        return (
+          <section key={status} className="crm-col" aria-label={STATUS[status].label}>
+            <header className="crm-col-head">
+              <h2>{STATUS[status].label}</h2>
+              <span className="crm-col-count">{col.length}</span>
+            </header>
+            <ul className="crm-cards">
+              {col.map((c) => (
+                <li key={`${c.phase}:${c.id}`} className="crm-card">
+                  <span className="crm-card-meta">
+                    {phaseCode(c.phase)} · {c.id}
+                  </span>
+                  <span>{c.title}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -525,6 +556,7 @@ export function RoadmapsPage({ me }: { me: Me }) {
             onChange={(id) => set("tab", id)}
             tabs={[
               { id: "phases", label: "Phases & jalons", badge: current.phases.length, content: <PhasesTab key={current.id} roadmap={current} /> },
+              { id: "kanban", label: "Kanban", content: tab === "kanban" ? <KanbanTab roadmap={current} /> : null },
               { id: "planning", label: "Planification", content: <PlanningTab roadmap={current} /> },
               {
                 id: "backlog",

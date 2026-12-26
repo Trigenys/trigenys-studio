@@ -30,6 +30,14 @@ const SocialAccountsPage = lazy(() => import("./pages/SocialAccounts").then((m) 
 const TaskPage = lazy(() => import("./pages/TaskPage").then((m) => ({ default: m.TaskPage })));
 const SettingsPage = lazy(() => import("./pages/Settings").then((m) => ({ default: m.SettingsPage })));
 const WatchPage = lazy(() => import("./pages/Watch").then((m) => ({ default: m.WatchPage })));
+const EngineeringConsolePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.EngineeringConsolePage })));
+const DeliverablePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.DeliverablePage })));
+const EvidencePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.EvidencePage })));
+const RndPage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.RndPage })));
+const InfrastructurePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.InfrastructurePage })));
+const CrmPage = lazy(() => import("./pages/Commerce").then((m) => ({ default: m.CrmPage })));
+const OpportunityPage = lazy(() => import("./pages/Commerce").then((m) => ({ default: m.OpportunityPage })));
+const FinancePage = lazy(() => import("./pages/Commerce").then((m) => ({ default: m.FinancePage })));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
@@ -69,6 +77,14 @@ function Authenticated() {
         <Route path="ai-ops" element={<AiOperationsPage me={me.data} />} />
         <Route path="automations" element={<AutomationsPage me={me.data} />} />
         <Route path="watch" element={<WatchPage me={me.data} />} />
+        <Route path="engineering" element={<EngineeringConsolePage />} />
+        <Route path="deliverables/:id" element={<DeliverablePage />} />
+        <Route path="evidence" element={<EvidencePage />} />
+        <Route path="rnd" element={<RndPage />} />
+        <Route path="infrastructure" element={<InfrastructurePage />} />
+        <Route path="crm" element={<CrmPage />} />
+        <Route path="crm/:id" element={<OpportunityPage />} />
+        <Route path="finance" element={<FinancePage />} />
         <Route path="documents" element={<DocumentsPage me={me.data} />} />
         <Route path="settings" element={<SettingsPage me={me.data} />} />
         <Route path=":view" element={<DashboardPage me={me.data} />} />

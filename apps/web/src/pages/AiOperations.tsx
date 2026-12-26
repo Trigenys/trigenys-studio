@@ -14,7 +14,9 @@ import {
   type AiStatus,
 } from "../api/ai-ops";
 import { BotIcon } from "../components/icons";
+import { UrlTabs } from "../components/DemoKit";
 import { getPermissions } from "../components/shell/nav-config";
+import { AgentsTab, GuardrailsTab } from "./AiOpsDemoTabs";
 import { DataTable, type DataColumn, EmptyState, ErrorState, PageHeader, SkeletonStack, StatusBadge } from "../components/ui";
 
 // Screen 10 « Centre d'opérations IA »: what the assistant was asked, what the
@@ -69,9 +71,24 @@ export function AiOperationsPage({ me }: { me: Me }) {
         le dossier de sa tâche.
       </p>
 
-      {ops.isPending ? <SkeletonStack rows={6} /> : null}
-      {ops.isError && !ops.data ? <ErrorState error={ops.error} retry={() => void ops.refetch()} /> : null}
-      {ops.data ? <Overview ops={ops.data} onWiden={days < 90 ? () => setDays(90) : undefined} /> : null}
+      <UrlTabs
+        ariaLabel="Vues du centre d'opérations IA"
+        tabs={[
+          {
+            id: "overview",
+            label: "Vue d'ensemble",
+            content: (
+              <>
+                {ops.isPending ? <SkeletonStack rows={6} /> : null}
+                {ops.isError && !ops.data ? <ErrorState error={ops.error} retry={() => void ops.refetch()} /> : null}
+                {ops.data ? <Overview ops={ops.data} onWiden={days < 90 ? () => setDays(90) : undefined} /> : null}
+              </>
+            ),
+          },
+          { id: "agents", label: "Agents & règles", content: <AgentsTab /> },
+          { id: "guardrails", label: "Playbooks & garde-fous", content: <GuardrailsTab /> },
+        ]}
+      />
     </article>
   );
 }

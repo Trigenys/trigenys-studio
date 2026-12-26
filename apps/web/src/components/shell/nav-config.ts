@@ -21,7 +21,7 @@ import {
   type IconProps,
 } from "../icons";
 
-export type DomainId = "editorial" | "knowledge" | "watch" | "engineering" | "ai" | "settings";
+export type DomainId = "editorial" | "knowledge" | "watch" | "engineering" | "commerce" | "ai" | "settings";
 
 export type NavEntry = {
   to: string;
@@ -120,7 +120,25 @@ const DOMAINS: readonly (NavDomain & { requires: Requirement })[] = [
     defaultTo: "/roadmaps",
     Icon: EngineeringIcon,
     requires: "roadmapAdmin",
-    items: [{ to: "/roadmaps", label: "Roadmaps", Icon: EngineeringIcon, section: "Vue projet" }],
+    items: [
+      { to: "/roadmaps", label: "Roadmaps", Icon: EngineeringIcon, section: "Vue projet" },
+      { to: "/engineering", label: "Console d'ingénierie", Icon: WorkflowIcon, section: "Réalisation" },
+      { to: "/evidence", label: "Explorateur de preuves", Icon: DocumentIcon, section: "Réalisation" },
+      { to: "/rnd", label: "Dossiers R&D", Icon: RadarIcon, section: "Réalisation" },
+      { to: "/infrastructure", label: "Infrastructure", Icon: ShieldIcon, section: "Exploitation" },
+    ],
+  },
+  {
+    id: "commerce",
+    label: "Commerce",
+    railLabel: "Espace Commerce & Flux",
+    defaultTo: "/crm",
+    Icon: ProductsIcon,
+    requires: "roadmapAdmin",
+    items: [
+      { to: "/crm", label: "CRM & Pipeline", Icon: ProductsIcon },
+      { to: "/finance", label: "Finance & Flux", Icon: ReportsIcon },
+    ],
   },
   {
     id: "ai",
@@ -176,6 +194,12 @@ const VIEW_TITLES: Record<string, string> = {
   "/organisation": "Produits du portefeuille",
   "/team": "Équipe & rôles",
   "/decisions": "Décisions & approbations",
+  "/engineering": "Console d'ingénierie",
+  "/evidence": "Explorateur de preuves",
+  "/rnd": "Dossiers R&D",
+  "/infrastructure": "Infrastructure & santé des services",
+  "/crm": "Pipeline commercial",
+  "/finance": "Finance & Trigenys Flux",
   "/governance": "Audit & intégrations",
   "/settings": "Paramètres",
 };
@@ -191,12 +215,16 @@ export function resolveRouteContext(pathname: string): {
   if (pathname.startsWith("/tasks/") && pathname !== "/tasks/new") {
     return { domainId: editorial.id, domainLabel: editorial.label, pageLabel: "Dossier éditorial" };
   }
+  if (pathname.startsWith("/deliverables/")) {
+    const engineering = DOMAINS.find((d) => d.id === "engineering")!;
+    return { domainId: engineering.id, domainLabel: engineering.label, pageLabel: "Livrable" };
+  }
   // Pages outside every menu (/late, /mine, /review…) belong to the editorial domain.
   const domain = DOMAINS.find((d) => d.items.some((i) => matches(pathname, i.to))) ?? editorial;
   const item = domain.items.find((i) => matches(pathname, i.to));
   return {
     domainId: domain.id,
     domainLabel: domain.label,
-    pageLabel: VIEW_TITLES[pathname] ?? item?.label ?? (domain === editorial ? "Ma journée" : domain.label),
+    pageLabel: VIEW_TITLES[pathname] ?? (pathname.startsWith("/crm/") ? "Opportunité" : undefined) ?? item?.label ?? (domain === editorial ? "Ma journée" : domain.label),
   };
 }

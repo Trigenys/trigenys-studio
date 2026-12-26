@@ -56,7 +56,7 @@ test.describe("FE-01 & FE-02 — V3 Design System & Application Shell", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await mockApi(page, { admin: true });
     await page.goto("/today");
-    await expect(rail.getByRole("button")).toHaveCount(6);
+    await expect(rail.getByRole("button")).toHaveCount(7);
     await rail.getByRole("button", { name: "Espace Veille & Intelligence" }).click();
     await expect(page).toHaveURL(/\/watch$/);
     await expect(page.getByRole("navigation", { name: "Fil d'Ariane" })).toContainText("Intelligence");
@@ -134,7 +134,7 @@ test.describe("contextual sidebar", () => {
 
     await rail.getByRole("button", { name: "Espace Ingénierie & Roadmaps" }).click();
     await expect(page).toHaveURL(/\/roadmaps$/);
-    await expect(nav.getByRole("link")).toHaveText(["Roadmaps"]);
+    await expect(nav.getByRole("link")).toHaveText(["Roadmaps", "Console d'ingénierie", "Explorateur de preuves", "Dossiers R&D", "Infrastructure"]);
     await expect(rail.getByRole("button", { name: "Espace Ingénierie & Roadmaps" })).toHaveAttribute("aria-pressed", "true");
   });
 

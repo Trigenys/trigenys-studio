@@ -1,5 +1,5 @@
 import type { ChannelCampaign, ContractObjective, EditorialReport, Me, MetricSnapshot, ObjectiveProgress, VerifiedMetrics } from "@trigenys/studio-contracts";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { usePreferredTimeZone } from "../api/me-preferences";
 import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useSocialAccounts, useUpdateObjective, useUpdateProduct } from "../api/queries";
@@ -32,6 +32,105 @@ const shiftMonth = (key: string, n: number) => {
   return monthKey(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)));
 };
 
+const SHORT_MONTHS = ["Janv.", "Fév.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."] as const;
+
+function MonthPicker({ month, onChange }: { month: string; onChange: (next: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const selectedYear = Number(month.slice(0, 4));
+  const [year, setYear] = useState(selectedYear);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setYear(selectedYear);
+  }, [selectedYear]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const currentKey = monthKey(new Date());
+
+  return (
+    <div className="month-picker" ref={wrapRef} aria-label="Mois">
+      <button type="button" className="btn btn-sm" onClick={() => onChange(shiftMonth(month, -1))} aria-label="Mois précédent">
+        ←
+      </button>
+      <button
+        type="button"
+        className="btn btn-sm month-trigger"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <CalendarIcon size={15} />
+        <span aria-live="polite" className="month-label">
+          {monthFmt.format(monthDate(month))}
+        </span>
+      </button>
+      <button type="button" className="btn btn-sm" onClick={() => onChange(shiftMonth(month, 1))} aria-label="Mois suivant">
+        →
+      </button>
+      {open ? (
+        <div className="month-popover" role="dialog" aria-label="Choisir un mois">
+          <div className="month-pop-head">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setYear((y) => y - 1)} aria-label="Année précédente">
+              ‹
+            </button>
+            <strong className="month-pop-year">{year}</strong>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setYear((y) => y + 1)} aria-label="Année suivante">
+              ›
+            </button>
+          </div>
+          <div className="month-pop-grid">
+            {SHORT_MONTHS.map((label, idx) => {
+              const key = `${year}-${String(idx + 1).padStart(2, "0")}`;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className="month-cell"
+                  aria-pressed={key === month}
+                  data-current={key === currentKey || undefined}
+                  onClick={() => {
+                    onChange(key);
+                    setOpen(false);
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="month-pop-foot">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                onChange(currentKey);
+                setOpen(false);
+              }}
+            >
+              Ce mois-ci
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function ReportingPage({ me }: { me: Me }) {
   const products = useProducts();
   const [productId, setProductId] = useState<string | null>(null);
@@ -50,17 +149,7 @@ export function ReportingPage({ me }: { me: Me }) {
         <h1 id="report-title" className="page-title">
           Rapport éditorial
         </h1>
-        <div className="actions" aria-label="Mois">
-          <button type="button" className="btn" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Mois précédent">
-            ←
-          </button>
-          <strong aria-live="polite" className="month-label">
-            {monthFmt.format(monthDate(month))}
-          </strong>
-          <button type="button" className="btn" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Mois suivant">
-            →
-          </button>
-        </div>
+        <MonthPicker month={month} onChange={setMonth} />
       </div>
       {products.data ? (
         <nav className="product-filter seg" aria-label="Produit">
