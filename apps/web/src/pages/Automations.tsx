@@ -5,7 +5,8 @@ import { CONNECTORS } from "../api/governance";
 import { JOB_STATE, attention, jobMeta, relativeTime, scheduleLabel, useAutomations, type Automation } from "../api/ai-ops";
 import { ChevronRightIcon, WorkflowIcon } from "../components/icons";
 import { getPermissions } from "../components/shell/nav-config";
-import { Drawer, EmptyState, ErrorState, PageHeader, SkeletonStack, StatusBadge } from "../components/ui";
+import { UrlTabs } from "../components/DemoKit";
+import { DataTable, Drawer, EmptyState, ErrorState, PageHeader, SkeletonStack, StatusBadge, type DataColumn } from "../components/ui";
 
 // Screen 11 « Automatisations »: the jobs the Worker runs on its own, each read
 // as a small flow (trigger, condition, connector, effect) and inspectable in a
@@ -22,12 +23,34 @@ const MODE: Record<NonNullable<Automation["mode"]>, { label: string; tone: "succ
 const sortJobs = (jobs: readonly Automation[]) =>
   [...jobs].sort((a, b) => attention(a) - attention(b) || jobMeta(a).label.localeCompare(jobMeta(b).label, "fr"));
 
+const connectorLabel = (job: Automation) => {
+  const c = jobMeta(job).connector;
+  return c ? (CONNECTORS[c]?.label ?? c) : null;
+};
+
+const STRUCTURE_COLUMNS: DataColumn<Automation>[] = [
+  { id: "key", header: "Identifiant", render: (j) => <span className="ds-mono">{j.key}</span> },
+  { id: "label", header: "Tâche", sortValue: (j) => jobMeta(j).label, render: (j) => <strong>{jobMeta(j).label}</strong> },
+  { id: "trigger", header: "Déclencheur", render: (j) => scheduleLabel(j.schedule) },
+  { id: "connector", header: "Connecteur", render: (j) => connectorLabel(j) ?? <span className="muted">Aucun</span> },
+  { id: "effect", header: "Effet", render: (j) => jobMeta(j).effect },
+  { id: "state", header: "État", sortValue: (j) => attention(j), render: (j) => <StatusBadge tone={JOB_STATE[j.state].tone}>{JOB_STATE[j.state].label}</StatusBadge> },
+];
+
+const RUN_COLUMNS: DataColumn<Automation>[] = [
+  { id: "label", header: "Tâche", sortValue: (j) => jobMeta(j).label, render: (j) => <strong>{jobMeta(j).label}</strong> },
+  { id: "last", header: "Dernier effet", sortValue: (j) => j.lastActivityAt ?? "", render: (j) => <LastEffect at={j.lastActivityAt} /> },
+  { id: "mode", header: "Connecteur", render: (j) => (j.mode ? <StatusBadge tone={MODE[j.mode].tone}>{MODE[j.mode].label}</StatusBadge> : <span className="muted">Aucun</span>) },
+  { id: "state", header: "État", render: (j) => <StatusBadge tone={JOB_STATE[j.state].tone}>{JOB_STATE[j.state].label}</StatusBadge> },
+];
+
 export function AutomationsPage({ me }: { me: Me }) {
   const permitted = getPermissions(me).roadmapAdmin;
   const [params, setParams] = useSearchParams();
   const jobs = useAutomations(permitted);
   if (!permitted) return <Navigate to="/today" replace />;
 
+  const tab = params.get("tab");
   const selected = jobs.data?.find((j) => j.key === params.get("job")) ?? null;
   const select = (key: string | null) => {
     const next = new URLSearchParams(params);
@@ -52,13 +75,47 @@ export function AutomationsPage({ me }: { me: Me }) {
       {jobs.data && jobs.data.length > 0 ? (
         <>
           <Summary jobs={jobs.data} />
-          <ul className="auto-grid" aria-label="Tâches planifiées">
-            {sortJobs(jobs.data).map((job) => (
-              <li key={job.key}>
-                <JobCard job={job} onOpen={() => select(job.key)} />
-              </li>
-            ))}
-          </ul>
+          <UrlTabs
+            ariaLabel="Vues des automatisations"
+            tabs={[
+              {
+                id: "flows",
+                label: "Flux",
+                content: (
+                  <ul className="auto-grid" aria-label="Tâches planifiées">
+                    {sortJobs(jobs.data).map((job) => (
+                      <li key={job.key}>
+                        <JobCard job={job} onOpen={() => select(job.key)} />
+                      </li>
+                    ))}
+                  </ul>
+                ),
+              },
+              // Rendered only when active: a hidden panel would duplicate every job label.
+              {
+                id: "table",
+                label: "Vue structurée",
+                content:
+                  tab === "table" ? (
+                    <DataTable ariaLabel="Automatisations, vue structurée" columns={STRUCTURE_COLUMNS} rows={sortJobs(jobs.data)} rowKey={(j) => j.key} stackable />
+                  ) : null,
+              },
+              {
+                id: "runs",
+                label: "Exécutions & journaux",
+                content:
+                  tab === "runs" ? (
+                    <>
+                      <DataTable ariaLabel="Dernier effet de chaque tâche" columns={RUN_COLUMNS} rows={sortJobs(jobs.data)} rowKey={(j) => j.key} stackable />
+                      <p className="auto-note">
+                        Studio ne connaît que le dernier effet de chaque tâche. L'historique détaillé des exécutions (durée, résultat, journal) n'est pas encore
+                        exposé par l'API.
+                      </p>
+                    </>
+                  ) : null,
+              },
+            ]}
+          />
         </>
       ) : null}
 
