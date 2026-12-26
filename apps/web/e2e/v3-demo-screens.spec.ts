@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { mockApi } from "./api-mock";
+import { mockAutomations } from "./ai-ops-fixtures";
+import { mockDirectory } from "./directory-fixtures";
 import { mockRoadmaps } from "./roadmap-fixtures";
 
 const SCREENS: { path: string; heading: string }[] = [
@@ -76,5 +78,28 @@ test.describe("Écrans sur données de démonstration (maquettes 04, 13, 16, 17,
     await page.goto("/roadmaps?tab=kanban");
     await expect(page.getByRole("tab", { name: "Kanban" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("region", { name: "À traiter" })).toBeVisible();
+  });
+
+  test("team lists the supervised agents in their own tab", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockDirectory(page);
+    await page.goto("/team?tab=agents");
+    await expect(page.getByRole("tab", { name: /Agents IA/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("list", { name: "Agents supervisés" }).getByRole("listitem")).toHaveCount(4);
+    await expect(page.getByText("Données de démonstration").locator("visible=true")).toHaveCount(1);
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+  });
+
+  test("automations offer a structured view and the last effect of each job", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockAutomations(page);
+    await page.goto("/automations?tab=table");
+    await expect(page.getByRole("table", { name: "Automatisations, vue structurée" })).toBeVisible();
+    await page.getByRole("tab", { name: "Exécutions & journaux" }).click();
+    await expect(page).toHaveURL(/tab=runs/);
+    await expect(page.getByRole("table", { name: "Dernier effet de chaque tâche" })).toBeVisible();
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
   });
 });

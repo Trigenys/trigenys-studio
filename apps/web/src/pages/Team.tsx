@@ -1,4 +1,7 @@
 import type { Me, Product } from "@trigenys/studio-contracts";
+import { AI_AGENTS } from "../api/demo";
+import { UrlTabs } from "../components/DemoKit";
+import { AgentsTab } from "./AiOpsDemoTabs";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { Navigate } from "react-router";
 import type { ApiError } from "../api/client";
@@ -402,58 +405,73 @@ export function TeamPage({ me }: { me: Me }) {
           {notice}
         </p>
       ) : null}
-      {members.isPending ? <SkeletonStack rows={4} label="Chargement de l'équipe" /> : null}
-      {members.isError ? <ErrorState error={members.error} retry={() => void members.refetch()} /> : null}
-      {members.data ? (
-        list.length === 0 ? (
-          <EmptyState title="Annuaire vide" description="Synchronisez l'annuaire pour importer les membres de Trigenys Auth." />
-        ) : (
-          <div className="stack">
-            <div className="team-toolbar">
-              <div className="product-filter team-filter" role="group" aria-label="Filtrer par rôle">
-                {chips.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className="chip-btn"
-                    aria-pressed={filter === c.id}
-                    data-warn={c.id === "none" || undefined}
-                    onClick={() => setFilter(c.id)}
-                  >
-                    {c.label} ({counts[c.id]})
-                  </button>
-                ))}
-              </div>
-              <label htmlFor={searchId} className="visually-hidden">
-                Rechercher un membre
-              </label>
-              <input
-                id={searchId}
-                type="search"
-                className="team-search"
-                placeholder="Nom ou e-mail"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            {visible.length ? (
-              <ul className="team-grid" aria-label="Membres">
-                {visible.map((m) => (
-                  <MemberCard
-                    key={m.userId}
-                    member={m}
-                    products={productList}
-                    onGrant={() => setGranting({ userId: m.userId })}
-                    onRevoke={(g) => setRevoking({ member: m, grant: g })}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <EmptyState title="Aucun membre" description="Aucun membre ne correspond à ce filtre." />
-            )}
-          </div>
-        )
-      ) : null}
+      <UrlTabs
+        ariaLabel="Type de membre"
+        tabs={[
+          {
+            id: "people",
+            label: "Collaborateurs",
+            badge: members.data ? list.length : undefined,
+            content: (
+              <>
+            {members.isPending ? <SkeletonStack rows={4} label="Chargement de l'équipe" /> : null}
+            {members.isError ? <ErrorState error={members.error} retry={() => void members.refetch()} /> : null}
+            {members.data ? (
+              list.length === 0 ? (
+                <EmptyState title="Annuaire vide" description="Synchronisez l'annuaire pour importer les membres de Trigenys Auth." />
+              ) : (
+                <div className="stack">
+                  <div className="team-toolbar">
+                    <div className="product-filter team-filter" role="group" aria-label="Filtrer par rôle">
+                      {chips.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className="chip-btn"
+                          aria-pressed={filter === c.id}
+                          data-warn={c.id === "none" || undefined}
+                          onClick={() => setFilter(c.id)}
+                        >
+                          {c.label} ({counts[c.id]})
+                        </button>
+                      ))}
+                    </div>
+                    <label htmlFor={searchId} className="visually-hidden">
+                      Rechercher un membre
+                    </label>
+                    <input
+                      id={searchId}
+                      type="search"
+                      className="team-search"
+                      placeholder="Nom ou e-mail"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </div>
+                  {visible.length ? (
+                    <ul className="team-grid" aria-label="Membres">
+                      {visible.map((m) => (
+                        <MemberCard
+                          key={m.userId}
+                          member={m}
+                          products={productList}
+                          onGrant={() => setGranting({ userId: m.userId })}
+                          onRevoke={(g) => setRevoking({ member: m, grant: g })}
+                        />
+                      ))}
+                    </ul>
+                  ) : (
+                    <EmptyState title="Aucun membre" description="Aucun membre ne correspond à ce filtre." />
+                  )}
+                </div>
+              )
+            ) : null}
+              </>
+            ),
+          },
+          { id: "agents", label: "Agents IA", badge: AI_AGENTS.length, content: <AgentsTab /> },
+        ]}
+      />
       {granting ? (
         <GrantDialog
           members={list}

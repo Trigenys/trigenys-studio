@@ -1,7 +1,10 @@
 import type { Me } from "@trigenys/studio-contracts";
 import { Link } from "react-router";
 import { type CommandCenterData, useCommandCenter } from "../api/v3-queries";
+import { DELIVERABLES, FINANCE, OPPORTUNITIES, formatXaf } from "../api/demo";
 import { useProducts } from "../api/queries";
+import { DemoBadge } from "../components/DemoKit";
+import { getPermissions } from "../components/shell/nav-config";
 import { dateFmt } from "../components/dates";
 import { Avatar, EmptyState, ErrorState, KeyValueList, PageHeader, Panel, SkeletonStack, StatusBadge } from "../components/ui";
 import { STATE_LABELS } from "../views";
@@ -163,6 +166,39 @@ export function BriefingPage({ me }: { me: Me }) {
               ]}
             />
           </Panel>
+
+          {getPermissions(me).roadmapAdmin ? (
+            <>
+              <Panel title="Livrables à valider" flush action={<Link to="/engineering">Console</Link>}>
+                <KeyValueList
+                  label="Livrables en revue"
+                  items={DELIVERABLES.filter((l) => l.status === "in_review").map((l) => ({
+                    label: `${l.id} · ${l.title}`,
+                    value: `${l.criteria.filter((c) => c.met).length}/${l.criteria.length} critères`,
+                    to: `/deliverables/${l.id}`,
+                    tone: "warn" as const,
+                  }))}
+                />
+                <p className="cc-note">
+                  <DemoBadge />
+                </p>
+              </Panel>
+              <Panel title="Commerce & trésorerie" flush action={<Link to="/crm">Pipeline</Link>}>
+                <KeyValueList
+                  label="Indicateurs commerciaux"
+                  items={[
+                    { label: "Opportunités ouvertes", value: OPPORTUNITIES.length, to: "/crm" },
+                    { label: "Pipeline commercial", value: formatXaf(FINANCE.pipelineXaf), to: "/finance" },
+                    { label: "Encaissements du mois", value: formatXaf(FINANCE.revenueXaf) },
+                    { label: "Dépenses du mois", value: formatXaf(FINANCE.expensesXaf) },
+                  ]}
+                />
+                <p className="cc-note">
+                  <DemoBadge />
+                </p>
+              </Panel>
+            </>
+          ) : null}
 
           <Panel title="Domaines non connectés" flush>
             <KeyValueList

@@ -63,6 +63,17 @@ test.describe("FE-04 — Executive Command Center", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
+  test("administrators also see deliverables and commerce, marked as demonstration data", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockOverview(page);
+    await page.goto("/briefing");
+    const commerce = page.getByRole("region", { name: "Commerce & trésorerie" });
+    await expect(commerce.getByText("Données de démonstration")).toBeVisible();
+    await expect(commerce.getByText("Non renseigné")).toHaveCount(2);
+    await page.getByRole("region", { name: "Livrables à valider" }).getByRole("link", { name: /LIV-031/ }).click();
+    await expect(page).toHaveURL(/\/deliverables\/LIV-031$/);
+  });
+
   test("a quiet day says nothing is blocking instead of showing empty alarms", async ({ page }) => {
     await mockApi(page);
     const quiet = overview();
