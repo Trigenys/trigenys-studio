@@ -67,7 +67,7 @@ function Authenticated() {
         <Route path="social-accounts" element={<SocialAccountsPage me={me.data} />} />
         <Route path="organisation" element={<OrganisationPage me={me.data} />} />
           <Route path="team" element={<TeamPage me={me.data} />} />
-        <Route path="decisions" element={<DecisionsPage me={me.data} />} />
+        <Route path="decisions" element={<DecisionsPage />} />
         <Route path="governance" element={<GovernancePage me={me.data} />} />
         <Route path="tasks/new" element={<NewTaskPage me={me.data} />} />
         <Route path="tasks/:id" element={<TaskPage me={me.data} />} />

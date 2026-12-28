@@ -374,9 +374,14 @@ export async function mockApi(
   await page.route(/\/inbox(\?.*)?$/, (route) => {
     const items = store.alerts
       .filter((a) => a.state === "open")
-      .map((a) => ({ id: `alert:${a.id}`, kind: "alert" as const, priority: a.priority, title: a.title, detail: a.detail, productId: a.productId, taskId: a.taskId, at: a.firstSeenAt }));
-    return json(route, 200, { items, counts: items.length ? { alert: items.length } : {} });
+      .map((a) => ({ id: `alert:${a.id}`, kind: "alert" as const, priority: a.priority, title: a.title, detail: a.detail, productId: a.productId, taskId: a.taskId, at: a.firstSeenAt, read: false, readAt: null }));
+    return json(route, 200, { items, counts: items.length ? { alert: items.length } : {}, unread: items.length });
   });
+  await page.route(/\/inbox\/read-all(\?.*)?$/, (route) => json(route, 200, { marked: 0 }));
+  await page.route(/\/inbox\/[^/]+\/read$/, (route) => json(route, 200, {}));
+  // Screen 21: no approval waits and none was decided by default; e2e/inbox-fixtures.ts
+  // mockApprovals layers a queue on top.
+  await page.route(/\/approvals(\?.*)?$/, (route) => json(route, 200, []));
   // GET /search like the Worker: case-insensitive substring over the store,
   // grouped product, task, comment; specs needing more use e2e/search-fixtures.ts.
   await page.route(/\/search\?/, (route) => {
@@ -414,6 +419,7 @@ export async function mockApi(
     });
   });
   await page.route(/\/automations$/, (route) => (admin ? json(route, 200, []) : json(route, 403, problem(403, "Not a global administrator"))));
+  await page.route(/\/automations\/runs(\?.*)?$/, (route) => (admin ? json(route, 200, []) : json(route, 403, problem(403, "Not a global administrator"))));
   // /me/preferences mirrors the server: defaults applied, null restores them,
   // unknown zones or currencies are refused with 400.
   await page.route("**/me/preferences", (route) => {

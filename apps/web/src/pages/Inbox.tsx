@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router";
-import { INBOX_KINDS, type InboxItem, type InboxKind, PRIORITY_LABEL, inboxTotal, kindMeta, sinceLabel, useInbox } from "../api/inbox";
+import { INBOX_KINDS, type InboxItem, type InboxKind, PRIORITY_LABEL, inboxTotal, kindMeta, sinceLabel, useInbox, useMarkAllInboxRead, useMarkInboxRead } from "../api/inbox";
 import { useProducts } from "../api/queries";
 import { EmptyState, ErrorState, PageHeader, SkeletonStack, StatusBadge, type BadgeTone } from "../components/ui";
 
 // Screen 18 « Boîte de réception »: one list of what waits on the caller, and the
-// selected item beside it with the one action that clears it. Nothing is marked
-// read here: an item leaves when its cause is handled (ADR 0011 for alerts).
+// selected item beside it with the one action that clears it. « Lu » is a personal
+// marker kept by the Worker; an item still leaves only when its cause is handled.
 
 const PRIORITY_TONE: Record<InboxItem["priority"], BadgeTone> = {
   p1: "danger",
@@ -26,37 +26,32 @@ const fullStamp = new Intl.DateTimeFormat("fr-FR", {
   timeStyle: "short",
 });
 
-// Front-only until the API exposes a read flag and a « system » kind (see PASSATION-FRONTEND).
-const READ_KEY = "studio.inbox.read";
-const loadRead = (): Set<string> => {
-  try {
-    return new Set<string>(JSON.parse(localStorage.getItem(READ_KEY) ?? "[]"));
-  } catch {
-    return new Set();
-  }
-};
-
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
-  const [read, setRead] = useState(loadRead);
-  const markRead = (ids: string[]) =>
-    setRead((prev) => {
-      const next = new Set([...prev, ...ids]);
-      localStorage.setItem(READ_KEY, JSON.stringify([...next].slice(-500)));
-      return next;
-    });
   const inbox = useInbox();
+  const markRead = useMarkInboxRead();
+  const markAll = useMarkAllInboxRead();
   const products = useProducts();
   const listRef = useRef<HTMLUListElement>(null);
 
   const kindParam = params.get("kind");
-  const system = kindParam === "system";
   const kind = INBOX_KINDS.some((k) => k.kind === kindParam) ? (kindParam as InboxKind) : null;
-  const items = useMemo(() => (system ? [] : (inbox.data?.items ?? []).filter((i) => !kind || i.kind === kind)), [inbox.data, kind, system]);
-  const unread = (inbox.data?.items ?? []).filter((i) => !read.has(i.id)).length;
+  const items = useMemo(() => (inbox.data?.items ?? []).filter((i) => !kind || i.kind === kind), [inbox.data, kind]);
+  const unread = items.filter((i) => !i.read).length;
   const selectedId = params.get("item");
   // An item handled elsewhere leaves on the next refetch: the selection then simply clears.
   const selected = items.find((i) => i.id === selectedId) ?? null;
+  // Opening an item reads it, whether from the list, the bell or a link. Once per
+  // selection: a failed write is reported, not retried in a loop.
+  const { mutate: read } = markRead;
+  const openedUnread = selected && !selected.read ? selected.id : null;
+  const attempted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selectedId) attempted.current = null;
+    if (!openedUnread || attempted.current === openedUnread) return;
+    attempted.current = openedUnread;
+    read(openedUnread);
+  }, [selectedId, openedUnread, read]);
   const productName = (id: string) => products.data?.find((p) => p.id === id)?.name ?? id;
   const total = inboxTotal(inbox.data);
   const urgent = (inbox.data?.items ?? []).filter((i) => i.priority === "p1").length;
@@ -104,7 +99,7 @@ export function InboxPage() {
         <>
           <div className="inbox-toolbar">
             <div className="product-filter" role="group" aria-label="Filtrer par type">
-              <button type="button" className="chip-btn" aria-pressed={!kind && !system} onClick={() => update({ kind: null, item: null })}>
+              <button type="button" className="chip-btn" aria-pressed={!kind} onClick={() => update({ kind: null, item: null })}>
                 Tout <span className="inbox-count">{total}</span>
               </button>
               {INBOX_KINDS.map((k) => (
@@ -112,11 +107,8 @@ export function InboxPage() {
                   {k.label} <span className="inbox-count">{inbox.data.counts[k.kind] ?? 0}</span>
                 </button>
               ))}
-              <button type="button" className="chip-btn" aria-pressed={system} onClick={() => update({ kind: "system", item: null })}>
-                Système <span className="inbox-count">0</span>
-              </button>
             </div>
-            <button type="button" className="btn btn-sm" disabled={unread === 0} onClick={() => markRead((inbox.data?.items ?? []).map((i) => i.id))}>
+            <button type="button" className="btn btn-sm" disabled={unread === 0 || markAll.isPending} onClick={() => markAll.mutate(kind)}>
               Tout marquer comme lu{unread > 0 ? ` (${unread})` : ""}
             </button>
             <p className="inbox-summary" role="status">
@@ -137,10 +129,12 @@ export function InboxPage() {
             </p>
           </div>
 
+          {markAll.isError ? <ErrorState error={markAll.error} /> : markRead.isError ? <ErrorState error={markRead.error} /> : null}
+
           {items.length === 0 ? (
             <EmptyState
-              title={system ? "Aucune notification système" : kind ? `Aucun élément « ${kindMeta(kind).label.toLowerCase()} »` : "Rien ne vous attend"}
-              description={system ? "Maintenances, déploiements et incidents de la plateforme apparaîtront ici." : "Les nouvelles demandes apparaîtront ici dès qu'elles vous concernent."}
+              title={kind ? `Aucun élément « ${kindMeta(kind).label.toLowerCase()} »` : "Rien ne vous attend"}
+              description="Les nouvelles demandes apparaîtront ici dès qu'elles vous concernent."
             />
           ) : (
             <div className="inbox-split" data-has-selection={selected ? "" : undefined}>
@@ -151,12 +145,9 @@ export function InboxPage() {
                       type="button"
                       className="inbox-item"
                       data-priority={item.priority}
-                      data-unread={read.has(item.id) ? undefined : ""}
+                      data-unread={item.read ? undefined : ""}
                       aria-current={item.id === selected?.id ? "true" : undefined}
-                      onClick={() => {
-                        markRead([item.id]);
-                        update({ item: item.id });
-                      }}
+                      onClick={() => update({ item: item.id })}
                     >
                       <span className="inbox-dot" aria-hidden="true" />
                       <span className="inbox-item-main">
@@ -173,7 +164,7 @@ export function InboxPage() {
                         {sinceLabel(item.at)}
                       </time>
                       {item.priority === "p1" ? <span className="visually-hidden">, urgent</span> : null}
-                      {read.has(item.id) ? null : <span className="visually-hidden">, non lu</span>}
+                      {item.read ? null : <span className="visually-hidden">, non lu</span>}
                     </button>
                   </li>
                 ))}

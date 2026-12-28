@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { components } from "@trigenys/studio-contracts";
 import { type ApiError, api, unwrap } from "./client";
 
@@ -9,6 +9,7 @@ export type AiOperations = components["schemas"]["AiOperations"];
 export type AiRecent = AiOperations["recent"][number];
 export type AiStatus = AiRecent["status"];
 export type Automation = components["schemas"]["Automation"];
+export type AutomationRun = components["schemas"]["AutomationRun"];
 
 export const AI_WINDOWS = [7, 30, 90] as const;
 export const DEFAULT_AI_WINDOW = 30;
@@ -59,6 +60,25 @@ export function fillDays(ops: Pick<AiOperations, "window" | "byDay">): AiOperati
     days.push(known.get(day) ?? { day, interactions: 0, tokens: 0 });
   }
   return days;
+}
+
+const RUNS_PAGE = 50;
+
+/** GET /automations/runs (global admin): finished runs, newest first, kept 14 days. */
+export function useAutomationRuns(filters: { key?: string; outcome?: AutomationRun["outcome"] }, enabled = true) {
+  return useInfiniteQuery<AutomationRun[], ApiError, { pages: AutomationRun[][] }, readonly unknown[], string | undefined>({
+    queryKey: ["automations", "runs", filters],
+    enabled,
+    initialPageParam: undefined,
+    getNextPageParam: (last) => (last.length < RUNS_PAGE ? undefined : last[last.length - 1]?.startedAt),
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await api.GET("/automations/runs", {
+          params: { query: { key: filters.key || undefined, outcome: filters.outcome, limit: RUNS_PAGE, before: pageParam } },
+          signal,
+        }),
+      ),
+  });
 }
 
 /* ------------------------------------------------------------ automations -- */
