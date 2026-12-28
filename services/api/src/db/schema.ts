@@ -786,6 +786,39 @@ export const userPreference = pgTable("user_preference", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+// What a person has already read in their inbox. The inbox itself is derived
+// from live state, so an item is named by its `<kind>:<source id>`; a mark
+// older than the item's latest change no longer counts.
+export const inboxRead = pgTable(
+  "inbox_read",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    itemId: text("item_id").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+);
+
+export const AUTOMATION_OUTCOMES = ["success", "failure"] as const;
+export type AutomationOutcome = (typeof AUTOMATION_OUTCOMES)[number];
+
+// One row per finished run of a scheduled job, pruned after the retention
+// window (automations/runs.ts). A run skipped by configuration writes nothing.
+export const automationRun = pgTable(
+  "automation_run",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: text("key").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }).notNull(),
+    outcome: text("outcome", { enum: AUTOMATION_OUTCOMES }).notNull(),
+    error: text("error"),
+  },
+  (t) => [index("automation_run_started_idx").on(t.startedAt), index("automation_run_key_started_idx").on(t.key, t.startedAt)],
+);
+
 export const DISPATCH_STATUSES = ["pending", "sending", "sent", "failed", "skipped"] as const;
 export type DispatchStatus = (typeof DISPATCH_STATUSES)[number];
 

@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { and, count, desc, eq, gte, inArray, isNull, lt, max, ne, notInArray, sql, sum, type SQL } from "drizzle-orm";
+import { RUN_RETENTION_DAYS } from "../automations/runs.ts";
 import { directoryConfigFromEnv } from "../auth/directory.ts";
 import { authorize } from "../auth/middleware.ts";
 import { readableProducts } from "../auth/rbac.ts";
@@ -7,6 +8,8 @@ import {
   AI_INTERACTION_STATUSES,
   aiInteraction,
   alert,
+  AUTOMATION_OUTCOMES,
+  automationRun,
   contractObjective,
   delivery,
   deliveryAttempt,
@@ -142,6 +145,42 @@ const automationsRoute = createRoute({
   middleware: [authorize("workflow.read", () => ({ type: "workflow" }))] as const,
   responses: {
     200: { description: "Jobs", content: { "application/json": { schema: z.array(AutomationSchema) } } },
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not a global administrator"),
+  },
+});
+
+const AutomationRunSchema = z
+  .object({
+    id: z.uuid(),
+    key: z.string(),
+    label: z.string(),
+    startedAt: z.iso.datetime(),
+    finishedAt: z.iso.datetime(),
+    durationMs: z.number().int(),
+    outcome: z.enum(AUTOMATION_OUTCOMES),
+    error: z.string().nullable(),
+  })
+  .openapi("AutomationRun");
+
+const automationRunsRoute = createRoute({
+  method: "get",
+  path: "/automations/runs",
+  tags: ["workflows"],
+  summary: "Finished runs of the scheduled jobs, newest first (global admin)",
+  description: `Recorded since this route exists and kept ${RUN_RETENTION_DAYS} days. A run skipped by configuration is not recorded. Page with \`before\` = the last \`startedAt\` received.`,
+  security,
+  middleware: [authorize("workflow.read", () => ({ type: "workflow" }))] as const,
+  request: {
+    query: z.object({
+      key: z.string().min(1).optional(),
+      outcome: z.enum(AUTOMATION_OUTCOMES).optional(),
+      before: z.iso.datetime({ offset: true }).optional(),
+      limit: z.coerce.number().int().min(1).max(200).default(50),
+    }),
+  },
+  responses: {
+    200: { description: "Runs", content: { "application/json": { schema: z.array(AutomationRunSchema) } } },
     401: problemResponse("No valid session"),
     403: problemResponse("Not a global administrator"),
   },
@@ -338,6 +377,35 @@ export const operationsRoutes = new OpenAPIHono<AppEnv>()
           createdAt: i.createdAt.toISOString(),
         })),
       },
+      200,
+    );
+  })
+  .openapi(automationRunsRoute, async (c) => {
+    const { key, outcome, before, limit } = c.req.valid("query");
+    const labels = new Map(automationCatalogue(c.env).map((job) => [job.key, job.label]));
+    const rows = await c.var.db
+      .select()
+      .from(automationRun)
+      .where(
+        and(
+          key ? eq(automationRun.key, key) : undefined,
+          outcome ? eq(automationRun.outcome, outcome) : undefined,
+          before ? lt(automationRun.startedAt, new Date(before)) : undefined,
+        ),
+      )
+      .orderBy(desc(automationRun.startedAt), desc(automationRun.id))
+      .limit(limit);
+    return c.json(
+      rows.map((r) => ({
+        id: r.id,
+        key: r.key,
+        label: labels.get(r.key) ?? r.key,
+        startedAt: r.startedAt.toISOString(),
+        finishedAt: r.finishedAt.toISOString(),
+        durationMs: r.finishedAt.getTime() - r.startedAt.getTime(),
+        outcome: r.outcome,
+        error: r.error,
+      })),
       200,
     );
   })

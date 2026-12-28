@@ -7201,6 +7201,137 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/inbox/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the caller's whole inbox, or one kind, as read (idempotent) */
+        post: {
+            parameters: {
+                query?: {
+                    kind?: "alert" | "approval" | "assignment" | "comment";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description How many items changed from unread to read */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InboxReadAll"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No product role */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark one inbox item as read for the caller (idempotent) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Inbox item id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The item, read */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InboxItem"];
+                    };
+                };
+                /** @description Malformed item id */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No product role */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not in the caller's inbox */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -7234,6 +7365,77 @@ export interface paths {
                     };
                 };
                 /** @description Query too short or too long */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No product role */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approvals across products: those the caller can decide, or those already decided
+         * @description `pending`: tasks awaiting approval on products where the caller is a reviewer or an admin, by due date. `decided`: decisions on every product the caller can read, newest first; page with `before` = the last `at` received. Decide with `POST /tasks/{id}/approvals`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    state?: "pending" | "decided";
+                    /** @description Only with state=decided */
+                    before?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Approvals */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApprovalQueueItem"][];
+                    };
+                };
+                /** @description Invalid query */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7362,6 +7564,68 @@ export interface paths {
                     };
                 };
                 /** @description No reporting role */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finished runs of the scheduled jobs, newest first (global admin)
+         * @description Recorded since this route exists and kept 14 days. A run skipped by configuration is not recorded. Page with `before` = the last `startedAt` received.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    key?: string;
+                    outcome?: "success" | "failure";
+                    before?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Runs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AutomationRun"][];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not a global administrator */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -9373,6 +9637,8 @@ export interface components {
                 assignment?: number;
                 comment?: number;
             };
+            /** @description Unread items among those counted */
+            unread: number;
         };
         InboxItem: {
             /** @description `<kind>:<source id>`, stable across calls */
@@ -9388,6 +9654,13 @@ export interface components {
             taskId: string;
             /** Format: date-time */
             at: string;
+            /** @description Read by the caller since the item last changed */
+            read: boolean;
+            /** Format: date-time */
+            readAt: string | null;
+        };
+        InboxReadAll: {
+            marked: number;
         };
         SearchResult: {
             query: string;
@@ -9402,6 +9675,30 @@ export interface components {
             productId: string | null;
             /** Format: uuid */
             taskId: string | null;
+        };
+        ApprovalQueueItem: {
+            /** @description Approval id once decided, task id while pending */
+            id: string;
+            /** @enum {string} */
+            state: "pending" | "decided";
+            /** Format: uuid */
+            taskId: string;
+            taskTitle: string;
+            productId: string;
+            /** Format: date-time */
+            dueAt: string | null;
+            /**
+             * Format: date-time
+             * @description When it was submitted (pending) or decided
+             */
+            at: string;
+            /** @enum {string|null} */
+            decision: "approved" | "rejected" | null;
+            comment: string | null;
+            decidedBy: {
+                id: string;
+                name: string;
+            } | null;
         };
         PortfolioEntry: {
             id: string;
@@ -9495,6 +9792,20 @@ export interface components {
                 /** Format: date-time */
                 createdAt: string;
             }[];
+        };
+        AutomationRun: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            label: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt: string;
+            durationMs: number;
+            /** @enum {string} */
+            outcome: "success" | "failure";
+            error: string | null;
         };
         Automation: {
             key: string;

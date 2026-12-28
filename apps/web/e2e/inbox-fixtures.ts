@@ -17,6 +17,8 @@ export const inboxItems = (): InboxItem[] => [
     productId: "atelier",
     taskId: "44444444-4444-4444-8444-444444444444",
     at: ago(90),
+    read: false,
+    readAt: null,
   },
   {
     id: "approval:22222222-2222-4222-8222-222222222222",
@@ -27,6 +29,8 @@ export const inboxItems = (): InboxItem[] => [
     productId: "insight",
     taskId: "22222222-2222-4222-8222-222222222222",
     at: ago(25),
+    read: false,
+    readAt: null,
   },
   {
     id: "assignment:11111111-1111-4111-8111-111111111111",
@@ -37,6 +41,8 @@ export const inboxItems = (): InboxItem[] => [
     productId: "insight",
     taskId: "11111111-1111-4111-8111-111111111111",
     at: ago(60 * 5),
+    read: false,
+    readAt: null,
   },
   {
     id: "assignment:55555555-5555-4555-8555-555555555555",
@@ -47,6 +53,8 @@ export const inboxItems = (): InboxItem[] => [
     productId: "insight",
     taskId: "55555555-5555-4555-8555-555555555555",
     at: ago(60 * 24 * 3),
+    read: false,
+    readAt: null,
   },
   {
     id: "comment:c0c0c0c0-c0c0-4c0c-8c0c-c0c0c0c0c0c0",
@@ -57,6 +65,8 @@ export const inboxItems = (): InboxItem[] => [
     productId: "precis",
     taskId: "33333333-3333-4333-8333-333333333333",
     at: ago(12),
+    read: false,
+    readAt: null,
   },
 ];
 
@@ -81,7 +91,7 @@ export async function mockInbox(page: Page, { items = inboxItems(), status = 200
         contentType: "application/problem+json",
         body: JSON.stringify({ type: "about:blank", title: "Inbox unavailable", status }),
       });
-    const body: Inbox = { items, counts: countsOf(items) };
+    const body: Inbox = { items, counts: countsOf(items), unread: items.filter((i) => !i.read).length };
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
   return requests;
