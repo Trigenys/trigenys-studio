@@ -3694,3 +3694,24 @@
   max-height: 320px;
   overflow: auto;
 }
+
+/* Governance · Rôles & Permissions (screen 15) */
+.gov-roles { display: grid; gap: 28px; padding-top: 16px; }
+.gov-roles > section { display: grid; gap: 10px; min-width: 0; }
+.gov-roles-title { margin: 0; font-size: 15px; }
+.gov-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.gov-members > li { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
+.gov-members h3 { margin: 0; font-size: 14px; }
+.gov-members p { margin: 2px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+.gov-avatar { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); font-size: 12px; font-weight: 600; }
+.gov-grants { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.gov-grants li { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
+.gov-matrix th[scope="row"] { color: inherit; font-size: 13px; font-weight: 500; text-align: left; white-space: normal; min-width: 180px; }
+.gov-matrix-note { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.gov-matrix-domain th { background: var(--surface-2); text-align: left; }
+/* One tbody per domain: keep the rule under the last row of every group but the last. */
+.gov-matrix tbody:not(:last-child) tr:last-child td { border-bottom: 1px solid var(--line); }
+.gov-matrix tbody:last-child tr:last-child th { border-bottom: 0; }
+.gov-access { white-space: nowrap; font-size: 13px; }
+.gov-access-no { color: var(--muted); }
+.gov-access-yes, .gov-access-global, .gov-access-product { font-weight: 600; }
