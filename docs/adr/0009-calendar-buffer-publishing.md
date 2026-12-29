@@ -26,7 +26,7 @@ published | failed`, mais rien ne déclenchait ces transitions.
   compte égale le canal de la dernière version du contenu. Publier le même texte sur un autre
   réseau est une autre version, donc une autre approbation.
 - **Outbox transactionnelle en trois temps.** `delivery` est la file : `draft | scheduled |
-  sending | handed_off | sent | failed | cancelled`. Le cron (toutes les 5 minutes) ou l'appel
+  sending | handed_off | sent | failed | cancelled`. Le cron (toutes les 30 minutes) ou l'appel
   manuel `POST /deliveries/dispatch` (1) **réclame** en transaction les livraisons dues (date −
   `PUBLISH_LEAD_MINUTES`) avec un bail (`claimed_until`), (2) appelle le fournisseur **hors
   transaction**, (3) **enregistre** l'issue et la tentative (`delivery_attempt`) en transaction.
