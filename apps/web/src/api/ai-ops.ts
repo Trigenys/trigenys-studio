@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { components } from "@trigenys/studio-contracts";
 import { type ApiError, api, unwrap } from "./client";
+import { nextCursor, type PageCursor } from "./cursor";
 
 // Screens 10 and 11: what the assistant did and what it cost in tokens, then the
 // Worker's scheduled jobs. Both are read-only: nothing here pauses or runs a job.
@@ -66,15 +67,15 @@ const RUNS_PAGE = 50;
 
 /** GET /automations/runs (global admin): finished runs, newest first, kept 14 days. */
 export function useAutomationRuns(filters: { key?: string; outcome?: AutomationRun["outcome"] }, enabled = true) {
-  return useInfiniteQuery<AutomationRun[], ApiError, { pages: AutomationRun[][] }, readonly unknown[], string | undefined>({
+  return useInfiniteQuery<AutomationRun[], ApiError, { pages: AutomationRun[][] }, readonly unknown[], PageCursor | undefined>({
     queryKey: ["automations", "runs", filters],
     enabled,
     initialPageParam: undefined,
-    getNextPageParam: (last) => (last.length < RUNS_PAGE ? undefined : last[last.length - 1]?.startedAt),
+    getNextPageParam: (last) => nextCursor(last, RUNS_PAGE, (r) => r.startedAt),
     queryFn: async ({ pageParam, signal }) =>
       unwrap(
         await api.GET("/automations/runs", {
-          params: { query: { key: filters.key || undefined, outcome: filters.outcome, limit: RUNS_PAGE, before: pageParam } },
+          params: { query: { key: filters.key || undefined, outcome: filters.outcome, limit: RUNS_PAGE, ...pageParam } },
           signal,
         }),
       ),

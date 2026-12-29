@@ -168,7 +168,8 @@ export async function mockApprovals(page: Page, queue = approvalQueue()) {
     requests.push(url);
     const state = url.searchParams.get("state") ?? "pending";
     const before = url.searchParams.get("before");
-    const rows = (state === "decided" ? queue.decided : queue.pending).filter((a) => !before || a.at < before);
+    const beforeId = url.searchParams.get("beforeId");
+    const rows = (state === "decided" ? queue.decided : queue.pending).filter((a) => !before || a.at < before || (!!beforeId && a.at === before && a.id < beforeId));
     return route.fulfill({ json: rows.slice(0, Number(url.searchParams.get("limit") ?? 50)) });
   });
   return requests;

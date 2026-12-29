@@ -212,10 +212,12 @@ test.describe("Automatisations (écran 11)", () => {
     await mockApi(page, { admin: true });
     await mockAutomations(page);
     const template = automationRuns()[0]!;
+    const now = Date.now();
     const all = Array.from({ length: 52 }, (_, i) => ({
       ...template,
-      id: `a0000002-0000-4000-8000-${String(i).padStart(12, "0")}`,
-      startedAt: new Date(Date.now() - (i + 1) * 300_000).toISOString(),
+      id: `a0000002-0000-4000-8000-${String(999 - i).padStart(12, "0")}`,
+      // The last row of page one and the first of page two share a timestamp.
+      startedAt: new Date(now - (i === 50 ? i : i + 1) * 300_000).toISOString(),
     }));
     const requests = await mockAutomationRuns(page, all);
     await page.goto("/automations?tab=runs");
@@ -224,6 +226,7 @@ test.describe("Automatisations (écran 11)", () => {
     await page.getByRole("button", { name: "Afficher les exécutions plus anciennes" }).click();
     await expect(rows).toHaveCount(53);
     expect(requests.at(-1)!.searchParams.get("before")).toBe(all[49]!.startedAt);
+    expect(requests.at(-1)!.searchParams.get("beforeId")).toBe(all[49]!.id);
   });
 
   test("has no serious accessibility violation, in light and dark", async ({ page }) => {
