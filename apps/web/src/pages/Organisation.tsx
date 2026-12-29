@@ -4,6 +4,7 @@ import { Navigate } from "react-router";
 import type { ApiError } from "../api/client";
 import { useCreateProduct, useProducts } from "../api/queries";
 import { PRODUCT_TYPES, type ProductType, UNCLASSIFIED } from "../api/v3-queries";
+import { KpiGrid } from "../components/DemoKit";
 import { ProductTypeSelect } from "../components/ProductTypeSelect";
 import { dayFmt } from "../components/dates";
 import { SettingsNav } from "../components/SettingsNav";
@@ -167,6 +168,23 @@ function CreateProductDialog({ onClose, onCreated }: { onClose: () => void; onCr
   );
 }
 
+function PortfolioSummary({ products }: { products: Product[] }) {
+  const classified = products.filter((p) => p.type !== null).length;
+  const linked = products.filter((p) => p.seoMonitorUrl).length;
+  const latest = products.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
+  return (
+    <KpiGrid
+      label="Synthèse de l'organisation"
+      items={[
+        { label: "Produits", value: products.length, sub: "Au portefeuille" },
+        { label: "Classés", value: `${classified} / ${products.length}`, sub: "Typologie choisie" },
+        { label: "Reliés à SEO Monitor", value: `${linked} / ${products.length}`, sub: "Adresse enregistrée" },
+        { label: "Dernier ajout", value: dayFmt.format(new Date(latest.createdAt)), sub: latest.name },
+      ]}
+    />
+  );
+}
+
 export function OrganisationPage({ me }: { me: Me }) {
   const products = useProducts();
   const [creating, setCreating] = useState(false);
@@ -202,6 +220,7 @@ export function OrganisationPage({ me }: { me: Me }) {
           <EmptyState title="Aucun produit" description="Créez le premier produit pour y rattacher tâches, documents et rôles." />
         ) : (
           <div className="stack">
+            <PortfolioSummary products={list} />
             <Strata products={list} />
             <DataTable ariaLabel="Produits" columns={columns} rows={list} rowKey={(p) => p.id} stackable />
           </div>

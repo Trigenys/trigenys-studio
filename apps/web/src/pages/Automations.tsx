@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/BrandLogo";
 import type { Me } from "@trigenys/studio-contracts";
 import { useId, useMemo } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
@@ -25,12 +26,19 @@ const sortJobs = (jobs: readonly Automation[]) =>
 
 const connectorLabel = (job: Automation) => {
   const c = jobMeta(job).connector;
-  return c ? (CONNECTORS[c]?.label ?? c) : null;
+  if (!c) return null;
+  const brand = CONNECTORS[c]?.brand;
+  return <>{brand ? <BrandLogo brand={brand} size={16} /> : null}{CONNECTORS[c]?.label ?? c}</>;
+};
+
+const jobLabel = (job: Automation) => {
+  const { brand, label } = jobMeta(job);
+  return <>{brand ? <BrandLogo brand={brand} size={16} /> : null}{label}</>;
 };
 
 const STRUCTURE_COLUMNS: DataColumn<Automation>[] = [
   { id: "key", header: "Identifiant", render: (j) => <span className="ds-mono">{j.key}</span> },
-  { id: "label", header: "Tâche", sortValue: (j) => jobMeta(j).label, render: (j) => <strong>{jobMeta(j).label}</strong> },
+  { id: "label", header: "Tâche", sortValue: (j) => jobMeta(j).label, render: (j) => <strong>{jobLabel(j)}</strong> },
   { id: "trigger", header: "Déclencheur", render: (j) => scheduleLabel(j.schedule) },
   { id: "connector", header: "Connecteur", render: (j) => connectorLabel(j) ?? <span className="muted">Aucun</span> },
   { id: "effect", header: "Effet", render: (j) => jobMeta(j).effect },
@@ -38,7 +46,7 @@ const STRUCTURE_COLUMNS: DataColumn<Automation>[] = [
 ];
 
 const RUN_COLUMNS: DataColumn<Automation>[] = [
-  { id: "label", header: "Tâche", sortValue: (j) => jobMeta(j).label, render: (j) => <strong>{jobMeta(j).label}</strong> },
+  { id: "label", header: "Tâche", sortValue: (j) => jobMeta(j).label, render: (j) => <strong>{jobLabel(j)}</strong> },
   { id: "last", header: "Dernier effet", sortValue: (j) => j.lastActivityAt ?? "", render: (j) => <LastEffect at={j.lastActivityAt} /> },
   { id: "mode", header: "Connecteur", render: (j) => (j.mode ? <StatusBadge tone={MODE[j.mode].tone}>{MODE[j.mode].label}</StatusBadge> : <span className="muted">Aucun</span>) },
   { id: "state", header: "État", render: (j) => <StatusBadge tone={JOB_STATE[j.state].tone}>{JOB_STATE[j.state].label}</StatusBadge> },
@@ -116,7 +124,7 @@ export function AutomationsPage({ me }: { me: Me }) {
         </>
       ) : null}
 
-      <Drawer open={selected !== null} onClose={() => select(null)} title={selected ? jobMeta(selected).label : "Automatisation"} className="auto-drawer">
+      <Drawer open={selected !== null} onClose={() => select(null)} title={selected ? jobLabel(selected) : "Automatisation"} className="auto-drawer">
         {selected ? <Inspector job={selected} /> : null}
       </Drawer>
     </article>
@@ -251,7 +259,7 @@ function JobCard({ job, onOpen }: { job: Automation; onOpen: () => void }) {
       </span>
       <h2 className="auto-card-title">
         <button type="button" className="auto-card-open" aria-haspopup="dialog" aria-describedby={doesId} onClick={onOpen}>
-          {meta.label}
+          {jobLabel(job)}
         </button>
       </h2>
       <span className="auto-card-does" id={doesId}>
@@ -276,7 +284,7 @@ function JobCard({ job, onOpen }: { job: Automation; onOpen: () => void }) {
 function Inspector({ job }: { job: Automation }) {
   const meta = jobMeta(job);
   const state = JOB_STATE[job.state];
-  const connector = meta.connector ? (CONNECTORS[meta.connector]?.label ?? meta.connector) : null;
+  const connector = connectorLabel(job);
   return (
     <div className="auto-inspector">
       <p className="auto-inspector-lead">

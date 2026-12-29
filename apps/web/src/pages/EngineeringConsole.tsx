@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/BrandLogo";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import {
@@ -167,7 +168,7 @@ export function EngineeringConsolePage() {
       <PageHeader
         meta={
           <>
-            <DemoBadge /> <StatusBadge>GitHub · lecture seule</StatusBadge>
+            <DemoBadge /> <StatusBadge><BrandLogo brand="github" size={14} />GitHub · lecture seule</StatusBadge>
           </>
         }
         title="Console d'ingénierie"

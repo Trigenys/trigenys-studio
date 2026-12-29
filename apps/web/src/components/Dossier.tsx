@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useAddSource, useRemoveSource, useSources } from "../api/queries";
 import { ErrorState, Loading } from "./States";
 
+const ORIGIN_LABELS = { manual: "Ajout manuel", radar: "Veille", cms: "CMS" } as const;
+
 // The sources a text is written from: what the assistant is allowed to use
 // and what a reviewer can check. Writers add and remove, everyone reads.
 export function Dossier({ taskId, writer }: { taskId: string; writer: boolean }) {
@@ -43,7 +45,7 @@ export function Dossier({ taskId, writer }: { taskId: string; writer: boolean })
                 ) : (
                   <strong>{s.title}</strong>
                 )}
-                <span className="muted"> · {s.origin}</span>
+                <span className="muted"> · {ORIGIN_LABELS[s.origin]}</span>
               </p>
               {s.note ? <p className="prose">{s.note}</p> : null}
               {writer ? (

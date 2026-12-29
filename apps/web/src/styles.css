@@ -664,6 +664,7 @@ meter { vertical-align: middle; min-width: 120px; }
 
 /* Reports: brand tiles, KPI accents, bar charts */
 .net-logo { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: #fff; font-weight: 700; flex: none; vertical-align: middle; margin-right: 8px; }
+.net-logo[data-brand] { box-shadow: inset 0 0 0 1px rgb(128 128 128 / .45); margin-right: 6px; }
 .net-logo svg { display: block; }
 .product-filter .net-logo { margin-right: 6px; }
 .v3-kpi-card { position: relative; }

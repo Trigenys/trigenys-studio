@@ -387,6 +387,13 @@
   white-space: nowrap;
 }
 
+/* Sidebar: pages recently opened in other domains */
+.recent-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .global-nav {
   display: flex;
   flex-direction: column;
@@ -1660,6 +1667,7 @@
 
   .sidebar-domain-tag,
   .global-nav,
+  .recent-nav,
   .account {
     display: none;
   }
@@ -3644,4 +3652,45 @@
 @media (max-width: 720px) {
   .v3-kv dt a { white-space: nowrap; }
   .v3-kv dd { min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: right; }
+}
+
+.inspector-record {
+  overflow-wrap: anywhere;
+}
+
+/* Text-only previews of a content version */
+.preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+}
+
+.preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.preview-card h3,
+.preview-card p {
+  margin: 0;
+}
+
+.preview-author,
+.preview-title {
+  font-weight: 600;
+}
+
+.preview-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.preview-body-long {
+  max-height: 320px;
+  overflow: auto;
 }

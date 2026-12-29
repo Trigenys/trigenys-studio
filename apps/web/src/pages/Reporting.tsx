@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/BrandLogo";
 import type { ChannelCampaign, ContractObjective, EditorialReport, Me, MetricSnapshot, ObjectiveProgress, VerifiedMetrics } from "@trigenys/studio-contracts";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -170,6 +171,50 @@ export function ReportingPage({ me }: { me: Me }) {
   );
 }
 
+/** One row per product: tasks, articles and sent posts Studio counted itself. */
+function ProductSummary({ report, nameOf, taskAgg }: { report: EditorialReport; nameOf: (id: string) => string; taskAgg: ReadonlyMap<string, Record<string, number>> }) {
+  const { campaigns, publishedArticles } = report.operational;
+  const ids = [...new Set([...taskAgg.keys(), ...campaigns.map((c) => c.productId), ...publishedArticles.map((a) => a.productId)])].sort((a, b) => nameOf(a).localeCompare(nameOf(b), "fr"));
+  if (ids.length === 0) return null;
+  return (
+    <section className="card" aria-labelledby="synthesis-title">
+      <h2 id="synthesis-title">Synthèse opérationnelle par produit</h2>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label="Tableau de synthèse par produit">
+        <table className="table" aria-label="Synthèse opérationnelle par produit">
+          <thead>
+            <tr>
+              <th scope="col">Produit</th>
+              <th scope="col">Échues</th>
+              <th scope="col">Terminées</th>
+              <th scope="col">En retard</th>
+              <th scope="col">Articles publiés</th>
+              <th scope="col">Diffusions envoyées</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ids.map((id) => {
+              const tasks = taskAgg.get(id);
+              return (
+                <tr key={id}>
+                  <th scope="row">
+                    <ProductBadge id={id} name={nameOf(id)} size={18} /> {nameOf(id)}
+                  </th>
+                  <td>{tasks?.due ?? 0}</td>
+                  <td>{tasks?.done ?? 0}</td>
+                  <td>{tasks?.late ?? 0}</td>
+                  <td>{publishedArticles.filter((a) => a.productId === id).length}</td>
+                  <td>{campaigns.filter((c) => c.productId === id).reduce((n, c) => n + c.sent, 0)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">Sources : tâches, articles et diffusions enregistrés dans Studio. Aucune mesure d'audience n'entre dans ce tableau.</p>
+    </section>
+  );
+}
+
 function Report({ report, admin, productId }: { report: EditorialReport; admin: boolean; productId: string | null }) {
   // Weeks are cut by the server in the organisation zone, so their labels use
   // that zone rather than the member's own preference.
@@ -287,6 +332,7 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
           />
         </section>
       </div>
+      <ProductSummary report={report} nameOf={nameOf} taskAgg={taskAgg} />
       <section className="card" aria-labelledby="ops-title">
         <h2 id="ops-title">
           Comptages opérationnels <span className="chip">calculé depuis Studio</span>
@@ -403,7 +449,7 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
 
       <section className="card stack" aria-labelledby="seo-summary-title">
         <div className="sec-head sec-head-flush">
-          <h2 id="seo-summary-title">Visibilité Google — SEO Monitor</h2>
+          <h2 id="seo-summary-title"><BrandLogo brand="google" size={22} />Visibilité Google — SEO Monitor</h2>
           {report.seoSummary ? (
             <span className="chip">Relevé du {dateFmt.format(new Date(report.seoSummary.checkedAt))}</span>
           ) : (
@@ -492,7 +538,7 @@ function SocialInventory({ inventory, admin }: { inventory: EditorialReport["soc
         return <div className="kit-card" key={a.accountRef ?? "unmapped"}>
           <h3 className="prod-h"><NetworkLogo channel={a.channel} size={20} />{a.name} — {CHANNEL_LABELS[a.channel] ?? a.channel}</h3>
           <p><span className="chip">{label}</span></p>
-          {admin && a.accountRef ? <p className="muted">Référence Buffer historique : {a.accountRef}</p> : null}
+          {admin && a.accountRef ? <p className="muted"><BrandLogo brand="buffer" size={14} />Référence Buffer historique : {a.accountRef}</p> : null}
           <p>{Object.entries(a.states).map(([state,count]) => <span className="chip" key={state}>{states[state] ?? state} : {count}</span>)}</p>
         </div>;
       })}
@@ -518,7 +564,7 @@ function Objectives({ rows, nameOf, admin }: { rows: ObjectiveProgress[]; nameOf
               <div className="muted obj-sub">
                 {nameOf(o.productId)}
                 {o.taskType ? <span className="chip">{TYPE_LABELS[o.taskType] ?? o.taskType}</span> : null}
-                {o.channel ? <span className="chip">{CHANNEL_LABELS[o.channel] ?? o.channel}</span> : null}
+                {o.channel ? <span className="chip"><BrandLogo brand={o.channel} size={14} />{CHANNEL_LABELS[o.channel] ?? o.channel}</span> : null}
               </div>
             </div>
           </div>
@@ -592,7 +638,7 @@ function NewObjective({ productId }: { productId: string }) {
       ) : null}
       {metric === "deliveries_sent" ? (
         <label>
-          Réseau (optionnel)
+          <span>{channel ? <BrandLogo brand={channel} size={16} /> : null}Réseau (optionnel)</span>
           <select value={channel} onChange={(e) => setChannel(e.target.value)}>
             <option value="">Tous</option>
             <option value="linkedin">LinkedIn</option>

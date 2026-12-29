@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/BrandLogo";
 import { AI_AGENTS, AI_GUARDRAILS, AI_PLAYBOOKS, formatXaf, type AiAgent, type AiPlaybook } from "../api/demo";
 import { DemoBadge, KpiGrid, formatDay, orMissing } from "../components/DemoKit";
 import { DataTable, Panel, StatusBadge, type BadgeTone, type DataColumn } from "../components/ui";
@@ -40,7 +41,7 @@ export function AgentsTab() {
 
 const PLAYBOOK_COLUMNS: DataColumn<AiPlaybook>[] = [
   { id: "id", header: "Réf.", render: (p) => <span className="demo-mono">{p.id}</span> },
-  { id: "title", header: "Playbook", sortValue: (p) => p.title, render: (p) => <strong>{p.title}</strong> },
+  { id: "title", header: "Playbook", sortValue: (p) => p.title, render: (p) => <strong>{p.brand ? <BrandLogo brand={p.brand} size={16} /> : null}{p.title}</strong> },
   { id: "agent", header: "Agent", sortValue: (p) => p.agent, render: (p) => p.agent },
   { id: "version", header: "Version", render: (p) => <span className="demo-mono">{p.version}</span> },
   { id: "updated", header: "Mis à jour", sortValue: (p) => p.updatedAt ?? "", render: (p) => orMissing(formatDay(p.updatedAt)) },

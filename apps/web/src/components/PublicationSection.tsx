@@ -1,3 +1,4 @@
+import { BrandLogo } from "./BrandLogo";
 import type { Delivery, PublishReadiness, SocialAccount, TaskDetail } from "@trigenys/studio-contracts";
 import { useState } from "react";
 import {
@@ -88,7 +89,7 @@ function PlanForm({ task, channel }: { task: TaskDetail; channel: string | null 
   }
   return (
     <form className="stack" onSubmit={submit} aria-busy={create.isPending} aria-labelledby="plan-form-title">
-      <h3 id="plan-form-title">Planifier une publication</h3>
+      <h3 id="plan-form-title"><BrandLogo brand={social} size={18} />Planifier une publication</h3>
       {accounts.isError ? <ErrorState error={accounts.error} /> : null}
       {accounts.data && active.length === 0 ? (
         <p className="muted">Aucun compte {social} actif pour ce produit : un administrateur doit d'abord le relier.</p>
@@ -152,6 +153,7 @@ function DeliveryRow({ taskId, delivery: d, writer }: { taskId: string; delivery
   return (
     <li className="delivery" data-status={d.status}>
       <p>
+        {d.account ? <BrandLogo brand={d.account.channel} size={16} /> : null}
         <strong>{label}</strong> <span className={`chip delivery-${d.status}`}>{DELIVERY_LABELS[d.status]}</span>
         {d.scheduledAt ? (
           <>

@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/BrandLogo";
 import { DependenciesTab, WorkspaceTab } from "./RoadmapsDemo";
 import type { Me, RoadmapSnapshot } from "@trigenys/studio-contracts";
 import { useQuery } from "@tanstack/react-query";
@@ -83,9 +84,9 @@ function RoadmapHeader({ roadmap }: { roadmap: RoadmapSnapshot }) {
             {roadmap.repository} → {roadmap.projectName ?? roadmap.title}
           </span>
           <span role="status" className="rm-sync">
-            <StatusBadge tone={stale ? "warn" : "success"}>{stale ? "Dernier état connu — données non actualisées" : "Synchronisé avec GitHub"}</StatusBadge>
+            <StatusBadge tone={stale ? "warn" : "success"}>{stale ? "Dernier état connu — données non actualisées" : <><BrandLogo brand="github" size={14} />Synchronisé avec GitHub</>}</StatusBadge>
           </span>
-          <span className="v3-chip">GitHub · Lecture seule</span>
+          <span className="v3-chip"><BrandLogo brand="github" size={14} />GitHub · Lecture seule</span>
         </>
       }
       title={<span id="roadmaps-title">Roadmap d'exécution — {roadmap.title}</span>}
@@ -109,7 +110,7 @@ function RoadmapHeader({ roadmap }: { roadmap: RoadmapSnapshot }) {
             </p>
           ) : null}
           <a className="btn btn-primary" href={roadmap.sourceUrl} target="_blank" rel="noreferrer">
-            Roadmap officielle GitHub <span aria-hidden="true">↗</span>
+            <BrandLogo brand="github" size={16} />Roadmap officielle GitHub <span aria-hidden="true">↗</span>
           </a>
         </>
       }
@@ -315,7 +316,7 @@ function BacklogTab({ roadmap, userId }: { roadmap: RoadmapSnapshot; userId: str
               <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} />
             </label>
           </div>
-          <Panel title="Backlog GitHub" meta={plural(rows.length, "issue")} flush>
+          <Panel title={<><BrandLogo brand="github" size={18} />Backlog GitHub</>} meta={plural(rows.length, "issue")} flush>
             {groups.length === 0 ? (
               <p className="muted rm-empty-row">{roadmap.backlog.length === 0 ? "Aucune issue synchronisée." : "Aucune issue ne correspond aux filtres."}</p>
             ) : (
@@ -576,7 +577,7 @@ export function RoadmapsPage({ me }: { me: Me }) {
               { id: "planning", label: "Planification", content: <PlanningTab roadmap={current} /> },
               {
                 id: "backlog",
-                label: "Backlog GitHub",
+                label: <><BrandLogo brand="github" size={16} />Backlog GitHub</>,
                 badge: current.backlog.filter((i) => i.state === "open").length,
                 content: <BacklogTab key={current.id} roadmap={current} userId={me.userId} />,
               },

@@ -101,6 +101,11 @@ function SeasonView({ scope, season, writable }: { scope: SeasonScope; season: S
         <span className="v3-kpi-label">Annulés</span>
         <strong className="v3-kpi-value">{season.episodes.length - active.length}</strong>
       </div>
+      <div className="v3-kpi-card">
+        <span className="v3-kpi-label">Portée mesurée</span>
+        <strong className="v3-kpi-value" data-missing="true">Non renseigné</strong>
+        <span className="v3-kpi-sub">Aucune mesure reliée aux séries</span>
+      </div>
     </div>
     <p>{linked} / {active.length} épisodes actifs avec tâche de production · {season.episodes.length - active.length} annulés</p>
     {active.length ? <progress aria-label="Épisodes actifs avec tâche de production" max={active.length} value={linked} /> : null}

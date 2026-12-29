@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/BrandLogo";
 import type { CalendarDueTask, CalendarEntry, Me } from "@trigenys/studio-contracts";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -191,6 +192,7 @@ type WeekItem = {
   taskId: string;
   title: string;
   head: string;
+  channel?: string;
   status: string;
   productId: string;
   tone?: "success" | "warn" | "danger" | "accent";
@@ -228,6 +230,7 @@ function WeekBoard({ days, week, productNames }: { days: Day[]; week: Date; prod
             taskId: e.taskId,
             title: e.taskTitle,
             head: `${timeFmt.format(new Date(e.scheduledAt))} · ${CHANNEL_LABELS[e.channel] ?? e.channel}`,
+            channel: e.channel,
             status: `${capitalize(DELIVERY_LABELS[e.status] ?? e.status)} · ${e.accountHandle}`,
             productId: e.productId,
             tone: DELIVERY_TONE[e.status],
@@ -263,7 +266,7 @@ function WeekBoard({ days, week, productNames }: { days: Day[]; week: Date; prod
                   const product = productNames.get(i.productId) ?? i.productId;
                   return (
                     <li key={i.key} className="cal-card" data-tone={i.tone}>
-                      <span className="cal-card-head ds-mono">{i.head}</span>
+                      <span className="cal-card-head ds-mono">{i.channel ? <BrandLogo brand={i.channel} size={14} /> : null}{i.head}</span>
                       <Link to={`/tasks/${i.taskId}`} className="cal-card-title">
                         {i.title}
                       </Link>
@@ -309,7 +312,7 @@ function MonthGrid({ month, days }: { month: Date; days: Day[] }) {
                 data-status={e.status}
                 title={`${timeFmt.format(new Date(e.scheduledAt))} · ${e.taskTitle} (${e.channel})`}
               >
-                {timeFmt.format(new Date(e.scheduledAt))} {e.taskTitle}
+                <BrandLogo brand={e.channel} size={14} />{timeFmt.format(new Date(e.scheduledAt))} {e.taskTitle}
               </Link>
             ))}
             {cell.dueTasks.map((t) => (
@@ -351,7 +354,7 @@ function Month({ days }: { days: Day[] }) {
                   <Link to={`/tasks/${e.taskId}`}>{e.taskTitle}</Link>
                   <span className="muted">
                     {" "}
-                    · {e.productId} · {e.accountHandle} ({e.channel})
+                    · {e.productId} · <BrandLogo brand={e.channel} size={14} />{e.accountHandle} ({e.channel})
                   </span>{" "}
                   <span className={`chip delivery-${e.status}`}>{DELIVERY_LABELS[e.status]}</span>
                   {e.lastError ? <span className="state-error-text"> : {e.lastError}</span> : null}

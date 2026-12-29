@@ -560,6 +560,8 @@ export const AI_AGENTS: AiAgent[] = [
 
 // GET /ai/playbooks
 export interface AiPlaybook {
+  /** Network named in the title, for its logo. */
+  brand?: string;
   id: string;
   title: string;
   agent: string;
@@ -568,7 +570,7 @@ export interface AiPlaybook {
 }
 export const AI_PLAYBOOKS: AiPlaybook[] = [
   { id: "PB-01", title: "Synthèse de veille réglementaire", agent: "Agent Veille CEMAC", version: "v3", updatedAt: "2026-12-02" },
-  { id: "PB-02", title: "Brouillon LinkedIn à partir d'un brief", agent: "Agent Editorial OS", version: "v5", updatedAt: "2026-12-08" },
+  { id: "PB-02", brand: "linkedin", title: "Brouillon LinkedIn à partir d'un brief", agent: "Agent Editorial OS", version: "v5", updatedAt: "2026-12-08" },
   { id: "PB-03", title: "Relecture de pull request", agent: "Agent QA & CI", version: "v1", updatedAt: null },
 ];
 

@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/BrandLogo";
 import type { Me } from "@trigenys/studio-contracts";
 import { useId, useMemo } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
@@ -477,7 +478,7 @@ function IntegrationsTab({
               data-state={!i.ready ? "broken" : i.mode}
             >
               <div className="gov-connector-head">
-                <h3>{meta?.label ?? i.kind}</h3>
+                <h3>{meta?.brand ? <BrandLogo brand={meta.brand} size={18} /> : null}{meta?.label ?? i.kind}</h3>
                 {!i.ready ? (
                   <StatusBadge tone="danger">À configurer</StatusBadge>
                 ) : (

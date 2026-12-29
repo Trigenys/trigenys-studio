@@ -1,3 +1,4 @@
+import { BrandLogo } from "./BrandLogo";
 import type { Alert, Me, Task } from "@trigenys/studio-contracts";
 import { useMemo } from "react";
 import { Link } from "react-router";
@@ -41,7 +42,7 @@ function since(iso: string, now: Date) {
   return day(iso);
 }
 
-type AgendaItem = { key: string; at: string; title: string; taskId: string; kind: "delivery" | "due"; detail: string; status?: string };
+type AgendaItem = { key: string; at: string; title: string; taskId: string; kind: "delivery" | "due"; detail: string; channel?: string; status?: string };
 
 function Agenda({ productId, productNames, now }: { productId: string | null; productNames: Map<string, string>; now: Date }) {
   const from = useMemo(() => new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString(), [now]);
@@ -59,6 +60,7 @@ function Agenda({ productId, productNames, now }: { productId: string | null; pr
         taskId: d.taskId,
         kind: "delivery",
         detail: `Publication · ${d.accountHandle} (${d.channel})`,
+        channel: d.channel,
         status: d.status,
       }));
     const due: AgendaItem[] = calendar.data.dueTasks.map((t) => ({
@@ -91,6 +93,7 @@ function Agenda({ productId, productNames, now }: { productId: string | null; pr
                 </time>
               </div>
               <p className="td-sub">
+                {i.channel ? <BrandLogo brand={i.channel} size={14} /> : null}
                 {i.detail}
                 {i.status ? ` · ${DELIVERY_STATUS[i.status] ?? i.status}` : null}
               </p>
