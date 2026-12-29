@@ -12,6 +12,7 @@ Contrats que Studio consomme ou consommera, tels que lus dans les dépôts des s
 | Auth : annuaire | `GET /api/auth/directory/members?org=` | Studio → Auth | `client_credentials`, scope `directory` | Synchronisation par réconciliation | Synchronisation rejouée au cron suivant | `auth/directory.ts` |
 | Notify | `POST /v1/dispatch/{project}/{email\|whatsapp}` (v1) | Studio → Notify | `x-notify-auth`, une clé par canal | `id` d'événement stable | Un envoi incertain n'est jamais rejoué ; statuts tracés dans `notification_dispatch` | `integrations/notify/*` |
 | AppFactory : roadmaps | RPC `RoadmapBroker` | Studio → AppFactory | Service binding (aucun secret) | Lecture seule ; cache R2 | Données périmées servies 24 h au plus | `roadmaps/sync.ts` |
+| AppFactory : CI d'une PR | RPC `RoadmapBroker.readPullRequestCi(repository, number)` — **à livrer côté AppFactory** | Studio → AppFactory | Service binding (aucun secret) | Lecture seule | Toute réponse non vérifiable vaut `pending` ; 15 s au plus | `deliverables/ci.ts` |
 | AppFactory : workflows | RPC `WorkflowBroker` | Studio → AppFactory | Service binding | Clé de dispatch | Mode `probe` uniquement | `routes/workflows.ts` |
 | Insight : inventaire | `POST /api/editorial-os` (`list-posts`, `get-revision-manifest`, `buffer-list-posts`) | Studio → Insight | Bearer inventaire limité à la lecture | Lecture seule | Import réconcilié par identifiant d'export | `integrations/insight/cms.ts` |
 | Insight : permis de série | `docs/editorial/studio-revision-contract.md` | Studio signe → Insight publie | Permis HMAC court (`INSIGHT_SERIES_PERMIT_SECRET`) | Révision et jeton de fencing | Insight publie en transaction SERIALIZABLE | `editorial/*` — **non qualifié** |
@@ -24,3 +25,10 @@ Contrats que Studio consomme ou consommera, tels que lus dans les dépôts des s
 - REST : `packages/contracts/openapi.json`, généré depuis le code ; tout écart est détecté par `openapi:check`.
 - MCP : 48 outils, chacun adossé à une route REST.
 - Évolution : additive uniquement. Un champ ne disparaît ni ne change de type sans version majeure documentée.
+
+## Contrat attendu : `readPullRequestCi`
+
+- Réponse : `{ status: "ok", repository, number, headSha, ci }`, ou `{ status: "denied" | "unavailable" | "invalid" }`.
+- `headSha` : commit de tête actuel de la PR (40 caractères), dont `ci` donne l'état.
+- `ci` : `success` si au moins un contrôle existe et que tous ceux du commit (check runs et statuts) ont réussi ; `failure` si l'un a échoué ; sinon `pending`, y compris sans aucun contrôle ou si la liste est tronquée.
+- AppFactory décide des dépôts lisibles (liste fixe) et utilise un jeton limité au dépôt, en lecture seule. Studio ne reçoit ni jeton ni réponse GitHub brute.

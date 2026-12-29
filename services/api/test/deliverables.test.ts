@@ -1,9 +1,24 @@
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { auditEvent, deliverable, deliverableValidation, product } from "../src/db/schema.ts";
+import { readCi } from "../src/deliverables/ci.ts";
 import { createHarness, type Harness } from "./support/harness.ts";
 
 let h: Harness;
+// What the shared broker answers for a pull request; by default it cannot read any.
+const SHA = "a".repeat(40);
+const unreadable = async (): Promise<unknown> => ({ status: "unavailable" });
+let readPullRequestCi: (repository: string, number: number) => Promise<unknown> = unreadable;
+const answers = (ci: string) => async (repository: string, number: number) => ({ status: "ok", repository, number, headSha: SHA, ci });
+const broker = {
+  listRoadmapProjects: async () => [],
+  readRoadmap: async () => ({ status: "unavailable" }),
+  authorizeRoadmapRefresh: async () => ({ status: "denied" }),
+  readPullRequestCi: (repository: string, number: number) => readPullRequestCi(repository, number),
+};
+afterEach(() => {
+  readPullRequestCi = unreadable;
+});
 let author: string;
 let authorId: string;
 let reviewer: string;
@@ -23,7 +38,7 @@ const create = async (over: Record<string, unknown> = {}): Promise<Json> => {
 const validate = (id: string, body: unknown, token = reviewer, headers = {}) => send("POST", `/deliverables/${id}/validate`, body, token, headers);
 
 beforeAll(async () => {
-  h = await createHarness();
+  h = await createHarness({ env: { ROADMAP_BROKER: broker } });
   await h.db.insert(product).values([{ id: "alpha", name: "Alpha" }, { id: "beta", name: "Beta" }]);
   author = await h.signIn("author@example.com", "Ada");
   authorId = await h.userIdOf(author);
@@ -147,5 +162,73 @@ describe("sign-off", () => {
     const statuses = (await Promise.all([1, 2].map(() => validate(d.id, { version: 1, decision: "approved" })))).map((r) => r.status);
     expect(statuses.sort()).toEqual([200, 409]);
     expect(await h.db.select().from(deliverableValidation).where(eq(deliverableValidation.deliverableId, d.id))).toHaveLength(1);
+  });
+});
+
+describe("verified CI", () => {
+  const pullRequests = [{ repository: "acme/app", number: 3, title: "feat" }];
+  const refresh = async (id: string, token = reviewer) => json(await send("POST", `/deliverables/${id}/ci`, {}, token));
+
+  it("accepts a deliverable whose pull requests are green", async () => {
+    readPullRequestCi = answers("success");
+    const d = await create({ pullRequests });
+    expect(d).toMatchObject({ ready: true, pullRequests: [{ ci: "success" }] });
+    expect(await json(await validate(d.id, { version: 1, decision: "approved" }))).toMatchObject({ status: "accepted" });
+    // Frozen once accepted, whatever the source says later.
+    readPullRequestCi = answers("failure");
+    expect(await refresh(d.id)).toMatchObject({ status: "accepted", pullRequests: [{ ci: "success" }] });
+  });
+
+  it("refreshes on demand without a new revision, and ignores the request body", async () => {
+    const d = await create({ pullRequests, steps: ["Security", "Direction"] });
+    expect(d.pullRequests[0].ci).toBe("pending");
+    const forged = await send("POST", `/deliverables/${d.id}/ci`, { pullRequests: [{ ...pullRequests[0], ci: "success" }] }, author);
+    expect((await json(forged)).pullRequests[0].ci).toBe("pending");
+    readPullRequestCi = answers("success");
+    expect(await refresh(d.id)).toMatchObject({ ready: true, version: 1, updatedAt: d.updatedAt });
+    await validate(d.id, { version: 1, decision: "approved" });
+    expect((await refresh(d.id)).validations[0].outcome).toBe("approved");
+    // Reading does not make the reader an author of the evidence.
+    const [row] = await h.db.select().from(deliverable).where(eq(deliverable.id, d.id));
+    expect(row!.updatedBy).toBe(authorId);
+  });
+
+  it("reads the CI again when approving: an outdated green is not enough", async () => {
+    for (const later of [answers("failure"), answers("pending"), unreadable]) {
+      readPullRequestCi = answers("success");
+      const d = await create({ pullRequests });
+      expect(d.ready).toBe(true);
+      readPullRequestCi = later;
+      expect((await validate(d.id, { version: 1, decision: "approved" })).status).toBe(409);
+      expect((await json(await h.request(`/deliverables/${d.id}`, {}, reviewer))).ready).toBe(false);
+    }
+  });
+
+  it("reads a replaced list of pull requests", async () => {
+    readPullRequestCi = async (repository, number) => answers(number === 3 ? "success" : "failure")(repository, number);
+    const d = await create({ pullRequests });
+    const changed = await json(await send("PATCH", `/deliverables/${d.id}`, { version: 1, pullRequests: [...pullRequests, { repository: "acme/app", number: 4, title: "fix" }] }, author));
+    expect(changed.pullRequests.map((p: Json) => p.ci)).toEqual(["success", "failure"]);
+    expect(changed.ready).toBe(false);
+  });
+
+  it("is limited to readers of the product", async () => {
+    const d = await create({ pullRequests });
+    expect((await send("POST", `/deliverables/${d.id}/ci`, {}, outsider)).status).toBe(403);
+    expect((await send("POST", `/deliverables/${crypto.randomUUID()}/ci`, {}, reviewer)).status).toBe(404);
+  });
+
+  it("treats every unverifiable answer as pending", async () => {
+    const prs = [{ repository: "acme/app", number: 3, title: "feat", ci: "success" as const }];
+    const state = async (answer: () => Promise<unknown>) => (await readCi({ ROADMAP_BROKER: { ...broker, readPullRequestCi: answer } }, prs, 20))[0]!.ci;
+    const ok = { status: "ok", repository: "Acme/App", number: 3, headSha: SHA, ci: "success" };
+    expect(await state(async () => ok)).toBe("success");
+    for (const bad of [null, {}, { status: "denied" }, { ...ok, number: 4 }, { ...ok, repository: "acme/other" }, { ...ok, headSha: "abc" }, { ...ok, ci: "neutral" }]) {
+      expect(await state(async () => bad)).toBe("pending");
+    }
+    expect(await state(() => Promise.reject(new TypeError("no such method")))).toBe("pending");
+    expect(await state(() => new Promise(() => {}))).toBe("pending");
+    expect((await readCi({}, prs))[0]!.ci).toBe("pending");
+    expect((await readCi({ ROADMAP_BROKER: { ...broker, readPullRequestCi: undefined } }, prs))[0]!.ci).toBe("pending");
   });
 });
