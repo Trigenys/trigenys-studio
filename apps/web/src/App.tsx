@@ -31,7 +31,7 @@ const TaskPage = lazy(() => import("./pages/TaskPage").then((m) => ({ default: m
 const SettingsPage = lazy(() => import("./pages/Settings").then((m) => ({ default: m.SettingsPage })));
 const WatchPage = lazy(() => import("./pages/Watch").then((m) => ({ default: m.WatchPage })));
 const EngineeringConsolePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.EngineeringConsolePage })));
-const DeliverablePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.DeliverablePage })));
+const DeliverablePage = lazy(() => import("./pages/Deliverables").then((m) => ({ default: m.DeliverablePage })));
 const EvidencePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.EvidencePage })));
 const RndPage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.RndPage })));
 const RndDossierPage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.RndDossierPage })));
@@ -79,7 +79,7 @@ function Authenticated() {
         <Route path="automations" element={<AutomationsPage me={me.data} />} />
         <Route path="watch" element={<WatchPage me={me.data} />} />
         <Route path="engineering" element={<EngineeringConsolePage />} />
-        <Route path="deliverables/:id" element={<DeliverablePage />} />
+        <Route path="deliverables/:id" element={<DeliverablePage me={me.data} />} />
         <Route path="evidence" element={<EvidencePage />} />
         <Route path="rnd" element={<RndPage />} />
         <Route path="rnd/:id" element={<RndDossierPage />} />

@@ -2,16 +2,15 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { mockApi } from "./api-mock";
 import { mockAutomations } from "./ai-ops-fixtures";
+import { mockDeliverables } from "./deliverables-fixtures";
 import { mockDirectory } from "./directory-fixtures";
 import { mockRoadmaps } from "./roadmap-fixtures";
 
 const SCREENS: { path: string; heading: string }[] = [
   { path: "/engineering", heading: "Console d'ingénierie" },
-  { path: "/deliverables/LIV-031", heading: "" },
   { path: "/evidence", heading: "Explorateur de preuves" },
   { path: "/rnd", heading: "Dossiers R&D" },
   { path: "/rnd/RND-01", heading: "Chiffrement côté client des coffres" },
-  { path: "/engineering?tab=deliverables", heading: "Console d'ingénierie" },
   { path: "/watch?tab=signals", heading: "Veille" },
   { path: "/watch?tab=competitors", heading: "Veille" },
   { path: "/watch?tab=tenders", heading: "Veille" },
@@ -50,12 +49,6 @@ test.describe("Écrans sur données de démonstration (maquettes 04, 13, 16, 17,
     await expect(page).toHaveURL(/\/crm\/opp-audit-pme$/);
     await page.goto("/crm/inconnu");
     await expect(page.getByText("Opportunité introuvable")).toBeVisible();
-  });
-
-  test("a deliverable cannot be validated while proofs are missing", async ({ page }) => {
-    await mockApi(page, { admin: true });
-    await page.goto("/deliverables/LIV-031");
-    await expect(page.getByRole("button", { name: "Valider le livrable" })).toBeDisabled();
   });
 
   test("engineering console shows the selected issue", async ({ page }) => {
@@ -113,6 +106,7 @@ test.describe("Écrans sur données de démonstration (maquettes 04, 13, 16, 17,
 
   test("engineering issues can be filtered, sorted and read from the URL", async ({ page }) => {
     await mockApi(page, { admin: true });
+    await mockDeliverables(page);
     await page.goto("/engineering?filter=p0&sort=due");
     const filters = page.getByRole("group", { name: "Filtrer les tickets" });
     await expect(filters.locator('[aria-pressed="true"]')).toHaveCount(1);

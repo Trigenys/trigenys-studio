@@ -51,6 +51,21 @@ Recette : chaque écran raccordé est vérifié avec un compte admin et un compt
 Migration `0021` : tables `inbox_read` et `automation_run`, additive. Elle doit être appliquée avant le code qui la lit.
 Aucun type « système » n'est ajouté à la boîte de réception : aucune source réelle n'existe.
 
+## Lot du 2026-12-29 : livrables (écran 25)
+
+| Besoin | Endpoint | À savoir |
+|---|---|---|
+| Liste et détail | `GET /deliverables?productId=&status=&before=&beforeId=&limit=`, `GET /deliverables/{id}` | Mêmes champs dans les deux. `null` = non renseigné. `productId` renvoie à `GET /products` pour le nom |
+| Déclarer, prouver | `POST /deliverables`, `PATCH /deliverables/{id}` | Administrateur ou opérateur du produit. Un critère est rempli quand il porte une preuve. Toute modification ouvre une nouvelle révision (`version`) et annule les validations déjà données |
+| Valider ou rejeter | `POST /deliverables/{id}/validate` | Administrateur ou relecteur du produit, jamais la dernière personne à avoir modifié les preuves (403). 409 `Evidence incomplete` si une preuve ou une CI verte manque ; 409 `Not in review` ou `Step already decided` si c'est déjà décidé |
+| Relire la CI | `POST /deliverables/{id}/ci` | Toute personne qui lit le produit. Le corps est ignoré. Ne change ni la révision ni les validations |
+
+**CI vérifiée :** l'état n'est jamais accepté depuis un client. Le serveur le lit par `RoadmapBroker.readPullRequestCi` à la déclaration, au remplacement de la liste, à la demande, et de nouveau au moment d'approuver. Toute lecture impossible donne `pending`, même après un vert.
+
+**Limite :** AppFactory n'expose pas encore cette méthode (contrat : `SERVICE-INTEGRATION-CONTRACTS.md`). Tant qu'elle n'est pas déployée, l'état reste `pending` et un livrable qui cite une PR ne peut pas être accepté.
+
+Migration `0022` : tables `deliverable` et `deliverable_validation`, additive. À appliquer avant le code qui les lit.
+
 ## Toujours absents (hors périmètre ou service externe)
 - GAP-03 registre d'agents autonomes et coupe-circuit : service transverse à qualifier (AppFactory / AI Gateway).
 - GAP-04 orchestrateur multi-workflows : AppFactory WorkflowBroker.

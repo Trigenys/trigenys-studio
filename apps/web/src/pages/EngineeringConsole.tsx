@@ -3,14 +3,12 @@ import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import {
   ADRS,
-  DELIVERABLES,
   ENG_ISSUES,
   EVIDENCE,
   INFRA,
   RND_DOSSIERS,
   formatXaf,
   type Adr,
-  type Deliverable,
   type EngIssue,
   type RndDossier,
   type ServiceHealth,
@@ -30,8 +28,9 @@ import {
   type DataColumn,
   type TreeNode,
 } from "../components/ui";
+import { DeliverablesTable } from "./Deliverables";
 
-// Screens 04 (engineering console), 25 (deliverable), 27 (evidence explorer), 20 (R&D) and
+// Screens 04 (engineering console, deliverables aside), 27 (evidence explorer), 20 (R&D) and
 // 13 (infrastructure), on demonstration data.
 
 const ISSUE_GROUPS: readonly { state: EngIssue["state"]; label: string; tone: BadgeTone }[] = [
@@ -148,28 +147,19 @@ const ADR_COLUMNS: readonly DataColumn<Adr>[] = [
   { id: "status", header: "Statut", render: (a) => <StatusBadge tone={ADR_STATUS[a.status].tone}>{ADR_STATUS[a.status].label}</StatusBadge> },
 ];
 
-const DELIVERABLE_STATUS: Record<Deliverable["status"], { label: string; tone: BadgeTone }> = {
-  in_review: { label: "En revue", tone: "warn" },
-  accepted: { label: "Accepté", tone: "success" },
-  rejected: { label: "Refusé", tone: "danger" },
-};
-const metCount = (d: Deliverable) => d.criteria.filter((c) => c.met).length;
-const DELIVERABLE_COLUMNS: readonly DataColumn<Deliverable>[] = [
-  { id: "id", header: "Référence", sortValue: (d) => d.id, render: (d) => <span className="demo-mono">{d.id}</span> },
-  { id: "title", header: "Livrable", sortValue: (d) => d.title, render: (d) => <Link to={`/deliverables/${d.id}`}>{d.title}</Link> },
-  { id: "product", header: "Produit", sortValue: (d) => d.product, render: (d) => d.product },
-  { id: "criteria", header: "Critères remplis", numeric: true, sortValue: metCount, render: (d) => `${metCount(d)}/${d.criteria.length}` },
-  { id: "status", header: "Statut", render: (d) => <StatusBadge tone={DELIVERABLE_STATUS[d.status].tone}>{DELIVERABLE_STATUS[d.status].label}</StatusBadge> },
-];
-
 export function EngineeringConsolePage() {
+  const [params] = useSearchParams();
+  // That tab reads the API; the others are still demonstration data.
+  const onDeliverables = params.get("tab") === "deliverables";
   return (
     <>
       <PageHeader
         meta={
-          <>
-            <DemoBadge /> <StatusBadge><BrandLogo brand="github" size={14} />GitHub · lecture seule</StatusBadge>
-          </>
+          onDeliverables ? undefined : (
+            <>
+              <DemoBadge /> <StatusBadge><BrandLogo brand="github" size={14} />GitHub · lecture seule</StatusBadge>
+            </>
+          )
         }
         title="Console d'ingénierie"
         lede="Tickets en cours, décisions d'architecture et preuves de réalisation."
@@ -187,106 +177,10 @@ export function EngineeringConsolePage() {
           {
             id: "deliverables",
             label: "Livrables",
-            badge: DELIVERABLES.length,
-            content: <DataTable ariaLabel="Livrables" columns={DELIVERABLE_COLUMNS} rows={DELIVERABLES} rowKey={(d) => d.id} stackable />,
+            content: <DeliverablesTable />,
           },
         ]}
       />
-    </>
-  );
-}
-
-const CI: Record<"success" | "failure" | "pending", { label: string; tone: BadgeTone }> = {
-  success: { label: "CI verte", tone: "success" },
-  failure: { label: "CI en échec", tone: "danger" },
-  pending: { label: "CI en cours", tone: "warn" },
-};
-
-export function DeliverablePage() {
-  const { id } = useParams();
-  const d = DELIVERABLES.find((x) => x.id === id);
-  if (!d)
-    return (
-      <EmptyState title="Livrable introuvable" description="Vérifiez la référence du livrable." action={<Link to="/engineering">Retour à la console</Link>} />
-    );
-  const met = metCount(d);
-  const ready = met === d.criteria.length && d.pullRequests.every((p) => p.ci === "success");
-  return (
-    <>
-      <PageHeader
-        meta={
-          <>
-            <Link to="/engineering">Console d'ingénierie</Link> · <span className="demo-mono">{d.id}</span> · {d.product} <DemoBadge />
-          </>
-        }
-        title={d.title}
-        lede={<StatusBadge tone={DELIVERABLE_STATUS[d.status].tone}>{DELIVERABLE_STATUS[d.status].label}</StatusBadge>}
-        actions={
-          // Proof of done: validation stays locked until every criterion is met and every PR is green.
-          <button type="button" className="btn btn-primary" disabled aria-describedby="deliverable-lock">
-            Valider le livrable
-          </button>
-        }
-      />
-      <p id="deliverable-lock" className="demo-notice" role="status">
-        {ready
-          ? "Tous les critères sont remplis. La validation sera activée avec l'API des livrables."
-          : `Validation verrouillée : ${met}/${d.criteria.length} critères remplis, toutes les PR doivent avoir une CI verte.`}
-      </p>
-      <div className="demo-two" data-wide-first>
-        <div className="demo-stack">
-          <Panel title="Critères d'acceptation" meta={`${met}/${d.criteria.length}`}>
-            <ul className="demo-checks">
-              {d.criteria.map((c) => (
-                <li key={c.label} data-met={c.met || undefined}>
-                  <StatusBadge tone={c.met ? "success" : "warn"}>{c.met ? "Rempli" : "À prouver"}</StatusBadge>
-                  <span>
-                    {c.label}
-                    <span className="demo-sub">{c.proof ?? "Aucune preuve rattachée"}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-          <Panel title="Pull requests & preuves CI" meta={d.pullRequests.length}>
-            <KeyValueList
-              items={d.pullRequests.map((p) => ({
-                label: (
-                  <>
-                    <span className="demo-mono">#{p.number}</span> {p.title}
-                  </>
-                ),
-                value: CI[p.ci].label,
-                tone: p.ci === "success" ? "success" : p.ci === "failure" ? "danger" : "warn",
-              }))}
-            />
-            <p className="demo-foot">
-              <Link to="/evidence">Ouvrir l'explorateur de preuves</Link>
-            </p>
-          </Panel>
-        </div>
-        <div className="demo-stack">
-          <Panel title="Métadonnées">
-            <KeyValueList
-              items={[
-                { label: "Version", value: d.metadata.version },
-                { label: "Commit", value: d.metadata.commit ? <span className="demo-mono">{d.metadata.commit}</span> : null },
-                { label: "Scénarios E2E", value: d.metadata.e2eScenarios },
-                { label: "Latence p95 mesurée", value: d.metadata.p95LatencyMs == null ? null : `${d.metadata.p95LatencyMs} ms` },
-              ]}
-            />
-          </Panel>
-          <Panel title="Journal de validation">
-            <KeyValueList
-              items={d.validations.map((v) => ({
-                label: v.outcome === "approved" ? `${v.step} · ${v.by?.name ?? "—"}, ${formatDay(v.at) ?? "date non renseignée"}` : v.step,
-                value: v.outcome === "approved" ? "Approuvé" : "En attente",
-                tone: v.outcome === "approved" ? "success" : "warn",
-              }))}
-            />
-          </Panel>
-        </div>
-      </div>
     </>
   );
 }

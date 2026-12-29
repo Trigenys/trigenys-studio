@@ -382,6 +382,7 @@ export async function mockApi(
   // Screen 21: no approval waits and none was decided by default; e2e/inbox-fixtures.ts
   // mockApprovals layers a queue on top.
   await page.route(/\/approvals(\?.*)?$/, (route) => json(route, 200, []));
+  await page.route(/\/deliverables(\?.*)?$/, (route) => json(route, 200, []));
   // GET /search like the Worker: case-insensitive substring over the store,
   // grouped product, task, comment; specs needing more use e2e/search-fixtures.ts.
   await page.route(/\/search\?/, (route) => {
