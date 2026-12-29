@@ -7,17 +7,20 @@ type DirectoryReport = components["schemas"]["DirectoryReport"];
 const g = (id: string, role: "admin" | "operator" | "reviewer", productId: string | null, source: "local" | "idp" = "local") => ({ id, role, productId, source });
 
 export const members: DirectoryMember[] = [
-  { userId: "u-admin", name: "Admin", email: "admin@trigenys.test", image: null, createdAt: "2026-01-05T09:00:00.000Z", grants: [g("00000000-0000-4000-8000-000000000001", "admin", null)] },
+  { userId: "u-admin", name: "Admin", email: "admin@trigenys.test", image: null, createdAt: "2026-01-05T09:00:00.000Z", title: null, city: null, presence: null, grants: [g("00000000-0000-4000-8000-000000000001", "admin", null)] },
   {
     userId: "u-tiffany",
     name: "Tiffany Ngo",
     email: "tiffany@trigenys.test",
     image: null,
     createdAt: "2026-02-10T09:00:00.000Z",
+    title: null,
+    city: null,
+    presence: null,
     grants: [g("00000000-0000-4000-8000-000000000002", "operator", "insight"), g("00000000-0000-4000-8000-000000000003", "reviewer", null, "idp")],
   },
-  { userId: "u-ibrahim", name: "Ibrahim Sow", email: "ibrahim@trigenys.test", image: null, createdAt: "2026-03-01T09:00:00.000Z", grants: [g("00000000-0000-4000-8000-000000000004", "operator", "precis", "idp")] },
-  { userId: "u-nadia", name: "Nadia Eto", email: "nadia@trigenys.test", image: null, createdAt: "2026-12-01T09:00:00.000Z", grants: [] },
+  { userId: "u-ibrahim", name: "Ibrahim Sow", email: "ibrahim@trigenys.test", image: null, createdAt: "2026-03-01T09:00:00.000Z", title: null, city: null, presence: null, grants: [g("00000000-0000-4000-8000-000000000004", "operator", "precis", "idp")] },
+  { userId: "u-nadia", name: "Nadia Eto", email: "nadia@trigenys.test", image: null, createdAt: "2026-12-01T09:00:00.000Z", title: null, city: null, presence: null, grants: [] },
 ];
 
 export const syncReport: DirectoryReport = { members: 4, created: 1, linked: 0, renamed: 0, rolesChanged: 2, withdrawn: 0, skipped: [{ sub: "auth|svc-bot", reason: "Compte de service sans e-mail" }] };

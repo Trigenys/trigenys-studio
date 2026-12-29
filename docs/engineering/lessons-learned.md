@@ -352,3 +352,17 @@ Le garde ne bloque que sur une preuve positive, pour qu'une panne de production 
 **Prévention** — Après chaque fusion, lister les PR ouvertes dont la base est la branche fusionnée (`gh pr list --base <branche>`) et les recibler sur `main`. Avant d'annoncer un écran livré, vérifier qu'il est dans `main`, pas seulement dans une PR verte.
 
 **Leçon généralisée** — « PR verte » n'est pas « livré ». Une livraison se prouve sur la branche déployée.
+
+### LESSON-STUDIO-2026-024 — Un `default()` Zod rend le champ obligatoire dans le client généré
+
+**Contexte** — 2026-12-29 : trois champs ajoutés au corps de `POST /tasks` avec `.nullable().default(null)`. Les tests de l'API et son contrôle de types passaient ; le web ne compilait plus.
+
+**Cause racine** — Dans le contrat OpenAPI, un champ avec valeur par défaut est généré comme propriété requise du client TypeScript. L'ajout devenait une rupture pour les appelants existants.
+
+**Classification** — Rupture de contrat (quasi-incident, détectée avant commit).
+
+**Résolution** — Les champs ajoutés à un corps de requête existant sont déclarés `.nullable().optional()`.
+
+**Prévention** — Après tout changement de contrat, régénérer le client et lancer `npm run typecheck --workspace apps/web` : les tests de l'API seuls ne voient pas la rupture.
+
+**Leçon généralisée** — Ajouter un champ à une requête existante se vérifie chez le consommateur, pas seulement chez le fournisseur.

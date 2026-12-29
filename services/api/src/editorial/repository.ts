@@ -115,6 +115,7 @@ export async function materializeEditorialTasks(db: Db, actor: EditorialActor, s
       const [created] = await tx.insert(task).values({
         productId: intent.productId, type: intent.type, title: intent.title, brief: intent.brief,
         dueAt: new Date(intent.dueAt), state: pipelineDefinition.initial, createdBy: actor.principal.userId,
+        seriesKey: scope.seriesKey,
       }).returning();
       if (!created) throw new Error("Task insert returned no row");
       const [linked] = await tx.update(editorialEpisode).set({ taskId: created.id, updatedAt: now })
@@ -189,6 +190,44 @@ export async function rescheduleEditorialEpisode(db: Db, actor: EditorialActor, 
       resource: { type: "editorial_episode", id: identity(scope) + ":" + episodeKey, productId: scope.productId },
       outcome: "allowed", requestId: actor.requestId, details: { reason, before: dates(before), after: dates(after), version: bumped.version } });
     return { changed: true, version: bumped.version };
+  });
+}
+
+export type EpisodeAddition = { version: number; key: string; title: string; brief: string; prepareAt: string; reviewBy: string; publishAt: string };
+
+// Appends an episode to an existing season. A plan is strictly ordered by
+// publication, so the new episode always comes last. Replaying the same
+// addition is a no-op, even with the version the first call has consumed.
+export async function addEditorialEpisode(db: Db, actor: EditorialActor, scope: SeasonScope, input: EpisodeAddition, clock: () => Date = () => new Date()) {
+  await authorizeWrite(db, scope, actor, "editorial.episode.add");
+  return db.transaction(async tx => {
+    const season = await lockedSeason(tx, scope);
+    if (!season) throw new ProblemError(404, "Unknown editorial season");
+    const current = storedPlan(season, await loadEpisodes(tx, scope));
+    const { version, ...episode } = input;
+    const others = current.episodes.filter(e => e.key !== episode.key);
+    const known = current.episodes.find(e => e.key === episode.key);
+    let next: SeriesPlan;
+    try {
+      next = createSeriesPlan({ ...current, episodes: known
+        ? current.episodes.map(e => e.key === episode.key ? episode : e) : [...others, episode] });
+    } catch (e) {
+      if (known) throw new ProblemError(409, "Episode key already used by a different episode");
+      if (e instanceof RangeError) throw new ProblemError(400, "Invalid editorial plan", { detail: e.message });
+      throw e;
+    }
+    if (known) {
+      if (stableStringify(next) !== stableStringify(current)) throw new ProblemError(409, "Episode key already used by a different episode");
+      return { changed: false, version: season.version };
+    }
+    if (season.version !== version) throw new ProblemError(409, "Stale editorial season");
+    const added = next.episodes.at(-1)!;
+    const now = clock();
+    if (new Date(added.publishAt).getTime() <= now.getTime()) throw new ProblemError(400, "Publication target must be in the future");
+    await tx.insert(editorialEpisode).values({ productId: scope.productId, seriesKey: scope.seriesKey, season: scope.season,
+      episodeKey: added.key, position: added.position, title: added.title, brief: added.brief,
+      prepareAt: new Date(added.prepareAt), reviewBy: new Date(added.reviewBy), publishAt: new Date(added.publishAt) });
+    return finishDecision(tx, actor, scope, added.key, version, now, "editorial.episode.add", { position: added.position, publishAt: added.publishAt });
   });
 }
 

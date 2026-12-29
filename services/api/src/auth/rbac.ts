@@ -80,6 +80,11 @@ export const policies = {
     r.productId == null
       ? p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required for organisation documents")
       : hasRole(p, ["admin", "operator"], r.productId) ? allow : deny("Writing documents requires one of: admin, operator"),
+  // Legal identity of the organisation: readable by any role, changed by a global admin.
+  "organisation.read": roleOf(["admin", "operator", "reviewer"], "Reading the organisation"),
+  "organisation.write": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
+  // Pausing or running a job acts on every product at once.
+  "automation.manage": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
   // The audit trail and connector configuration span every product.
   "audit.read": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
   "roadmap.read": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),

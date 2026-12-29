@@ -247,6 +247,12 @@ export const task = pgTable(
     priority: integer("priority").notNull().default(0),
     dueAt: timestamp("due_at", { withTimezone: true }),
     assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
+    // Editorial series of the same product; the episode link stays in editorial_episode.
+    seriesKey: text("series_key"),
+    // BCP 47 tag of the content; null = not stated.
+    language: text("language"),
+    // Who is expected to review; informative, the pipeline still checks roles.
+    reviewerId: text("reviewer_id").references(() => user.id, { onDelete: "set null" }),
     // Optimistic concurrency: every mutation bumps it and clients send it back.
     version: integer("version").notNull().default(1),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
@@ -259,6 +265,10 @@ export const task = pgTable(
     uniqueIndex("task_product_id_id_idx").on(t.productId, t.id),
     index("task_assignee_idx").on(t.assigneeId),
     index("task_due_at_idx").on(t.dueAt),
+    index("task_reviewer_idx").on(t.reviewerId),
+    index("task_series_idx").on(t.productId, t.seriesKey),
+    foreignKey({ name: "task_series_fk", columns: [t.productId, t.seriesKey], foreignColumns: [editorialSeries.productId, editorialSeries.seriesKey] }).onDelete("restrict"),
+    check("task_language_chk", sql`language ~ '^[a-z]{2,3}(-[A-Z]{2})?$'`),
   ],
 );
 
@@ -1033,6 +1043,9 @@ export const editorialProductionLease = pgTable("editorial_production_lease", {
 export const DOCUMENT_CATEGORIES = ["product_sheet", "specification", "financial", "legal", "other"] as const;
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
 
+export const DOCUMENT_STATUSES = ["draft", "in_review", "approved", "obsolete"] as const;
+export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
+
 export const document = pgTable(
   "document",
   {
@@ -1041,13 +1054,20 @@ export const document = pgTable(
     productId: text("product_id").references(() => product.id, { onDelete: "restrict" }),
     title: text("title").notNull(),
     category: text("category").$type<DocumentCategory>().notNull().default("other"),
+    // null = never stated (documents older than the field), not "draft".
+    status: text("status", { enum: DOCUMENT_STATUSES }),
+    // Human reference such as "DOC-2026-014", unique across the library.
+    reference: text("reference"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("document_product_idx").on(t.productId, t.updatedAt),
+    uniqueIndex("document_reference_idx").on(t.reference),
     check("document_title_chk", sql`length(btrim(${t.title})) BETWEEN 1 AND 200`),
+    check("document_status_chk", sql`status IN ('draft', 'in_review', 'approved', 'obsolete')`),
+    check("document_reference_chk", sql`length(btrim(reference)) BETWEEN 1 AND 60`),
   ],
 );
 
@@ -1161,3 +1181,68 @@ export const rndDossier = pgTable(
   },
   (t) => [index("rnd_dossier_created_idx").on(t.createdAt)],
 );
+
+// Legal identity of the organisation: a single row, created by the first
+// write. null = not stated; nothing is guessed or defaulted.
+export const organisation = pgTable(
+  "organisation",
+  {
+    id: text("id").primaryKey().default("default"),
+    legalName: text("legal_name"),
+    tradeName: text("trade_name"),
+    legalForm: text("legal_form"),
+    registrationNumber: text("registration_number"),
+    taxId: text("tax_id"),
+    address: text("address"),
+    city: text("city"),
+    country: text("country"),
+    contactEmail: text("contact_email"),
+    contactPhone: text("contact_phone"),
+    version: integer("version").notNull().default(1),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  () => [
+    check("organisation_singleton_chk", sql`id = 'default'`),
+    check("organisation_country_chk", sql`country ~ '^[A-Z]{2}$'`),
+  ],
+);
+
+export const PRESENCES = ["available", "busy", "away"] as const;
+
+// Presence is declared by the person, never inferred from their activity.
+export const memberProfile = pgTable(
+  "member_profile",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title"),
+    city: text("city"),
+    presence: text("presence", { enum: PRESENCES }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  () => [check("member_profile_presence_chk", sql`presence IN ('available', 'busy', 'away')`)],
+);
+
+export const userFavorite = pgTable(
+  "user_favorite",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.productId] })],
+);
+
+// A row means "paused"; resuming deletes it. History lives in the audit trail.
+export const automationPause = pgTable("automation_pause", {
+  key: text("key").primaryKey(),
+  reason: text("reason"),
+  pausedBy: text("paused_by").references(() => user.id, { onDelete: "set null" }),
+  pausedAt: timestamp("paused_at", { withTimezone: true }).defaultNow().notNull(),
+});

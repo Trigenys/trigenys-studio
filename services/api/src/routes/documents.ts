@@ -5,7 +5,7 @@ import { audited } from "../auth/audit.ts";
 import { authorize } from "../auth/middleware.ts";
 import { decide, readableProducts } from "../auth/rbac.ts";
 import type { Db } from "../db/client.ts";
-import { DOCUMENT_CATEGORIES, document, documentVersion, product } from "../db/schema.ts";
+import { DOCUMENT_CATEGORIES, DOCUMENT_STATUSES, document, documentVersion, product } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { idempotent } from "../idempotency.ts";
 import { ProblemError } from "../problem.ts";
@@ -65,6 +65,8 @@ const DocumentSchema = z
     productId: z.string().nullable().openapi({ description: "null: organisation-wide document" }),
     title: z.string(),
     category: z.enum(DOCUMENT_CATEGORIES),
+    status: z.enum(DOCUMENT_STATUSES).nullable().openapi({ description: "null: never stated (documents created before this field)" }),
+    reference: z.string().nullable().openapi({ description: "Reference chosen by the organisation, unique in the library" }),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
     latest: VersionSchema,
@@ -91,6 +93,8 @@ const serialise = (d: DocRow, latest: VersionRow) => ({
   productId: d.productId,
   title: d.title,
   category: d.category,
+  status: d.status,
+  reference: d.reference,
   createdAt: d.createdAt.toISOString(),
   updatedAt: d.updatedAt.toISOString(),
   latest: serialiseVersion(latest),
@@ -124,6 +128,33 @@ async function decodeFile(file: z.infer<typeof FileSchema>) {
 
 const idParams = z.object({ id: z.uuid() });
 
+const referenceInput = z.string().trim().min(1).max(60);
+
+const UpdateDocumentSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    category: z.enum(DOCUMENT_CATEGORIES).optional(),
+    status: z.enum(DOCUMENT_STATUSES).nullable().optional(),
+    reference: referenceInput.nullable().optional().openapi({ description: "null removes the reference" }),
+  })
+  .strict()
+  .refine((b) => Object.values(b).some((v) => v !== undefined), "Nothing to change")
+  .openapi("UpdateDocument");
+
+// The unique index is the guarantee; its violation becomes a 409 naming the reference.
+async function uniqueReference<T>(reference: string | null | undefined, write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    for (let e: unknown = error; e instanceof Error; e = e.cause) {
+      if (e.message.includes("document_reference_idx") || (e as { constraint?: string }).constraint === "document_reference_idx") {
+        throw new ProblemError(409, "Reference already used", { detail: `"${reference}" names another document` });
+      }
+    }
+    throw error;
+  }
+}
+
 const listRoute = createRoute({
   method: "get",
   path: "/documents",
@@ -136,7 +167,8 @@ const listRoute = createRoute({
       productId: z.string().min(1).optional().openapi({ description: "Restrict to one product" }),
       organisation: z.enum(["true"]).optional().openapi({ description: "Only organisation-wide documents" }),
       category: z.enum(DOCUMENT_CATEGORIES).optional(),
-      q: z.string().trim().min(2).max(100).optional().openapi({ description: "Matches title or any file name" }),
+      status: z.enum(DOCUMENT_STATUSES).optional(),
+      q: z.string().trim().min(2).max(100).optional().openapi({ description: "Matches title, reference or any file name" }),
       limit: z.coerce.number().int().min(1).max(100).default(50),
     }),
   },
@@ -161,6 +193,8 @@ const createRouteDef = createRoute({
         productId: z.string().min(1).nullable().openapi({ description: "null: organisation-wide (global admin only)" }),
         title: z.string().trim().min(1).max(200),
         category: z.enum(DOCUMENT_CATEGORIES).default("other"),
+        status: z.enum(DOCUMENT_STATUSES).optional(),
+        reference: referenceInput.optional(),
         file: FileSchema,
       }),
     ),
@@ -169,6 +203,7 @@ const createRouteDef = createRoute({
     201: { description: "Created", content: { "application/json": { schema: DocumentDetailSchema } } },
     403: problemResponse("Not allowed to write here"),
     404: problemResponse("Unknown product"),
+    409: problemResponse("Reference already used"),
     413: problemResponse("File too large"),
     422: problemResponse("Invalid file"),
   },
@@ -187,6 +222,24 @@ const getRoute = createRoute({
     401: problemResponse("No valid session"),
     403: problemResponse("Forbidden"),
     404: problemResponse("Unknown document"),
+  },
+});
+
+const updateRoute = createRoute({
+  method: "patch",
+  path: "/documents/{id}",
+  tags: ["documents"],
+  summary: "Change the title, category, status or reference (unchanged values write nothing)",
+  security,
+  middleware: [authorize("document.write", documentResource)] as const,
+  request: { params: idParams, body: jsonBody(UpdateDocumentSchema) },
+  responses: {
+    200: { description: "Document", content: { "application/json": { schema: DocumentDetailSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed to write here"),
+    404: problemResponse("Unknown document"),
+    409: problemResponse("Reference already used"),
   },
 });
 
@@ -241,11 +294,13 @@ export const documentRoutes = new OpenAPIHono<AppEnv>()
       where.push(or(isNull(document.productId), scope.length ? inArray(document.productId, scope) : sql`false`));
     }
     if (q.category) where.push(eq(document.category, q.category));
+    if (q.status) where.push(eq(document.status, q.status));
     if (q.q) {
       const pattern = `%${q.q.replace(/[\\%_]/g, "\\$&")}%`;
       where.push(
         or(
           ilike(document.title, pattern),
+          ilike(document.reference, pattern),
           sql`exists (select 1 from ${documentVersion} v where v.document_id = ${document.id} and v.filename ilike ${pattern})`,
         ),
       );
@@ -280,19 +335,19 @@ export const documentRoutes = new OpenAPIHono<AppEnv>()
       const file = await decodeFile(body.file);
       // Content-addressed, so a stored object without a row is harmless.
       await c.var.integrations.media.put(file.storageKey, file.bytes, body.file.mime);
-      const created = await audited(
+      const created = await uniqueReference(body.reference, () => audited(
         c.var.db,
         {
           actor: principal,
           action: "document.create",
           resource: { type: "document", productId: body.productId },
           requestId: c.var.requestId,
-          details: { title: body.title, category: body.category, filename: body.file.filename, sha256: file.sha256 },
+          details: { title: body.title, category: body.category, status: body.status ?? null, reference: body.reference ?? null, filename: body.file.filename, sha256: file.sha256 },
         },
         async (tx) => {
           const [doc] = await tx
             .insert(document)
-            .values({ productId: body.productId, title: body.title, category: body.category, createdBy: principal.userId })
+            .values({ productId: body.productId, title: body.title, category: body.category, status: body.status ?? null, reference: body.reference ?? null, createdBy: principal.userId })
             .returning();
           await tx.insert(documentVersion).values({
             documentId: doc!.id,
@@ -306,13 +361,35 @@ export const documentRoutes = new OpenAPIHono<AppEnv>()
           });
           return doc!;
         },
-      );
+      ));
       return { status: 201 as const, body: await detailOf(c.var.db, created) };
     });
     return c.json(result.body, result.status);
   })
 
   .openapi(getRoute, async (c) => c.json(await detailOf(c.var.db, await documentOr404(c.var.db, c.req.valid("param").id)), 200))
+
+  .openapi(updateRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const current = await documentOr404(c.var.db, id);
+    const changes = (["title", "category", "status", "reference"] as const)
+      .filter((k) => body[k] !== undefined && body[k] !== current[k])
+      .map((k) => ({ field: k, from: current[k], to: body[k] ?? null }));
+    if (changes.length === 0) return c.json(await detailOf(c.var.db, current), 200);
+    const updated = await uniqueReference(body.reference, () => audited(
+      c.var.db,
+      {
+        actor: c.var.principal,
+        action: "document.update",
+        resource: { type: "document", id, productId: current.productId },
+        requestId: c.var.requestId,
+        details: { changes },
+      },
+      async (tx) => (await tx.update(document).set({ ...body, updatedAt: new Date() }).where(eq(document.id, id)).returning())[0]!,
+    ));
+    return c.json(await detailOf(c.var.db, updated), 200);
+  })
 
   .openapi(addVersionRoute, async (c) => {
     const { id } = c.req.valid("param");

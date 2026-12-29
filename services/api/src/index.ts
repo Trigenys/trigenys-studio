@@ -2,7 +2,7 @@ import { probeRoadmaps, refreshRoadmaps, refreshRoadmapEvent } from "./roadmaps/
 import { probeReconciliation, refreshReconciliation } from "./roadmaps/reconciliation.ts";
 import { createApp } from "./app.ts";
 import { probeWorkflowBroker } from "./workflows/preflight.ts";
-import { pruneRuns, recorded } from "./automations/runs.ts";
+import { pausable, pruneRuns, recorded } from "./automations/runs.ts";
 import type { Bindings } from "./env.ts";
 import { withWebApp } from "./web/spa.ts";
 import { runScheduledAlerts, runScheduledDirectory, runScheduledDispatch, runScheduledMetrics } from "./publishing/scheduled.ts";
@@ -33,7 +33,7 @@ export default {
     if (new Date(event.scheduledTime).getUTCMinutes() === 0) jobs.push(pruneRuns(env));
     // Reuse the existing five-minute cron; one roadmap refresh per UTC hour.
     if (env.ROADMAP_SYNC_ENABLED === "probe") {
-      jobs.push(probeRoadmaps(env).then(report => console.log("roadmap_rpc_preflight", JSON.stringify(report)))
+      jobs.push(pausable(env, "roadmaps.refresh", () => probeRoadmaps(env)).then(report => console.log("roadmap_rpc_preflight", JSON.stringify(report)))
         .catch(() => console.error("roadmap_rpc_preflight failed")));
     } else if (new Date(event.scheduledTime).getUTCMinutes() === 0) {
       const refresh = () => refreshRoadmaps(env, event.scheduledTime);
@@ -43,14 +43,14 @@ export default {
     }
     // Independent feature flag, same existing hourly slot; no additional cron.
     if (env.RECONCILIATION_SYNC_ENABLED === "probe") {
-      jobs.push(probeReconciliation(env).then(report=>console.log("reconciliation_preflight",JSON.stringify(report))).catch(()=>console.error("reconciliation preflight failed")));
+      jobs.push(pausable(env, "roadmaps.reconcile", () => probeReconciliation(env)).then(report=>console.log("reconciliation_preflight",JSON.stringify(report))).catch(()=>console.error("reconciliation preflight failed")));
     } else if (env.RECONCILIATION_SYNC_ENABLED === "true" && new Date(event.scheduledTime).getUTCMinutes() === 0) {
       jobs.push(recorded(env, "roadmaps.reconcile", () => refreshReconciliation(env, event.scheduledTime)).then(report=>console.log("reconciliation",JSON.stringify(report))).catch(()=>console.error("reconciliation refresh failed")));
     }
     // Existing cron only. No workflow mutation is enabled in probe mode.
     // Permission configuration errors are not transient; bound the probe to one existing hourly slot.
     if (env.WORKFLOW_DISPATCH_ENABLED === "probe" && new Date(event.scheduledTime).getUTCMinutes() === 0) {
-      jobs.push(probeWorkflowBroker(env).then(report => console.log("workflow_rpc_preflight", JSON.stringify(report)))
+      jobs.push(pausable(env, "workflows.probe", () => probeWorkflowBroker(env)).then(report => console.log("workflow_rpc_preflight", JSON.stringify(report)))
         .catch(() => console.error("workflow_rpc_preflight failed")));
     }
     ctx.waitUntil(Promise.allSettled(jobs));
