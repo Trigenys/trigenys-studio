@@ -6584,7 +6584,7 @@
                     "failure",
                     "pending"
                   ],
-                  "description": "`pending` until read from a verified source; never taken from a client"
+                  "description": "Read by the server on the current head commit; `pending` when it cannot be verified; never taken from a client"
                 }
               },
               "required": [
@@ -17247,13 +17247,93 @@
         }
       }
     },
+    "/deliverables/{id}/ci": {
+      "post": {
+        "tags": [
+          "deliverables"
+        ],
+        "summary": "Read the CI of the pull requests again",
+        "description": "The body is ignored: states only come from the verified source, and one that cannot be read becomes `pending`. The evidence revision and the sign-offs do not change. No effect on an accepted deliverable.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deliverable"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed on this product",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown deliverable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/deliverables/{id}/validate": {
       "post": {
         "tags": [
           "deliverables"
         ],
         "summary": "Sign off or reject a step (audited, Idempotency-Key)",
-        "description": "Approving requires `ready`. Whoever last changed the evidence cannot decide on it. The deliverable is accepted when every step is approved, and rejected at the first rejection.",
+        "description": "Approving requires `ready`, with the CI read again at that moment. Whoever last changed the evidence cannot decide on it. The deliverable is accepted when every step is approved, and rejected at the first rejection.",
         "security": [
           {
             "cookieAuth": []

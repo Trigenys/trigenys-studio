@@ -14,6 +14,7 @@ import {
   product,
   user,
 } from "../db/schema.ts";
+import { refreshCi } from "../deliverables/ci.ts";
 import type { AppEnv } from "../env.ts";
 import { idempotent } from "../idempotency.ts";
 import { newestFirst, olderThan } from "../pagination.ts";
@@ -45,7 +46,7 @@ const DeliverableSchema = z
         repository: z.string(),
         number: z.number().int(),
         title: z.string(),
-        ci: z.enum(CI_STATES).openapi({ description: "`pending` until read from a verified source; never taken from a client" }),
+        ci: z.enum(CI_STATES).openapi({ description: "Read by the server on the current head commit; `pending` when it cannot be verified; never taken from a client" }),
       }),
     ),
     metadata: MetadataSchema.openapi({ description: "null = not provided" }),
@@ -251,13 +252,26 @@ const updateRoute = createRoute({
   },
 });
 
+const refreshCiRoute = createRoute({
+  method: "post",
+  path: "/deliverables/{id}/ci",
+  tags: ["deliverables"],
+  summary: "Read the CI of the pull requests again",
+  description:
+    "The body is ignored: states only come from the verified source, and one that cannot be read becomes `pending`. The evidence revision and the sign-offs do not change. No effect on an accepted deliverable.",
+  security,
+  middleware: [authorize("content.read", deliverableResource)] as const,
+  request: { params: idParam },
+  responses: { 200: one("Current state"), ...errors, 404: problemResponse("Unknown deliverable") },
+});
+
 const validateRoute = createRoute({
   method: "post",
   path: "/deliverables/{id}/validate",
   tags: ["deliverables"],
   summary: "Sign off or reject a step (audited, Idempotency-Key)",
   description:
-    "Approving requires `ready`. Whoever last changed the evidence cannot decide on it. The deliverable is accepted when every step is approved, and rejected at the first rejection.",
+    "Approving requires `ready`, with the CI read again at that moment. Whoever last changed the evidence cannot decide on it. The deliverable is accepted when every step is approved, and rejected at the first rejection.",
   security,
   middleware: [authorize("content.review", deliverableResource)] as const,
   request: { params: idParam, body: jsonBody(ValidateDeliverableSchema), headers: idempotencyHeader },
@@ -319,6 +333,7 @@ export const deliverableRoutes = new OpenAPIHono<AppEnv>()
             updatedBy: me.userId,
           }),
       );
+      await refreshCi(c.env, db, id);
       return { status: 201 as const, body: await detail(db, id) };
     });
     return c.json(result.body, result.status);
@@ -360,7 +375,13 @@ export const deliverableRoutes = new OpenAPIHono<AppEnv>()
         if (!updated) throw new ProblemError(409, "Version conflict", { detail: "The deliverable changed, reload it" });
       },
     );
+    if (pullRequests) await refreshCi(c.env, db, id);
     return c.json(await detail(db, id), 200);
+  })
+  .openapi(refreshCiRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    await refreshCi(c.env, c.var.db, id);
+    return c.json(await detail(c.var.db, id), 200);
   })
   .openapi(validateRoute, async (c) => {
     const { id } = c.req.valid("param");
@@ -386,6 +407,9 @@ export const deliverableRoutes = new OpenAPIHono<AppEnv>()
           detail: "Whoever last changed the evidence cannot decide on it",
         });
       }
+      // A green read earlier may be outdated: approve on the current state. Read
+      // before the transaction, so no lock is held during the network calls.
+      if (body.decision === "approved" && before.status === "in_review" && before.version === body.version) await refreshCi(c.env, db, id);
       await audited(
         db,
         {

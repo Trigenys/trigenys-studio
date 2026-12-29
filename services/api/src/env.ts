@@ -1,3 +1,4 @@
+import type { PullRequestCiBinding } from "./deliverables/ci.ts";
 import type { WorkflowBrokerBinding } from "./routes/workflows.ts";
 import type { RoadmapBrokerBinding } from "./roadmaps/sync.ts";
 import type { Auth } from "./auth/auth.ts";
@@ -14,7 +15,7 @@ export type Bindings = {
   // Cloudflare version metadata (id, tag, timestamp of the deployed Worker
   // version). Optional: absent until the Wrangler config declares it.
   CF_VERSION_METADATA?: WorkerVersionMetadata;
-  ROADMAP_BROKER?: RoadmapBrokerBinding;
+  ROADMAP_BROKER?: RoadmapBrokerBinding & PullRequestCiBinding;
   WORKFLOW_BROKER?: WorkflowBrokerBinding;
   WORKFLOW_DISPATCH_ENABLED?: string;
   ROADMAP_SYNC_ENABLED?: string;

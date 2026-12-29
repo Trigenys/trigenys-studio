@@ -7767,6 +7767,83 @@ export interface paths {
         };
         trace?: never;
     };
+    "/deliverables/{id}/ci": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the CI of the pull requests again
+         * @description The body is ignored: states only come from the verified source, and one that cannot be read becomes `pending`. The evidence revision and the sign-offs do not change. No effect on an accepted deliverable.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Deliverable"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed on this product */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown deliverable */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deliverables/{id}/validate": {
         parameters: {
             query?: never;
@@ -7778,7 +7855,7 @@ export interface paths {
         put?: never;
         /**
          * Sign off or reject a step (audited, Idempotency-Key)
-         * @description Approving requires `ready`. Whoever last changed the evidence cannot decide on it. The deliverable is accepted when every step is approved, and rejected at the first rejection.
+         * @description Approving requires `ready`, with the CI read again at that moment. Whoever last changed the evidence cannot decide on it. The deliverable is accepted when every step is approved, and rejected at the first rejection.
          */
         post: {
             parameters: {
@@ -10116,7 +10193,7 @@ export interface components {
                 number: number;
                 title: string;
                 /**
-                 * @description `pending` until read from a verified source; never taken from a client
+                 * @description Read by the server on the current head commit; `pending` when it cannot be verified; never taken from a client
                  * @enum {string}
                  */
                 ci: "success" | "failure" | "pending";
