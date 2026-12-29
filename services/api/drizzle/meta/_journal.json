@@ -162,6 +162,13 @@
       "when": 1798536448827,
       "tag": "0022_deliverables",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798560948455,
+      "tag": "0023_rnd_dossiers",
+      "breakpoints": true
     }
   ]
 }

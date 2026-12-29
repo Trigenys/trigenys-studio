@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   date,
@@ -1135,4 +1136,28 @@ export const deliverableValidation = pgTable(
   },
   // One decision per step and revision, whatever the concurrency.
   (t) => [uniqueIndex("deliverable_validation_step_idx").on(t.deliverableId, t.version, t.step)],
+);
+
+export const RND_STAGES = ["exploration", "prototype", "transfer"] as const;
+export type RndBenchmark = { label: string; result: string | null };
+
+export const rndDossier = pgTable(
+  "rnd_dossier",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull(),
+    stage: text("stage", { enum: RND_STAGES }).notNull().default("exploration"),
+    // Product ids and benchmarks: always read and replaced as a whole, under `version`.
+    scope: jsonb("scope").$type<string[]>().notNull(),
+    benchmarks: jsonb("benchmarks").$type<RndBenchmark[]>().notNull().default([]),
+    // null = not stated, which is not the same as zero.
+    budgetXaf: bigint("budget_xaf", { mode: "number" }),
+    version: integer("version").notNull().default(1),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("rnd_dossier_created_idx").on(t.createdAt)],
 );

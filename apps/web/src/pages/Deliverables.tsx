@@ -2,7 +2,7 @@ import type { Me } from "@trigenys/studio-contracts";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { type Deliverable, refusalText, useDeliverable, useDeliverables, useRefreshDeliverableCi, useValidateDeliverable } from "../api/deliverables";
-import { useProducts } from "../api/queries";
+import { useProductName } from "../api/queries";
 import { formatDay } from "../components/DemoKit";
 import { type BadgeTone, type DataColumn, DataTable, EmptyState, ErrorState, KeyValueList, PageHeader, Panel, SkeletonStack, StatusBadge } from "../components/ui";
 import { canReview } from "../views";
@@ -27,11 +27,6 @@ const OUTCOME: Record<Deliverable["validations"][number]["outcome"], { label: st
   pending: { label: "En attente", tone: "warn" },
 };
 const metCount = (d: Deliverable) => d.criteria.filter((c) => c.met).length;
-
-function useProductName() {
-  const products = useProducts();
-  return (id: string) => products.data?.find((p) => p.id === id)?.name ?? id;
-}
 
 export function DeliverablesTable() {
   const list = useDeliverables();

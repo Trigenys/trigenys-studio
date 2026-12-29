@@ -106,7 +106,7 @@ export function WorkspaceTab() {
       <div className="ws-grid" role="group" aria-label={`Workspace ${product}`}>
         <Panel title="Projets & roadmap" meta={`${open.length} en cours`}>
           {issues.length ? (
-            <KeyValueList items={issues.map((i) => ({ label: <Link to={`/engineering?issue=${i.id}`}>{i.title}</Link>, value: i.state === "done" ? "Terminé" : i.priority }))} />
+            <KeyValueList items={issues.map((i) => ({ label: i.title, value: i.state === "done" ? "Terminé" : i.priority }))} />
           ) : (
             <p className="muted">Aucun ticket rattaché.</p>
           )}

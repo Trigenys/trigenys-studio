@@ -140,61 +140,6 @@ export const EVIDENCE = {
   ] satisfies EvidenceFile[] as readonly EvidenceFile[],
 };
 
-// GET /rnd/dossiers
-export type RndDossier = {
-  id: string;
-  title: string;
-  summary: string;
-  scope: readonly string[];
-  stage: "exploration" | "prototype" | "transfer";
-  budgetXaf: number | null;
-  owner: Person | null;
-  adrId: string | null;
-  criterion: string | null;
-  benchmarks: readonly { label: string; result: string | null }[];
-};
-export const RND_DOSSIERS: readonly RndDossier[] = [
-  {
-    id: "RND-01",
-    title: "Chiffrement côté client des coffres",
-    summary: "Évaluer un chiffrement de bout en bout sans dégrader la recherche plein texte.",
-    scope: ["SchoolOS", "TholosVault"],
-    stage: "prototype",
-    budgetXaf: null,
-    owner: { name: "Jennifer" },
-    adrId: "ADR-012",
-    criterion: "Recherche plein texte conservée sur les documents chiffrés",
-    benchmarks: [
-      { label: "Latence de recherche chiffrée", result: null },
-      { label: "Débit d'indexation", result: "1 200 documents/min" },
-    ],
-  },
-  {
-    id: "RND-02",
-    title: "Résumé automatique des veilles CEMAC",
-    summary: "Comparer deux modèles pour résumer les textes réglementaires en français.",
-    scope: ["Trigenys Insight"],
-    stage: "exploration",
-    budgetXaf: null,
-    owner: null,
-    adrId: null,
-    criterion: null,
-    benchmarks: [{ label: "Fidélité au texte source", result: null }],
-  },
-  {
-    id: "RND-03",
-    title: "Signature hors ligne",
-    summary: "Signer un document sans connexion puis synchroniser la preuve.",
-    scope: ["Trigenys Sign"],
-    stage: "transfer",
-    budgetXaf: null,
-    owner: { name: "Ibrahim" },
-    adrId: null,
-    criterion: "Preuve synchronisée dès le retour de la connexion",
-    benchmarks: [{ label: "Taux de synchronisation réussie", result: "98 %" }],
-  },
-];
-
 // GET /infrastructure/overview
 export type ServiceHealth = {
   name: string;

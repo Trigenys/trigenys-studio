@@ -66,6 +66,14 @@ Aucun type « système » n'est ajouté à la boîte de réception : aucune sour
 
 Migration `0022` : tables `deliverable` et `deliverable_validation`, additive. À appliquer avant le code qui les lit.
 
+## Lot du 2026-12-29 : dossiers R&D
+
+- `GET /rnd/dossiers`, `POST /rnd/dossiers` (Idempotency-Key), `PATCH /rnd/dossiers/{id}` (`version`, 409 si le dossier a changé).
+- Réservé à l’administrateur global : les dossiers portent des budgets et des orientations. Écritures auditées.
+- `scope` contient des identifiants de produits existants ; `budgetXaf` à `null` = non renseigné.
+- Migration `0023` : table `rnd_dossier`, additive. À appliquer avant le code qui la lit.
+- Pas de suppression. Tickets de l’écran Engineering : aucune route ajoutée, `GET /roadmaps` les renvoie déjà.
+
 ## Toujours absents (hors périmètre ou service externe)
 - GAP-03 registre d'agents autonomes et coupe-circuit : service transverse à qualifier (AppFactory / AI Gateway).
 - GAP-04 orchestrateur multi-workflows : AppFactory WorkflowBroker.
