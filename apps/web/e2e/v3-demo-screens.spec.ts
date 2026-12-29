@@ -2,15 +2,12 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { mockApi } from "./api-mock";
 import { mockAutomations } from "./ai-ops-fixtures";
-import { mockDeliverables } from "./deliverables-fixtures";
 import { mockDirectory } from "./directory-fixtures";
 import { mockRoadmaps } from "./roadmap-fixtures";
 
 const SCREENS: { path: string; heading: string }[] = [
-  { path: "/engineering", heading: "Console d'ingénierie" },
+  { path: "/engineering?tab=adr", heading: "Console d'ingénierie" },
   { path: "/evidence", heading: "Explorateur de preuves" },
-  { path: "/rnd", heading: "Dossiers R&D" },
-  { path: "/rnd/RND-01", heading: "Chiffrement côté client des coffres" },
   { path: "/watch?tab=signals", heading: "Veille" },
   { path: "/watch?tab=competitors", heading: "Veille" },
   { path: "/watch?tab=tenders", heading: "Veille" },
@@ -22,7 +19,7 @@ const SCREENS: { path: string; heading: string }[] = [
   { path: "/finance", heading: "Finance & Trigenys Flux" },
 ];
 
-test.describe("Écrans sur données de démonstration (maquettes 04, 13, 16, 17, 20, 22, 25, 27)", () => {
+test.describe("Écrans sur données de démonstration (maquettes 04, 13, 16, 17, 22, 25, 27)", () => {
   for (const colorScheme of ["light", "dark"] as const) {
     for (const screen of SCREENS) {
       test(`${screen.path} renders, flags its data as demonstration and is accessible (${colorScheme})`, async ({ page }) => {
@@ -49,13 +46,6 @@ test.describe("Écrans sur données de démonstration (maquettes 04, 13, 16, 17,
     await expect(page).toHaveURL(/\/crm\/opp-audit-pme$/);
     await page.goto("/crm/inconnu");
     await expect(page.getByText("Opportunité introuvable")).toBeVisible();
-  });
-
-  test("engineering console shows the selected issue", async ({ page }) => {
-    await mockApi(page, { admin: true });
-    await page.goto("/engineering");
-    await page.getByRole("button", { name: /Connecteur export comptable/ }).click();
-    await expect(page).toHaveURL(/issue=PRC-088/);
   });
 
   test("AI operations exposes supervised agents and guardrails as demonstration tabs", async ({ page }) => {
@@ -102,27 +92,6 @@ test.describe("Écrans sur données de démonstration (maquettes 04, 13, 16, 17,
     await expect(page.getByRole("table", { name: "Dernier effet de chaque tâche" })).toBeVisible();
     const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
-  });
-
-  test("engineering issues can be filtered, sorted and read from the URL", async ({ page }) => {
-    await mockApi(page, { admin: true });
-    await mockDeliverables(page);
-    await page.goto("/engineering?filter=p0&sort=due");
-    const filters = page.getByRole("group", { name: "Filtrer les tickets" });
-    await expect(filters.locator('[aria-pressed="true"]')).toHaveCount(1);
-    await expect(filters.locator('[aria-pressed="true"]')).toHaveText(/P0/);
-    await page.getByRole("tab", { name: /Livrables/ }).click();
-    await expect(page).toHaveURL(/tab=deliverables/);
-    await expect(page.getByRole("table", { name: "Livrables" })).toBeVisible();
-  });
-
-  test("an R&D card opens its file and an unknown file shows an empty state", async ({ page }) => {
-    await mockApi(page, { admin: true });
-    await page.goto("/rnd");
-    await page.getByRole("link", { name: /Chiffrement côté client des coffres/ }).click();
-    await expect(page).toHaveURL(/\/rnd\/RND-01$/);
-    await page.goto("/rnd/inconnu");
-    await expect(page.getByText("Dossier introuvable")).toBeVisible();
   });
 
   test("the latency chart says its points are simulated and can be read with the keyboard", async ({ page }) => {

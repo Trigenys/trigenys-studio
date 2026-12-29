@@ -81,6 +81,19 @@ export function useProducts() {
   });
 }
 
+export function useProductName() {
+  const products = useProducts();
+  return (id: string) => products.data?.find((p) => p.id === id)?.name ?? id;
+}
+
+export function useRoadmaps(userId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["roadmaps", userId],
+    queryFn: async () => unwrap(await api.GET("/roadmaps")),
+    enabled,
+  });
+}
+
 // One list per product scope; the views are derived client-side (see views.ts)
 // so switching view costs nothing and the counts stay consistent.
 export function useTasks(productId: string | null) {

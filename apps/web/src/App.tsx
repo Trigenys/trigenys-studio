@@ -33,8 +33,8 @@ const WatchPage = lazy(() => import("./pages/Watch").then((m) => ({ default: m.W
 const EngineeringConsolePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.EngineeringConsolePage })));
 const DeliverablePage = lazy(() => import("./pages/Deliverables").then((m) => ({ default: m.DeliverablePage })));
 const EvidencePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.EvidencePage })));
-const RndPage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.RndPage })));
-const RndDossierPage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.RndDossierPage })));
+const RndPage = lazy(() => import("./pages/Rnd").then((m) => ({ default: m.RndPage })));
+const RndDossierPage = lazy(() => import("./pages/Rnd").then((m) => ({ default: m.RndDossierPage })));
 const InfrastructurePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.InfrastructurePage })));
 const CrmPage = lazy(() => import("./pages/Commerce").then((m) => ({ default: m.CrmPage })));
 const OpportunityPage = lazy(() => import("./pages/Commerce").then((m) => ({ default: m.OpportunityPage })));
@@ -78,11 +78,11 @@ function Authenticated() {
         <Route path="ai-ops" element={<AiOperationsPage me={me.data} />} />
         <Route path="automations" element={<AutomationsPage me={me.data} />} />
         <Route path="watch" element={<WatchPage me={me.data} />} />
-        <Route path="engineering" element={<EngineeringConsolePage />} />
+        <Route path="engineering" element={<EngineeringConsolePage me={me.data} />} />
         <Route path="deliverables/:id" element={<DeliverablePage me={me.data} />} />
         <Route path="evidence" element={<EvidencePage />} />
-        <Route path="rnd" element={<RndPage />} />
-        <Route path="rnd/:id" element={<RndDossierPage />} />
+        <Route path="rnd" element={<RndPage me={me.data} />} />
+        <Route path="rnd/:id" element={<RndDossierPage me={me.data} />} />
         <Route path="infrastructure" element={<InfrastructurePage />} />
         <Route path="crm" element={<CrmPage />} />
         <Route path="crm/:id" element={<OpportunityPage />} />

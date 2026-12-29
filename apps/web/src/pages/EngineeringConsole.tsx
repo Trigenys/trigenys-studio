@@ -1,144 +1,24 @@
-import { BrandLogo } from "../components/BrandLogo";
+import type { Me } from "@trigenys/studio-contracts";
 import { useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
-import {
-  ADRS,
-  ENG_ISSUES,
-  EVIDENCE,
-  INFRA,
-  RND_DOSSIERS,
-  formatXaf,
-  type Adr,
-  type EngIssue,
-  type RndDossier,
-  type ServiceHealth,
-} from "../api/demo";
-import { LatencyChart } from "../components/LatencyChart";
-import { StageSteps } from "../components/StageSteps";
+import { useSearchParams } from "react-router";
+import { ADRS, EVIDENCE, INFRA, type Adr, type ServiceHealth } from "../api/demo";
+import { useRoadmaps } from "../api/queries";
+import { BrandLogo } from "../components/BrandLogo";
 import { DemoBadge, KpiGrid, UrlTabs, formatDay, orMissing } from "../components/DemoKit";
-import {
-  DataTable,
-  EmptyState,
-  KeyValueList,
-  PageHeader,
-  Panel,
-  StatusBadge,
-  TreeView,
-  type BadgeTone,
-  type DataColumn,
-  type TreeNode,
-} from "../components/ui";
+import { LatencyChart } from "../components/LatencyChart";
+import { getPermissions } from "../components/shell/nav-config";
+import { DataTable, PageHeader, Panel, StatusBadge, TreeView, type BadgeTone, type DataColumn, type TreeNode } from "../components/ui";
 import { DeliverablesTable } from "./Deliverables";
+import { EngineeringTickets, toTickets } from "./EngineeringTickets";
 
-// Screens 04 (engineering console, deliverables aside), 27 (evidence explorer), 20 (R&D) and
-// 13 (infrastructure), on demonstration data.
+// Screens 04 (engineering console; tickets and deliverables have their own files), 27 (evidence
+// explorer) and 13 (infrastructure). Screen 20 (R&D) is in Rnd.tsx.
 
-const ISSUE_GROUPS: readonly { state: EngIssue["state"]; label: string; tone: BadgeTone }[] = [
-  { state: "in_progress", label: "En cours", tone: "warn" },
-  { state: "to_qualify", label: "À qualifier", tone: "neutral" },
-  { state: "done", label: "Terminé", tone: "success" },
-];
-const PRIORITY_TONE: Record<EngIssue["priority"], BadgeTone> = { P0: "danger", P1: "warn", P2: "neutral" };
 const ADR_STATUS: Record<Adr["status"], { label: string; tone: BadgeTone }> = {
   accepted: { label: "Accepté", tone: "success" },
   proposed: { label: "Proposé", tone: "warn" },
   superseded: { label: "Remplacé", tone: "neutral" },
 };
-
-const ISSUE_FILTERS: readonly { id: string; label: string; test: (i: EngIssue) => boolean }[] = [
-  { id: "all", label: "Toutes", test: () => true },
-  { id: "p0", label: "P0", test: (i) => i.priority === "P0" },
-  { id: "pr", label: "PR liées", test: (i) => i.pr != null },
-];
-const byDue = (a: EngIssue, b: EngIssue) => (a.due ?? "9999").localeCompare(b.due ?? "9999");
-const byPriority = (a: EngIssue, b: EngIssue) => a.priority.localeCompare(b.priority) || byDue(a, b);
-
-function Issues() {
-  const [params, setParams] = useSearchParams();
-  const filter = ISSUE_FILTERS.find((f) => f.id === params.get("filter")) ?? ISSUE_FILTERS[0]!;
-  const sort = params.get("sort") === "due" ? "due" : "priority";
-  const visible = ENG_ISSUES.filter(filter.test).sort(sort === "due" ? byDue : byPriority);
-  // The detail panel always shows a listed issue, even when a filter hides the one of the URL.
-  const selected = visible.find((i) => i.id === params.get("issue")) ?? visible[0] ?? ENG_ISSUES[0]!;
-  const done = ENG_ISSUES.filter((i) => i.state === "done").length;
-  const set = (key: string, value: string | null) =>
-    setParams(
-      (p) => {
-        if (value) p.set(key, value);
-        else p.delete(key);
-        return p;
-      },
-      { replace: true },
-    );
-  const select = (id: string) => set("issue", id);
-  return (
-    <div className="demo-two" data-wide-first>
-      <div className="eng-groups">
-        <div className="eng-tools">
-          <div className="product-filter pt-strata" role="group" aria-label="Filtrer les tickets">
-            {ISSUE_FILTERS.map((f) => (
-              <button key={f.id} type="button" className="chip-btn" aria-pressed={f.id === filter.id} onClick={() => set("filter", f.id === "all" ? null : f.id)}>
-                {f.label} ({ENG_ISSUES.filter(f.test).length})
-              </button>
-            ))}
-          </div>
-          <label className="ws-select">
-            Trier par
-            <select value={sort} onChange={(e) => set("sort", e.target.value === "due" ? "due" : null)}>
-              <option value="priority">Priorité</option>
-              <option value="due">Échéance</option>
-            </select>
-          </label>
-          <label className="eng-cycle">
-            <span>
-              Progression du cycle : {done}/{ENG_ISSUES.length} terminés
-            </span>
-            <progress max={ENG_ISSUES.length} value={done} />
-          </label>
-        </div>
-        {ISSUE_GROUPS.map((g) => {
-          const issues = visible.filter((i) => i.state === g.state);
-          return issues.length === 0 ? null : (
-            <section key={g.state} aria-label={g.label}>
-              <h2 className="eng-group-head">
-                <StatusBadge tone={g.tone}>{g.label}</StatusBadge> <span className="muted">{issues.length}</span>
-              </h2>
-              <ul className="eng-issues">
-                {issues.map((i) => (
-                  <li key={i.id}>
-                    <button type="button" className="eng-issue" aria-pressed={i.id === selected.id} onClick={() => select(i.id)}>
-                      <StatusBadge tone={PRIORITY_TONE[i.priority]}>{i.priority}</StatusBadge>
-                      <span className="demo-mono">{i.id}</span>
-                      <span className="eng-issue-title">
-                        {i.title} · {i.product}
-                      </span>
-                      <span className="muted">{i.owner?.name ?? "Non attribué"}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
-      <Panel title={selected.title} meta={<span className="demo-mono">{selected.id}</span>}>
-        <p className="eng-summary">{selected.summary}</p>
-        <KeyValueList
-          label="Propriétés"
-          items={[
-            { label: "Produit", value: selected.product },
-            { label: "Responsable", value: selected.owner?.name ?? null },
-            { label: "Relecture", value: selected.reviewer?.name ?? null },
-            { label: "Échéance", value: formatDay(selected.due) },
-            { label: "Réalisation", value: selected.pr ? `PR #${selected.pr}${selected.tests ? ` · ${selected.tests} tests` : ""}` : null },
-            { label: "Livrable", value: selected.deliverableId ? <Link to={`/deliverables/${selected.deliverableId}`}>{selected.deliverableId}</Link> : null },
-          ]}
-        />
-      </Panel>
-    </div>
-  );
-}
-
 const ADR_COLUMNS: readonly DataColumn<Adr>[] = [
   { id: "id", header: "Référence", sortValue: (a) => a.id, render: (a) => <span className="demo-mono">{a.id}</span> },
   { id: "title", header: "Décision", sortValue: (a) => a.title, render: (a) => a.title },
@@ -147,19 +27,24 @@ const ADR_COLUMNS: readonly DataColumn<Adr>[] = [
   { id: "status", header: "Statut", render: (a) => <StatusBadge tone={ADR_STATUS[a.status].tone}>{ADR_STATUS[a.status].label}</StatusBadge> },
 ];
 
-export function EngineeringConsolePage() {
+export function EngineeringConsolePage({ me }: { me: Me }) {
   const [params] = useSearchParams();
-  // That tab reads the API; the others are still demonstration data.
-  const onDeliverables = params.get("tab") === "deliverables";
+  const tab = params.get("tab");
+  const permitted = getPermissions(me).roadmapAdmin;
+  const roadmaps = useRoadmaps(me.userId, permitted);
+  // Tickets and deliverables read the API; the ADR register is still demonstration data.
   return (
     <>
       <PageHeader
         meta={
-          onDeliverables ? undefined : (
-            <>
-              <DemoBadge /> <StatusBadge><BrandLogo brand="github" size={14} />GitHub · lecture seule</StatusBadge>
-            </>
-          )
+          tab === "adr" ? (
+            <DemoBadge />
+          ) : tab !== "deliverables" && permitted ? (
+            <StatusBadge>
+              <BrandLogo brand="github" size={14} />
+              GitHub · lecture seule
+            </StatusBadge>
+          ) : undefined
         }
         title="Console d'ingénierie"
         lede="Tickets en cours, décisions d'architecture et preuves de réalisation."
@@ -167,7 +52,7 @@ export function EngineeringConsolePage() {
       <UrlTabs
         ariaLabel="Vues d'ingénierie"
         tabs={[
-          { id: "issues", label: "Tickets & qualification", badge: ENG_ISSUES.length, content: <Issues /> },
+          { id: "issues", label: "Tickets & qualification", badge: roadmaps.data ? toTickets(roadmaps.data).length : undefined, content: <EngineeringTickets me={me} /> },
           {
             id: "adr",
             label: "Registre ADR",
@@ -280,122 +165,6 @@ export function EvidencePage() {
               ))}
             </code>
           </pre>
-        </Panel>
-      </div>
-    </>
-  );
-}
-
-const STAGE: Record<RndDossier["stage"], { label: string; tone: BadgeTone }> = {
-  exploration: { label: "Exploration", tone: "neutral" },
-  prototype: { label: "Prototype", tone: "accent" },
-  transfer: { label: "Transfert produit", tone: "success" },
-};
-type BenchRow = { dossier: string; label: string; result: string | null };
-const BENCH_COLUMNS: readonly DataColumn<BenchRow>[] = [
-  { id: "dossier", header: "Dossier", sortValue: (b) => b.dossier, render: (b) => b.dossier },
-  { id: "label", header: "Mesure", render: (b) => b.label },
-  { id: "result", header: "Résultat", render: (b) => orMissing(b.result) },
-];
-
-export function RndPage() {
-  const benchmarks: BenchRow[] = RND_DOSSIERS.flatMap((d) => d.benchmarks.map((b) => ({ dossier: d.title, ...b })));
-  return (
-    <>
-      <PageHeader meta={<DemoBadge />} title="Dossiers R&D" lede="Recherche appliquée reliée aux produits qu'elle doit servir." />
-      <UrlTabs
-        ariaLabel="Vues R&D"
-        tabs={[
-          {
-            id: "dossiers",
-            label: "Dossiers",
-            badge: RND_DOSSIERS.length,
-            content: (
-              <ul className="rnd-grid">
-                {RND_DOSSIERS.map((d) => (
-                  <li key={d.id} className="rnd-card">
-                    <span className="rnd-card-head">
-                      <span className="demo-mono">{d.id}</span>
-                      <StatusBadge tone={STAGE[d.stage].tone}>{STAGE[d.stage].label}</StatusBadge>
-                    </span>
-                    <h2>
-                      <Link to={`/rnd/${d.id}`}>{d.title}</Link>
-                    </h2>
-                    <p>{d.summary}</p>
-                    <KeyValueList
-                      items={[
-                        { label: "Périmètre", value: d.scope.join(" · ") },
-                        { label: "Responsable", value: d.owner?.name ?? null },
-                        { label: "Budget R&D", value: formatXaf(d.budgetXaf) },
-                      ]}
-                    />
-                  </li>
-                ))}
-              </ul>
-            ),
-          },
-          {
-            id: "benchmarks",
-            label: "Preuves & Benchmarks",
-            badge: benchmarks.length,
-            content: (
-              <DataTable ariaLabel="Preuves et benchmarks" columns={BENCH_COLUMNS} rows={benchmarks} rowKey={(b) => `${b.dossier}:${b.label}`} stackable />
-            ),
-          },
-        ]}
-      />
-    </>
-  );
-}
-
-const STAGES = (["exploration", "prototype", "transfer"] as const).map((id) => ({ id, label: STAGE[id].label }));
-
-export function RndDossierPage() {
-  const { id } = useParams();
-  const d = RND_DOSSIERS.find((x) => x.id === id);
-  if (!d)
-    return <EmptyState title="Dossier introuvable" description="Vérifiez la référence du dossier." action={<Link to="/rnd">Retour aux dossiers R&D</Link>} />;
-  const adr = ADRS.find((a) => a.id === d.adrId);
-  return (
-    <>
-      <PageHeader
-        meta={
-          <>
-            <Link to="/rnd">Dossiers R&D</Link> · <span className="demo-mono">{d.id}</span> <DemoBadge />
-          </>
-        }
-        title={d.title}
-        lede={d.summary}
-      />
-      <StageSteps label="Avancement du dossier" stages={STAGES} current={d.stage} />
-      <div className="demo-two" data-wide-first>
-        <div className="demo-stack">
-          <Panel title="Preuves & benchmarks" meta={d.benchmarks.length}>
-            <KeyValueList items={d.benchmarks.map((b) => ({ label: b.label, value: b.result }))} />
-          </Panel>
-          <Panel title="Décision d'architecture">
-            {adr ? (
-              <KeyValueList
-                items={[
-                  { label: <Link to="/engineering?tab=adr">{adr.id}</Link>, value: adr.title },
-                  { label: "Statut", value: ADR_STATUS[adr.status].label },
-                  { label: "Actée le", value: formatDay(adr.decidedAt) },
-                ]}
-              />
-            ) : (
-              <p className="muted">Aucune décision rattachée.</p>
-            )}
-          </Panel>
-        </div>
-        <Panel title="Fiche">
-          <KeyValueList
-            items={[
-              { label: "Responsable", value: d.owner?.name ?? null },
-              { label: "Périmètre", value: d.scope.join(" · ") },
-              { label: "Budget R&D", value: formatXaf(d.budgetXaf) },
-              { label: "Critère de réussite", value: d.criterion },
-            ]}
-          />
         </Panel>
       </div>
     </>

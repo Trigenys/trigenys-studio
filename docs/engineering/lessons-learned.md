@@ -352,3 +352,17 @@ Le garde ne bloque que sur une preuve positive, pour qu'une panne de production 
 **Prévention** — Après chaque fusion, lister les PR ouvertes dont la base est la branche fusionnée (`gh pr list --base <branche>`) et les recibler sur `main`. Avant d'annoncer un écran livré, vérifier qu'il est dans `main`, pas seulement dans une PR verte.
 
 **Leçon généralisée** — « PR verte » n'est pas « livré ». Une livraison se prouve sur la branche déployée.
+
+### LESSON-STUDIO-2026-025 — Un écran branché sur l’API cassait la session de démonstration
+
+**Contexte** — 2026-12-29 : l’onglet Livrables, relié à l’API par #213, ne s’affichait plus dans la session de démonstration locale.
+
+**Cause racine** — Les mocks e2e d’un écran sont enregistrés à deux endroits : les tests et `apps/web/src/demo/install.ts`. Seul le premier était à jour, et aucun test n’ouvrait la session de démonstration.
+
+**Classification** — Couverture de test manquante (mode de développement local, production non touchée).
+
+**Résolution** — `install.ts` enregistre les mocks des roadmaps, des livrables et des dossiers R&D.
+
+**Prévention** — `apps/web/e2e/demo-session.spec.ts` ouvre chaque écran branché dans la session de démonstration ; en brancher un nouveau, c’est l’y ajouter.
+
+**Leçon généralisée** — Un mode qui n’est exécuté par aucun test se casse sans bruit.

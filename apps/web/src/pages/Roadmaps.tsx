@@ -1,10 +1,9 @@
 import { BrandLogo } from "../components/BrandLogo";
 import { DependenciesTab, WorkspaceTab } from "./RoadmapsDemo";
 import type { Me, RoadmapSnapshot } from "@trigenys/studio-contracts";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
-import { api, unwrap } from "../api/client";
+import { useRoadmaps } from "../api/queries";
 import { PRODUCT_TYPES, type PortfolioHealth, type ProductType, usePortfolio } from "../api/v3-queries";
 import { ProductTypeSelect } from "../components/ProductTypeSelect";
 import { EmpiricalPlanning, isHistoricalPlanning } from "../components/EmpiricalPlanning";
@@ -525,11 +524,7 @@ function PortfolioTab({ roadmaps }: { roadmaps: RoadmapSnapshot[] }) {
 
 export function RoadmapsPage({ me }: { me: Me }) {
   const permitted = me.grants.some((g) => g.role === "admin" && g.productId === null);
-  const roadmaps = useQuery({
-    queryKey: ["roadmaps", me.userId],
-    queryFn: async () => unwrap(await api.GET("/roadmaps")),
-    enabled: permitted,
-  });
+  const roadmaps = useRoadmaps(me.userId, permitted);
   const [params, setParams] = useSearchParams();
   if (!permitted) return <Navigate to="/today" replace />;
 
