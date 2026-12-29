@@ -16271,7 +16271,7 @@
           "pipeline"
         ],
         "summary": "Approvals across products: those the caller can decide, or those already decided",
-        "description": "`pending`: tasks awaiting approval on products where the caller is a reviewer or an admin, by due date. `decided`: decisions on every product the caller can read, newest first; page with `before` = the last `at` received. Decide with `POST /tasks/{id}/approvals`.",
+        "description": "`pending`: tasks awaiting approval on products where the caller is a reviewer or an admin, by due date. `decided`: decisions on every product the caller can read, newest first; page with `before` and `beforeId` = the `at` and `id` of the last item received. Decide with `POST /tasks/{id}/approvals`.",
         "security": [
           {
             "cookieAuth": []
@@ -16303,6 +16303,17 @@
             "required": false,
             "description": "Only with state=decided",
             "name": "before",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "With before: keeps decisions sharing that timestamp"
+            },
+            "required": false,
+            "description": "With before: keeps decisions sharing that timestamp",
+            "name": "beforeId",
             "in": "query"
           },
           {
@@ -16482,7 +16493,7 @@
           "workflows"
         ],
         "summary": "Finished runs of the scheduled jobs, newest first (global admin)",
-        "description": "Recorded since this route exists and kept 14 days. A run skipped by configuration is not recorded. Page with `before` = the last `startedAt` received.",
+        "description": "Recorded since this route exists and kept 14 days. A run skipped by configuration is not recorded. Page with `before` and `beforeId` = the `startedAt` and `id` of the last run received.",
         "security": [
           {
             "cookieAuth": []
@@ -16520,6 +16531,17 @@
             },
             "required": false,
             "name": "before",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "With before: keeps runs sharing that timestamp"
+            },
+            "required": false,
+            "description": "With before: keeps runs sharing that timestamp",
+            "name": "beforeId",
             "in": "query"
           },
           {

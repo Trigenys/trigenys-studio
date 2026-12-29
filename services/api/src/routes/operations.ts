@@ -23,6 +23,7 @@ import {
 } from "../db/schema.ts";
 import type { AppEnv, Bindings } from "../env.ts";
 import { integrationModes } from "../integrations/registry.ts";
+import { newestFirst, olderThan } from "../pagination.ts";
 import { ProblemSchema } from "../problem.ts";
 
 const problemResponse = (description: string) => ({
@@ -168,7 +169,7 @@ const automationRunsRoute = createRoute({
   path: "/automations/runs",
   tags: ["workflows"],
   summary: "Finished runs of the scheduled jobs, newest first (global admin)",
-  description: `Recorded since this route exists and kept ${RUN_RETENTION_DAYS} days. A run skipped by configuration is not recorded. Page with \`before\` = the last \`startedAt\` received.`,
+  description: `Recorded since this route exists and kept ${RUN_RETENTION_DAYS} days. A run skipped by configuration is not recorded. Page with \`before\` and \`beforeId\` = the \`startedAt\` and \`id\` of the last run received.`,
   security,
   middleware: [authorize("workflow.read", () => ({ type: "workflow" }))] as const,
   request: {
@@ -176,6 +177,7 @@ const automationRunsRoute = createRoute({
       key: z.string().min(1).optional(),
       outcome: z.enum(AUTOMATION_OUTCOMES).optional(),
       before: z.iso.datetime({ offset: true }).optional(),
+      beforeId: z.uuid().optional().openapi({ description: "With before: keeps runs sharing that timestamp" }),
       limit: z.coerce.number().int().min(1).max(200).default(50),
     }),
   },
@@ -381,7 +383,7 @@ export const operationsRoutes = new OpenAPIHono<AppEnv>()
     );
   })
   .openapi(automationRunsRoute, async (c) => {
-    const { key, outcome, before, limit } = c.req.valid("query");
+    const { key, outcome, before, beforeId, limit } = c.req.valid("query");
     const labels = new Map(automationCatalogue(c.env).map((job) => [job.key, job.label]));
     const rows = await c.var.db
       .select()
@@ -390,10 +392,10 @@ export const operationsRoutes = new OpenAPIHono<AppEnv>()
         and(
           key ? eq(automationRun.key, key) : undefined,
           outcome ? eq(automationRun.outcome, outcome) : undefined,
-          before ? lt(automationRun.startedAt, new Date(before)) : undefined,
+          olderThan(automationRun.startedAt, automationRun.id, before, beforeId),
         ),
       )
-      .orderBy(desc(automationRun.startedAt), desc(automationRun.id))
+      .orderBy(...newestFirst(automationRun.startedAt, automationRun.id))
       .limit(limit);
     return c.json(
       rows.map((r) => ({
