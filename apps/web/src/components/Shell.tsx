@@ -1,6 +1,6 @@
 import type { Me } from "@trigenys/studio-contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { BrandLockup } from "./Brand";
 import { HelixMark } from "./HelixMark";
@@ -29,10 +29,13 @@ import {
   type NavDomain,
 } from "./shell/nav-config";
 import { ProductScope } from "./shell/ProductScope";
+import { allowedShortcuts, clearRecent, menuItems, pushRecent, readRecent } from "./shell/recent-pages";
 import { initialsOf } from "./ui/Avatar";
 import { Kbd } from "./ui/Typography";
 
 const SIDEBAR_STORAGE_KEY = "studio:sidebar-collapsed";
+const GO_SEQUENCE_MS = 1500;
+const MAX_RECENT_SHOWN = 4;
 
 function readSidebarCollapsed(): boolean {
   try {
@@ -99,6 +102,7 @@ const SidebarChrome = memo(function SidebarChrome({
   activeDomainId,
   domainLabel,
   openAlerts,
+  recent,
   resolvedTheme,
   density,
   toggleTheme,
@@ -111,12 +115,20 @@ const SidebarChrome = memo(function SidebarChrome({
   activeDomainId: DomainId;
   domainLabel: string;
   openAlerts: number;
+  recent: readonly string[];
   resolvedTheme: ResolvedTheme;
   density: DensityPreference;
   toggleTheme: () => void;
   toggleDensity: () => void;
   onSignOut: () => void;
 }) {
+  // Pages of the displayed domain are already in the menu above: only the others are worth a shortcut.
+  const shown = new Set((domains.find((d) => d.id === activeDomainId) ?? domains[0])?.items.map((i) => i.to));
+  const items = menuItems(domains);
+  const recentItems = recent
+    .filter((to) => !shown.has(to))
+    .flatMap((to) => items.find((i) => i.to === to) ?? [])
+    .slice(0, MAX_RECENT_SHOWN);
   return (
     <header className="sidebar">
       <div className="sidebar-head">
@@ -144,6 +156,20 @@ const SidebarChrome = memo(function SidebarChrome({
           );
         })}
       </nav>
+
+      {recentItems.length > 0 ? (
+        <nav className="recent-nav" aria-labelledby="recent-nav-title">
+          <p className="nav-group-label" id="recent-nav-title">Récemment consultés</p>
+          {recentItems.map(({ to, label, Icon: ItemIcon }) => (
+            <NavLink key={to} to={to} className="nav-link">
+              <span className="nav-link-label">
+                {ItemIcon ? <ItemIcon size={15} /> : null}
+                <span>{label}</span>
+              </span>
+            </NavLink>
+          ))}
+        </nav>
+      ) : null}
 
       {/* Phones (< 768px): the inbox beside the account menu, since the topbar bell is hidden */}
       <InboxLink fallbackCount={openAlerts} />
@@ -241,9 +267,17 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
   const domains = useMemo(() => getAuthorizedDomains(me), [me]);
   const routeCtx = useMemo(() => resolveRouteContext(pathname), [pathname]);
 
+  const shortcuts = useMemo(() => allowedShortcuts(domains), [domains]);
+  const [recent, setRecent] = useState<string[]>(() => readRecent(me.userId));
+  const goPressedAt = useRef(0);
+
   useEffect(() => {
     setTabletNavOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (menuItems(domains).some((i) => i.to === pathname)) setRecent(pushRecent(me.userId, pathname));
+  }, [domains, me.userId, pathname]);
 
   const toggleSidebar = useCallback(() => {
     if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px) and (min-width: 768px)").matches) {
@@ -280,6 +314,19 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
       ) {
         return;
       }
+      const armed = e.timeStamp - goPressedAt.current < GO_SEQUENCE_MS && goPressedAt.current > 0;
+      goPressedAt.current = 0;
+      const key = e.key.toLowerCase();
+      const go = armed ? shortcuts.find((s) => s.key === key) : undefined;
+      if (go) {
+        e.preventDefault();
+        navigate(go.to);
+        return;
+      }
+      if (key === "g") {
+        goPressedAt.current = e.timeStamp;
+        return;
+      }
       if (e.key === "[") {
         e.preventDefault();
         toggleSidebar();
@@ -290,7 +337,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggleSidebar]);
+  }, [navigate, shortcuts, toggleSidebar]);
 
   const onSelectDomain = useCallback(
     (domain: NavDomain) => {
@@ -323,6 +370,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
     } catch {
       /* storage may be unavailable */
     }
+    clearRecent(me.userId);
     qc.clear();
     navigate("/login", { replace: true });
   }, [me.userId, navigate, qc]);
@@ -358,6 +406,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
         activeDomainId={routeCtx.domainId}
         domainLabel={routeCtx.domainLabel}
         openAlerts={openAlerts}
+        recent={recent}
         resolvedTheme={resolvedTheme}
         density={density}
         toggleTheme={toggleTheme}

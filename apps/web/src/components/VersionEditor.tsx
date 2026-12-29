@@ -1,3 +1,4 @@
+import { BrandLogo } from "./BrandLogo";
 import type { ContentVersion } from "@trigenys/studio-contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -5,6 +6,7 @@ import { keys, useAddVersion, useVersions } from "../api/queries";
 import { CHANNELS } from "../views";
 import { ErrorState, Loading } from "./States";
 import { dateFmt } from "./dates";
+import { countWords, formatWords } from "./words";
 
 // A new version never edits the previous one: content is append-only and
 // each version is what an approval binds to.
@@ -28,7 +30,7 @@ export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBo
   const [saved, setSaved] = useState<ContentVersion | null>(null);
   const stale = Boolean(draft.body.trim()) && draft.baseVersionId !== lastVersionId;
   const conflict409 = add.isError && add.error.status === 409;
-  const wordCount = draft.body.trim() ? draft.body.trim().split(/\s+/).length : 0;
+  const wordCount = countWords(draft.body);
   // About 200 words a minute for on-screen French prose.
   const readMinutes = wordCount === 0 ? 0 : Math.max(1, Math.round(wordCount / 200));
 
@@ -89,11 +91,12 @@ export function VersionForm({ taskId, userId, lastVersionId, lastChannel, lastBo
       <label htmlFor="body" className="visually-hidden">Texte</label>
       <textarea id="body" name="body" className="ed-textarea" rows={10} value={draft.body} onChange={(e) => change({ ...draft, body: e.target.value, baseVersionId: draft.body ? draft.baseVersionId : lastVersionId })} disabled={add.isPending} maxLength={100000} placeholder={visualMission ? "Référence du contenu :\nVisuel proposé :\nSource et droits :\nTexte alternatif :\nBlocage éventuel :" : "Rédigez ou reprenez le texte de cette version…"} required />
       {draft.body && ["linkedin", "facebook", "threads", "x", "instagram"].includes(draft.channel) ? (
-        <details className="card card-details"><summary>Aperçu du texte social — {draft.channel}</summary><pre className="prose">{draft.body}</pre><p className="muted">Aperçu textuel uniquement : le rendu réel dépend du réseau et des médias.</p></details>
+        <details className="card card-details"><summary>Aperçu du texte social — <BrandLogo brand={draft.channel} size={16} />{draft.channel}</summary><pre className="prose">{draft.body}</pre><p className="muted">Aperçu textuel uniquement : le rendu réel dépend du réseau et des médias.</p></details>
       ) : null}
       <div className="ed-toolbar" role="group" aria-label="Barre d'édition">
         <div className="ed-toolbar-tools">
           <label htmlFor="channel" className="visually-hidden">Canal</label>
+          <BrandLogo brand={draft.channel} size={20} />
           <select id="channel" name="channel" value={draft.channel} disabled={add.isPending} onChange={(e) => change({ ...draft, channel: e.target.value })}>
             {CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
@@ -127,8 +130,8 @@ export function VersionHistory({ taskId }: { taskId: string }) {
       {[...versions.data].reverse().map((v) => (
         <li key={v.id}>
           <p className="muted">
-            Version {v.n} · {v.channel}
-            {v.aiAssisted ? " · assistée" : ""} · {dateFmt.format(new Date(v.createdAt))}
+            Version {v.n} · <BrandLogo brand={v.channel} size={14} />{v.channel}
+            {v.aiAssisted ? " · assistée" : ""} · {dateFmt.format(new Date(v.createdAt))} · {formatWords(countWords(v.body))}
           </p>
           <pre className="prose">{v.body}</pre>
         </li>

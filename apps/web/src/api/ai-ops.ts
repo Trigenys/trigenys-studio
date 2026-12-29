@@ -91,6 +91,8 @@ type JobMeta = {
   effect: string;
   /** Connector kind it relies on (see Audit & intégrations). */
   connector?: string;
+  /** Service named in the label, for its logo. */
+  brand?: string;
 };
 
 // What each Worker job does for Studio. An unknown key still shows, by the API's label.
@@ -124,6 +126,7 @@ export const JOBS: Record<string, JobMeta> = {
   },
   "roadmaps.reconcile": {
     label: "Rapprochement GitHub",
+    brand: "github",
     does: "Compare les tickets GitHub aux roadmaps et relève les écarts.",
     effect: "Écarts de rapprochement",
   },

@@ -2,9 +2,12 @@ import type { Me, WatchAction, WatchItem, WatchReport } from "@trigenys/studio-c
 import { useState } from "react";
 import { Navigate } from "react-router";
 import { useSetWatchActionStatus, useWatchReport, useWatchReports } from "../api/queries";
+import { COMPETITORS, SIGNALS, TENDERS } from "../api/demo";
+import { UrlTabs } from "../components/DemoKit";
 import { ErrorState, Loading } from "../components/States";
 import { PageHeader } from "../components/ui";
 import { isAdmin } from "./BrandKits";
+import { CompetitorsTab, SignalsTab, TendersTab } from "./WatchDemo";
 
 // Watch (veille) reports sent by an external agent, shown as structured data:
 // counters, sections of items and priority actions tracked as tasks. Admins
@@ -35,14 +38,8 @@ export function WatchPage({ me }: { me: Me }) {
   const report = useWatchReport(current);
   if (!isAdmin(me)) return <Navigate to="/today" replace />;
 
-  return (
-    <article className="watch-page" aria-labelledby="watch-title">
-      <PageHeader
-        eyebrow="Pilotage"
-        title="Veille"
-        lede="Rapports de l'agent de veille : signaux, marchés, prospects et actions prioritaires suivies comme des tâches."
-      />
-
+  const reportsView = (
+    <>
       {reports.isPending ? <Loading label="Chargement des rapports…" /> : null}
       {reports.isError ? <ErrorState error={reports.error} retry={() => void reports.refetch()} /> : null}
       {reports.data && reports.data.length === 0 ? (
@@ -60,10 +57,29 @@ export function WatchPage({ me }: { me: Me }) {
           ))}
         </nav>
       ) : null}
-
       {current && report.isPending ? <Loading label="Chargement du rapport…" /> : null}
       {report.isError ? <ErrorState error={report.error} retry={() => void report.refetch()} /> : null}
       {report.data ? <ReportView report={report.data} /> : null}
+    </>
+  );
+
+  return (
+    <article className="watch-page" aria-labelledby="watch-title">
+      <PageHeader
+        eyebrow="Pilotage"
+        title="Veille"
+        lede="Rapports de l'agent de veille : signaux, marchés, prospects et actions prioritaires suivies comme des tâches."
+      />
+
+      <UrlTabs
+        ariaLabel="Vues de la veille"
+        tabs={[
+          { id: "reports", label: "Synthèses & Rapports", badge: reports.data?.length, content: reportsView },
+          { id: "signals", label: "Signaux CEMAC", badge: SIGNALS.length, content: <SignalsTab /> },
+          { id: "competitors", label: "Concurrence", badge: COMPETITORS.length, content: <CompetitorsTab /> },
+          { id: "tenders", label: "Appels d'offres", badge: TENDERS.length, content: <TendersTab /> },
+        ]}
+      />
     </article>
   );
 }

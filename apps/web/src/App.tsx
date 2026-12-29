@@ -34,6 +34,7 @@ const EngineeringConsolePage = lazy(() => import("./pages/EngineeringConsole").t
 const DeliverablePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.DeliverablePage })));
 const EvidencePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.EvidencePage })));
 const RndPage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.RndPage })));
+const RndDossierPage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.RndDossierPage })));
 const InfrastructurePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.InfrastructurePage })));
 const CrmPage = lazy(() => import("./pages/Commerce").then((m) => ({ default: m.CrmPage })));
 const OpportunityPage = lazy(() => import("./pages/Commerce").then((m) => ({ default: m.OpportunityPage })));
@@ -81,6 +82,7 @@ function Authenticated() {
         <Route path="deliverables/:id" element={<DeliverablePage />} />
         <Route path="evidence" element={<EvidencePage />} />
         <Route path="rnd" element={<RndPage />} />
+        <Route path="rnd/:id" element={<RndDossierPage />} />
         <Route path="infrastructure" element={<InfrastructurePage />} />
         <Route path="crm" element={<CrmPage />} />
         <Route path="crm/:id" element={<OpportunityPage />} />

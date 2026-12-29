@@ -1,3 +1,4 @@
+import { BrandLogo } from "./BrandLogo";
 import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "../api/client";
 import { ErrorState, Loading } from "./States";
@@ -29,7 +30,7 @@ export function ReconciliationPanel({ userId }: {userId:string}) {
     {query.isPending?<Loading label="Chargement du rapport d'audit…"/>:null}
     {query.isError?<ErrorState error={query.error} retry={()=>void query.refetch()}/>:null}
     {data?<p role="status">{states[data.state]}</p>:null}
-    {report?<><p>Rapport du {new Date(report.finishedAt).toLocaleString("fr-FR")} · <a href={root+"/actions/runs/"+report.runId} target="_blank" rel="noreferrer">Exécution GitHub</a></p>
+    {report?<><p>Rapport du {new Date(report.finishedAt).toLocaleString("fr-FR")} · <a href={root+"/actions/runs/"+report.runId} target="_blank" rel="noreferrer"><BrandLogo brand="github" size={16} />Exécution GitHub</a></p>
       <p>{report.issues} issues analysées · {report.mergedPullRequests} PR fusionnées · {report.candidateCount} candidates</p>
       {report.incomplete?<p role="status">Analyse partielle : des preuves ou des candidates peuvent manquer.</p>:null}
       {report.candidates.length===0?<p>Aucune candidate dans ce relevé ; ce résultat ne prouve pas la complétude du backlog.</p>:null}

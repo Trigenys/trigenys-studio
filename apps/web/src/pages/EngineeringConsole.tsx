@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/BrandLogo";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import {
@@ -9,10 +10,13 @@ import {
   RND_DOSSIERS,
   formatXaf,
   type Adr,
+  type Deliverable,
   type EngIssue,
   type RndDossier,
   type ServiceHealth,
 } from "../api/demo";
+import { LatencyChart } from "../components/LatencyChart";
+import { StageSteps } from "../components/StageSteps";
 import { DemoBadge, KpiGrid, UrlTabs, formatDay, orMissing } from "../components/DemoKit";
 import {
   DataTable,
@@ -42,23 +46,60 @@ const ADR_STATUS: Record<Adr["status"], { label: string; tone: BadgeTone }> = {
   superseded: { label: "Remplacé", tone: "neutral" },
 };
 
+const ISSUE_FILTERS: readonly { id: string; label: string; test: (i: EngIssue) => boolean }[] = [
+  { id: "all", label: "Toutes", test: () => true },
+  { id: "p0", label: "P0", test: (i) => i.priority === "P0" },
+  { id: "pr", label: "PR liées", test: (i) => i.pr != null },
+];
+const byDue = (a: EngIssue, b: EngIssue) => (a.due ?? "9999").localeCompare(b.due ?? "9999");
+const byPriority = (a: EngIssue, b: EngIssue) => a.priority.localeCompare(b.priority) || byDue(a, b);
+
 function Issues() {
   const [params, setParams] = useSearchParams();
-  const selected = ENG_ISSUES.find((i) => i.id === params.get("issue")) ?? ENG_ISSUES[0]!;
-  const select = (id: string) =>
+  const filter = ISSUE_FILTERS.find((f) => f.id === params.get("filter")) ?? ISSUE_FILTERS[0]!;
+  const sort = params.get("sort") === "due" ? "due" : "priority";
+  const visible = ENG_ISSUES.filter(filter.test).sort(sort === "due" ? byDue : byPriority);
+  // The detail panel always shows a listed issue, even when a filter hides the one of the URL.
+  const selected = visible.find((i) => i.id === params.get("issue")) ?? visible[0] ?? ENG_ISSUES[0]!;
+  const done = ENG_ISSUES.filter((i) => i.state === "done").length;
+  const set = (key: string, value: string | null) =>
     setParams(
       (p) => {
-        p.set("issue", id);
+        if (value) p.set(key, value);
+        else p.delete(key);
         return p;
       },
       { replace: true },
     );
+  const select = (id: string) => set("issue", id);
   return (
     <div className="demo-two" data-wide-first>
       <div className="eng-groups">
+        <div className="eng-tools">
+          <div className="product-filter pt-strata" role="group" aria-label="Filtrer les tickets">
+            {ISSUE_FILTERS.map((f) => (
+              <button key={f.id} type="button" className="chip-btn" aria-pressed={f.id === filter.id} onClick={() => set("filter", f.id === "all" ? null : f.id)}>
+                {f.label} ({ENG_ISSUES.filter(f.test).length})
+              </button>
+            ))}
+          </div>
+          <label className="ws-select">
+            Trier par
+            <select value={sort} onChange={(e) => set("sort", e.target.value === "due" ? "due" : null)}>
+              <option value="priority">Priorité</option>
+              <option value="due">Échéance</option>
+            </select>
+          </label>
+          <label className="eng-cycle">
+            <span>
+              Progression du cycle : {done}/{ENG_ISSUES.length} terminés
+            </span>
+            <progress max={ENG_ISSUES.length} value={done} />
+          </label>
+        </div>
         {ISSUE_GROUPS.map((g) => {
-          const issues = ENG_ISSUES.filter((i) => i.state === g.state);
-          return (
+          const issues = visible.filter((i) => i.state === g.state);
+          return issues.length === 0 ? null : (
             <section key={g.state} aria-label={g.label}>
               <h2 className="eng-group-head">
                 <StatusBadge tone={g.tone}>{g.label}</StatusBadge> <span className="muted">{issues.length}</span>
@@ -107,13 +148,27 @@ const ADR_COLUMNS: readonly DataColumn<Adr>[] = [
   { id: "status", header: "Statut", render: (a) => <StatusBadge tone={ADR_STATUS[a.status].tone}>{ADR_STATUS[a.status].label}</StatusBadge> },
 ];
 
+const DELIVERABLE_STATUS: Record<Deliverable["status"], { label: string; tone: BadgeTone }> = {
+  in_review: { label: "En revue", tone: "warn" },
+  accepted: { label: "Accepté", tone: "success" },
+  rejected: { label: "Refusé", tone: "danger" },
+};
+const metCount = (d: Deliverable) => d.criteria.filter((c) => c.met).length;
+const DELIVERABLE_COLUMNS: readonly DataColumn<Deliverable>[] = [
+  { id: "id", header: "Référence", sortValue: (d) => d.id, render: (d) => <span className="demo-mono">{d.id}</span> },
+  { id: "title", header: "Livrable", sortValue: (d) => d.title, render: (d) => <Link to={`/deliverables/${d.id}`}>{d.title}</Link> },
+  { id: "product", header: "Produit", sortValue: (d) => d.product, render: (d) => d.product },
+  { id: "criteria", header: "Critères remplis", numeric: true, sortValue: metCount, render: (d) => `${metCount(d)}/${d.criteria.length}` },
+  { id: "status", header: "Statut", render: (d) => <StatusBadge tone={DELIVERABLE_STATUS[d.status].tone}>{DELIVERABLE_STATUS[d.status].label}</StatusBadge> },
+];
+
 export function EngineeringConsolePage() {
   return (
     <>
       <PageHeader
         meta={
           <>
-            <DemoBadge /> <StatusBadge>GitHub · lecture seule</StatusBadge>
+            <DemoBadge /> <StatusBadge><BrandLogo brand="github" size={14} />GitHub · lecture seule</StatusBadge>
           </>
         }
         title="Console d'ingénierie"
@@ -129,6 +184,12 @@ export function EngineeringConsolePage() {
             badge: ADRS.length,
             content: <DataTable ariaLabel="Registre des décisions d'architecture" columns={ADR_COLUMNS} rows={ADRS} rowKey={(a) => a.id} stackable />,
           },
+          {
+            id: "deliverables",
+            label: "Livrables",
+            badge: DELIVERABLES.length,
+            content: <DataTable ariaLabel="Livrables" columns={DELIVERABLE_COLUMNS} rows={DELIVERABLES} rowKey={(d) => d.id} stackable />,
+          },
         ]}
       />
     </>
@@ -140,11 +201,6 @@ const CI: Record<"success" | "failure" | "pending", { label: string; tone: Badge
   failure: { label: "CI en échec", tone: "danger" },
   pending: { label: "CI en cours", tone: "warn" },
 };
-const DELIVERABLE_STATUS = {
-  in_review: { label: "En revue", tone: "warn" },
-  accepted: { label: "Accepté", tone: "success" },
-  rejected: { label: "Refusé", tone: "danger" },
-} as const;
 
 export function DeliverablePage() {
   const { id } = useParams();
@@ -153,7 +209,7 @@ export function DeliverablePage() {
     return (
       <EmptyState title="Livrable introuvable" description="Vérifiez la référence du livrable." action={<Link to="/engineering">Retour à la console</Link>} />
     );
-  const met = d.criteria.filter((c) => c.met).length;
+  const met = metCount(d);
   const ready = met === d.criteria.length && d.pullRequests.every((p) => p.ci === "success");
   return (
     <>
@@ -259,9 +315,39 @@ function toTree(): TreeNode[] {
 const EVIDENCE_TREE = toTree();
 const allFolderIds = (nodes: readonly TreeNode[]): string[] => nodes.flatMap((n) => (n.children ? [n.id, ...allFolderIds(n.children)] : []));
 
+function CopyButton({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState("copied");
+    } catch {
+      setState("failed"); // clipboard refused by the browser
+    }
+  };
+  return (
+    <>
+      <button type="button" className="btn btn-ghost" onClick={() => void copy()}>
+        Copier
+      </button>
+      <span role="status" className="muted">
+        {state === "copied" ? "Copié" : state === "failed" ? "Copie refusée par le navigateur" : ""}
+      </span>
+    </>
+  );
+}
+
 export function EvidencePage() {
-  const [fileId, setFileId] = useState(EVIDENCE.files[0]!.id);
-  const file = EVIDENCE.files.find((f) => f.id === fileId) ?? EVIDENCE.files[0]!;
+  const [params, setParams] = useSearchParams();
+  const file = EVIDENCE.files.find((f) => f.id === params.get("file")) ?? EVIDENCE.files[0]!;
+  const open = (id: string) =>
+    setParams(
+      (p) => {
+        p.set("file", id);
+        return p;
+      },
+      { replace: true },
+    );
   return (
     <>
       <PageHeader
@@ -285,13 +371,20 @@ export function EvidencePage() {
             selectedId={file.id}
             defaultExpandedIds={allFolderIds(EVIDENCE_TREE)}
             onSelect={(id) => {
-              if (EVIDENCE.files.some((f) => f.id === id)) setFileId(id);
+              if (EVIDENCE.files.some((f) => f.id === id)) open(id);
             }}
           />
         </Panel>
-        <Panel title={<span className="demo-mono">{file.path}</span>} meta={KIND_LABEL[file.kind]}>
+        <Panel title={<span className="demo-mono">{file.path}</span>} meta={KIND_LABEL[file.kind]} action={<CopyButton key={file.id} text={file.content} />}>
           <pre className="demo-code" tabIndex={0} aria-label={`Contenu de ${file.path}`}>
-            <code>{file.content}</code>
+            <code>
+              {file.content.split("\n").map((line, i) => (
+                <span key={i} className="code-line">
+                  {line}
+                  {"\n"}
+                </span>
+              ))}
+            </code>
           </pre>
         </Panel>
       </div>
@@ -331,11 +424,14 @@ export function RndPage() {
                       <span className="demo-mono">{d.id}</span>
                       <StatusBadge tone={STAGE[d.stage].tone}>{STAGE[d.stage].label}</StatusBadge>
                     </span>
-                    <h2>{d.title}</h2>
+                    <h2>
+                      <Link to={`/rnd/${d.id}`}>{d.title}</Link>
+                    </h2>
                     <p>{d.summary}</p>
                     <KeyValueList
                       items={[
                         { label: "Périmètre", value: d.scope.join(" · ") },
+                        { label: "Responsable", value: d.owner?.name ?? null },
                         { label: "Budget R&D", value: formatXaf(d.budgetXaf) },
                       ]}
                     />
@@ -354,6 +450,60 @@ export function RndPage() {
           },
         ]}
       />
+    </>
+  );
+}
+
+const STAGES = (["exploration", "prototype", "transfer"] as const).map((id) => ({ id, label: STAGE[id].label }));
+
+export function RndDossierPage() {
+  const { id } = useParams();
+  const d = RND_DOSSIERS.find((x) => x.id === id);
+  if (!d)
+    return <EmptyState title="Dossier introuvable" description="Vérifiez la référence du dossier." action={<Link to="/rnd">Retour aux dossiers R&D</Link>} />;
+  const adr = ADRS.find((a) => a.id === d.adrId);
+  return (
+    <>
+      <PageHeader
+        meta={
+          <>
+            <Link to="/rnd">Dossiers R&D</Link> · <span className="demo-mono">{d.id}</span> <DemoBadge />
+          </>
+        }
+        title={d.title}
+        lede={d.summary}
+      />
+      <StageSteps label="Avancement du dossier" stages={STAGES} current={d.stage} />
+      <div className="demo-two" data-wide-first>
+        <div className="demo-stack">
+          <Panel title="Preuves & benchmarks" meta={d.benchmarks.length}>
+            <KeyValueList items={d.benchmarks.map((b) => ({ label: b.label, value: b.result }))} />
+          </Panel>
+          <Panel title="Décision d'architecture">
+            {adr ? (
+              <KeyValueList
+                items={[
+                  { label: <Link to="/engineering?tab=adr">{adr.id}</Link>, value: adr.title },
+                  { label: "Statut", value: ADR_STATUS[adr.status].label },
+                  { label: "Actée le", value: formatDay(adr.decidedAt) },
+                ]}
+              />
+            ) : (
+              <p className="muted">Aucune décision rattachée.</p>
+            )}
+          </Panel>
+        </div>
+        <Panel title="Fiche">
+          <KeyValueList
+            items={[
+              { label: "Responsable", value: d.owner?.name ?? null },
+              { label: "Périmètre", value: d.scope.join(" · ") },
+              { label: "Budget R&D", value: formatXaf(d.budgetXaf) },
+              { label: "Critère de réussite", value: d.criterion },
+            ]}
+          />
+        </Panel>
+      </div>
     </>
   );
 }
@@ -413,6 +563,24 @@ export function InfrastructurePage() {
           { label: "Alertes", value: alerts.length, sub: alerts.map((s) => s.name).join(", ") || "Aucune" },
         ]}
       />
+      <div className="demo-two demo-row" data-wide-first>
+        <Panel title="Latence p99 sur une heure" meta="Points simulés">
+          <LatencyChart label="Latence p99 du cluster, points simulés" points={INFRA.p99History} />
+        </Panel>
+        <Panel title="Nœuds du cluster" meta={INFRA.nodeNames.length}>
+          <ul className="node-matrix" aria-label="Nœuds du cluster">
+            {INFRA.nodeNames.map((n) => {
+              const degraded = INFRA.nodes.degraded.includes(n);
+              return (
+                <li key={n} data-degraded={degraded || undefined}>
+                  <span className="demo-mono">{n}</span>
+                  <span>{degraded ? "Dégradé" : "Actif"}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      </div>
       <div className="demo-two" data-wide-first>
         <Panel title="Services mutualisés" meta={`${INFRA.services.length} services`} flush>
           <DataTable ariaLabel="Services mutualisés" columns={SERVICE_COLUMNS} rows={INFRA.services} rowKey={(s) => s.name} stackable />

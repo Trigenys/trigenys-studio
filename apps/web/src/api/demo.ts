@@ -182,6 +182,9 @@ export type RndDossier = {
   scope: readonly string[];
   stage: "exploration" | "prototype" | "transfer";
   budgetXaf: number | null;
+  owner: Person | null;
+  adrId: string | null;
+  criterion: string | null;
   benchmarks: readonly { label: string; result: string | null }[];
 };
 export const RND_DOSSIERS: readonly RndDossier[] = [
@@ -192,6 +195,9 @@ export const RND_DOSSIERS: readonly RndDossier[] = [
     scope: ["SchoolOS", "TholosVault"],
     stage: "prototype",
     budgetXaf: null,
+    owner: { name: "Jennifer" },
+    adrId: "ADR-012",
+    criterion: "Recherche plein texte conservée sur les documents chiffrés",
     benchmarks: [
       { label: "Latence de recherche chiffrée", result: null },
       { label: "Débit d'indexation", result: "1 200 documents/min" },
@@ -204,6 +210,9 @@ export const RND_DOSSIERS: readonly RndDossier[] = [
     scope: ["Trigenys Insight"],
     stage: "exploration",
     budgetXaf: null,
+    owner: null,
+    adrId: null,
+    criterion: null,
     benchmarks: [{ label: "Fidélité au texte source", result: null }],
   },
   {
@@ -213,6 +222,9 @@ export const RND_DOSSIERS: readonly RndDossier[] = [
     scope: ["Trigenys Sign"],
     stage: "transfer",
     budgetXaf: null,
+    owner: { name: "Ibrahim" },
+    adrId: null,
+    criterion: "Preuve synchronisée dès le retour de la connexion",
     benchmarks: [{ label: "Taux de synchronisation réussie", result: "98 %" }],
   },
 ];
@@ -225,6 +237,8 @@ export type ServiceHealth = {
   owner: Person | null;
   note: string | null;
 };
+/** Simulated hour of p99 measures (one every 5 minutes), ending on the value of the KPI. */
+const P99_MS = [118, 121, 117, 124, 129, 126, 133, 151, 164, 158, 149, 145, 142];
 export const INFRA = {
   cluster: "prod-douala-01",
   timezone: "WAT",
@@ -232,6 +246,8 @@ export const INFRA = {
   memoryPct: 46.9 as number | null,
   availability30dPct: 99.98 as number | null,
   p99LatencyMs: 142 as number | null,
+  p99History: P99_MS.map((ms, i) => ({ at: new Date(Date.UTC(2026, 11, 10, 7, i * 5)).toISOString(), ms })),
+  nodeNames: Array.from({ length: 12 }, (_, i) => `node-${String(i + 1).padStart(2, "0")}`) as readonly string[],
   nodes: { active: 12, offline: 0, degraded: ["node-06"] as readonly string[] },
   services: [
     { name: "Trigenys Auth", status: "nominal", latencyMs: 38, owner: { name: "Ibrahim" }, note: null },
@@ -265,6 +281,10 @@ export type Opportunity = {
   probabilityPct: number | null;
   owner: Person;
   reference: string | null;
+  deadline: string | null;
+  contact: { name: string; role: string } | null;
+  components: readonly { name: string; role: string }[];
+  team: readonly { name: string; role: string }[];
   summary: string;
   quotes: readonly { id: string; label: string; amountXaf: number; status: "draft" | "sent" | "signed" }[];
   documents: readonly { name: string; received: boolean }[];
@@ -280,6 +300,10 @@ export const OPPORTUNITIES: readonly Opportunity[] = [
     probabilityPct: null,
     owner: { name: "Ibrahim" },
     reference: null,
+    deadline: null,
+    contact: null,
+    components: [],
+    team: [],
     summary: "Premier contact pris au salon de Douala ; besoin encore à cadrer.",
     quotes: [],
     documents: [],
@@ -294,6 +318,10 @@ export const OPPORTUNITIES: readonly Opportunity[] = [
     probabilityPct: 40,
     owner: { name: "Jennifer" },
     reference: null,
+    deadline: null,
+    contact: null,
+    components: [{ name: "SchoolOS", role: "Principal" }],
+    team: [{ name: "Jennifer", role: "Pilote commercial" }],
     summary: "Trois établissements, 2 400 élèves ; chiffrage en cours.",
     quotes: [],
     documents: [{ name: "Cahier des charges", received: true }],
@@ -308,6 +336,17 @@ export const OPPORTUNITIES: readonly Opportunity[] = [
     probabilityPct: 70,
     owner: { name: "Jennifer" },
     reference: "DEV-042",
+    deadline: "2027-01-15",
+    contact: null,
+    components: [
+      { name: "SchoolOS", role: "Principal" },
+      { name: "Trigenys Auth", role: "SSO" },
+      { name: "Trigenys Notify", role: "SMS" },
+    ],
+    team: [
+      { name: "Jennifer", role: "Pilote commercial" },
+      { name: "Ibrahim", role: "Architecture" },
+    ],
     summary: "Pilote sur deux lycées avant généralisation à la rentrée.",
     quotes: [
       { id: "DEV-042", label: "Pilote SchoolOS · 2 lycées", amountXaf: 4_500_000, status: "sent" },
@@ -328,6 +367,10 @@ export const OPPORTUNITIES: readonly Opportunity[] = [
     probabilityPct: 100,
     owner: { name: "Ibrahim" },
     reference: "CTR-018",
+    deadline: null,
+    contact: null,
+    components: [{ name: "Précis", role: "Principal" }],
+    team: [{ name: "Ibrahim", role: "Responsable" }],
     summary: "Contrat annuel signé, déploiement terminé.",
     quotes: [{ id: "CTR-018", label: "Abonnement annuel Précis", amountXaf: 3_200_000, status: "signed" }],
     documents: [{ name: "Contrat signé", received: true }],
@@ -362,6 +405,82 @@ export const TENDERS: readonly Tender[] = [
     status: "submitted",
     amountXaf: 28_000_000,
   },
+];
+
+// GET /watch/signals
+export type Signal = {
+  id: string;
+  title: string;
+  city: string;
+  sector: string;
+  amountXaf: number | null;
+  source: string;
+  status: "qualified" | "to_qualify" | "watching";
+};
+export const SIGNALS: readonly Signal[] = [
+  { id: "SIG-401", title: "Pilote lycées privés SchoolOS", city: "Douala", sector: "EdTech", amountXaf: 4_500_000, source: "Jennifer", status: "qualified" },
+  { id: "SIG-398", title: "Référentiel souveraineté scolaire", city: "Yaoundé", sector: "GovTech", amountXaf: null, source: "Veille IA", status: "to_qualify" },
+  { id: "SIG-394", title: "Interopérabilité Mobile Money XAF", city: "Libreville", sector: "FinTech", amountXaf: null, source: "Ibrahim", status: "watching" },
+];
+/** Real city coordinates, in degrees. */
+export const SIGNAL_CITIES: readonly { name: string; lat: number; lon: number }[] = [
+  { name: "Douala", lat: 4.05, lon: 9.7 },
+  { name: "Yaoundé", lat: 3.87, lon: 11.52 },
+  { name: "Libreville", lat: 0.39, lon: 9.45 },
+  { name: "Brazzaville", lat: -4.27, lon: 15.28 },
+];
+
+// GET /watch/competitors
+export type CompetitorCard = {
+  id: string;
+  sector: string;
+  title: string;
+  position: string;
+  tone: "success" | "warn" | "neutral";
+  facts: { label: string; value: string | null }[];
+};
+export const COMPETITORS: readonly CompetitorCard[] = [
+  {
+    id: "edtech",
+    sector: "EdTech",
+    title: "Progiciels scolaires importés vs SchoolOS",
+    position: "Avantage SchoolOS",
+    tone: "success",
+    facts: [{ label: "Différenciateur", value: "TholosVault + Trigenys Auth" }],
+  },
+  {
+    id: "commerce",
+    sector: "Commerce",
+    title: "Solutions PME & Facturation Précis",
+    position: "Pression moyenne",
+    tone: "warn",
+    facts: [{ label: "Synergie", value: "Précis + Commerce Factory" }],
+  },
+  {
+    id: "regulation",
+    sector: "Réglementation",
+    title: "Directives protection des données CEMAC",
+    position: "Veille active",
+    tone: "neutral",
+    facts: [{ label: "Couverture", value: "Gouvernance & Audit" }],
+  },
+];
+
+// GET /portfolio/dependencies
+export const SHARED_SERVICES = ["Auth", "Notify", "Sign", "AppFactory", "TholosVault", "SEO Monitor"] as const;
+export type SharedService = (typeof SHARED_SERVICES)[number];
+export type DependencyState = "active" | "planned" | "blocking";
+export type ProductDependencies = { product: string; services: Partial<Record<SharedService, DependencyState>> };
+export const DEPENDENCIES: readonly ProductDependencies[] = [
+  { product: "SchoolOS", services: { Auth: "active", Notify: "active", Sign: "planned", AppFactory: "active", TholosVault: "blocking" } },
+  { product: "Virtual Learn", services: { Auth: "active", Notify: "active", AppFactory: "planned", "SEO Monitor": "planned" } },
+  { product: "Précis", services: { Auth: "active", Sign: "active", TholosVault: "active" } },
+  { product: "Atelier Maître", services: { Auth: "active", Notify: "active", Sign: "planned" } },
+  { product: "Commerce Factory", services: { Auth: "active", Notify: "planned", AppFactory: "active", "SEO Monitor": "planned" } },
+  { product: "Trigenys Shopping", services: { Auth: "planned", Notify: "planned", AppFactory: "planned", "SEO Monitor": "active" } },
+  { product: "Trigenys Studio", services: { Auth: "active", Notify: "active", TholosVault: "active" } },
+  { product: "Editorial OS", services: { Auth: "active", "SEO Monitor": "active" } },
+  { product: "Trigenys Insight", services: { Auth: "active", "SEO Monitor": "active" } },
 ];
 
 // GET /finance/overview
@@ -441,6 +560,8 @@ export const AI_AGENTS: AiAgent[] = [
 
 // GET /ai/playbooks
 export interface AiPlaybook {
+  /** Network named in the title, for its logo. */
+  brand?: string;
   id: string;
   title: string;
   agent: string;
@@ -449,7 +570,7 @@ export interface AiPlaybook {
 }
 export const AI_PLAYBOOKS: AiPlaybook[] = [
   { id: "PB-01", title: "Synthèse de veille réglementaire", agent: "Agent Veille CEMAC", version: "v3", updatedAt: "2026-12-02" },
-  { id: "PB-02", title: "Brouillon LinkedIn à partir d'un brief", agent: "Agent Editorial OS", version: "v5", updatedAt: "2026-12-08" },
+  { id: "PB-02", brand: "linkedin", title: "Brouillon LinkedIn à partir d'un brief", agent: "Agent Editorial OS", version: "v5", updatedAt: "2026-12-08" },
   { id: "PB-03", title: "Relecture de pull request", agent: "Agent QA & CI", version: "v1", updatedAt: null },
 ];
 

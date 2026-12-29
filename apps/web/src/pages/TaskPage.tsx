@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/BrandLogo";
 import type { Me, Task } from "@trigenys/studio-contracts";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
@@ -10,6 +11,7 @@ import { PublicationSection } from "../components/PublicationSection";
 import { ErrorState, Loading } from "../components/States";
 import { TaskEditForm } from "../components/TaskEditForm";
 import { assigneeLabel, taskRef, typeLabel } from "../components/TaskList";
+import { ContentPreviews } from "../components/ContentPreviews";
 import { VersionForm, VersionHistory } from "../components/VersionEditor";
 import { VisualsSection } from "../components/VisualsSection";
 import { dateFmt } from "../components/dates";
@@ -206,7 +208,7 @@ export function TaskPage({ me }: { me: Me }) {
             </div>
             <div>
               <dt>Canal</dt>
-              <dd>{t.latestVersion?.channel ?? "À choisir"}</dd>
+              <dd>{t.latestVersion ? <BrandLogo brand={t.latestVersion.channel} size={16} /> : null}{t.latestVersion?.channel ?? "À choisir"}</dd>
             </div>
             <div>
               <dt>Responsable</dt>
@@ -261,7 +263,7 @@ export function TaskPage({ me }: { me: Me }) {
                     {t.latestVersion ? (
                       <>
                         <p className="muted ds-mono ed-version-meta">
-                          Version {t.latestVersion.n} · {t.latestVersion.channel}
+                          Version {t.latestVersion.n} · <BrandLogo brand={t.latestVersion.channel} size={14} />{t.latestVersion.channel}
                           {t.latestVersion.aiAssisted ? " · assistée" : ""} · {dateFmt.format(new Date(t.latestVersion.createdAt))}
                         </p>
                         <div className="ed-doc">{t.latestVersion.body}</div>
@@ -334,6 +336,12 @@ export function TaskPage({ me }: { me: Me }) {
               label: "Visuels et diffusion",
               content: seen.has("diffusion") ? (
                 <div className="ed-panel">
+                  {t.latestVersion && !visualMission ? (
+                    <section aria-labelledby="previews-title" className="ed-card">
+                      <h2 id="previews-title">Prévisualisations</h2>
+                      <ContentPreviews title={t.title} product={product} version={t.latestVersion} />
+                    </section>
+                  ) : null}
                   <section aria-labelledby="visuals-title" className="ed-card">
                     <h2 id="visuals-title">Visuels</h2>
                     <VisualsSection taskId={t.id} taskTitle={t.title} writer={writer && !frozen} />
