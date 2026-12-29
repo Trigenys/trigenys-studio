@@ -33,7 +33,7 @@ export const ENG_ISSUES: readonly EngIssue[] = [
     due: "2026-12-10",
     pr: 218,
     tests: "14/14",
-    deliverableId: "LIV-031",
+    deliverableId: null,
     summary: "Vérification des rôles Direction, Enseignant et Parent sur les routes API SchoolOS.",
   },
   {
@@ -114,40 +114,6 @@ export const ADRS: readonly Adr[] = [
   { id: "ADR-012", title: "Stockage chiffré et réplication TholosVault", status: "proposed", product: "TholosVault", decidedAt: null },
   { id: "ADR-009", title: "Cloisonnement multi-tenant par RLS", status: "accepted", product: "SchoolOS", decidedAt: "2026-11-21" },
   { id: "ADR-004", title: "Sessions par cookie plutôt que jeton local", status: "superseded", product: "Trigenys Auth", decidedAt: "2026-08-02" },
-];
-
-// GET /deliverables/{id}
-export type Deliverable = {
-  id: string;
-  title: string;
-  product: string;
-  status: "in_review" | "accepted" | "rejected";
-  criteria: readonly { label: string; met: boolean; proof: string | null }[];
-  pullRequests: readonly { number: number; title: string; ci: "success" | "failure" | "pending" }[];
-  metadata: { version: string | null; commit: string | null; e2eScenarios: number | null; p95LatencyMs: number | null };
-  validations: readonly { step: string; by: Person | null; at: string | null; outcome: "approved" | "pending" }[];
-};
-export const DELIVERABLES: readonly Deliverable[] = [
-  {
-    id: "LIV-031",
-    title: "Isolation RBAC multi-tenant",
-    product: "SchoolOS",
-    status: "in_review",
-    criteria: [
-      { label: "Un enseignant ne lit que les classes de son établissement", met: true, proof: "PR #218 · 48 scénarios E2E" },
-      { label: "Un parent ne lit que les bulletins de ses enfants", met: true, proof: "PR #218" },
-      { label: "Les rôles Direction sont audités à chaque changement", met: false, proof: null },
-    ],
-    pullRequests: [
-      { number: 218, title: "feat(auth): isolation RBAC multi-tenant", ci: "success" },
-      { number: 221, title: "test(e2e): rôles Direction", ci: "pending" },
-    ],
-    metadata: { version: "2.14.2", commit: "a8f31c9", e2eScenarios: 48, p95LatencyMs: null },
-    validations: [
-      { step: "Revue sécurité", by: { name: "Jennifer" }, at: "2026-12-09", outcome: "approved" },
-      { step: "Validation Direction", by: null, at: null, outcome: "pending" },
-    ],
-  },
 ];
 
 // GET /evidence/tree and GET /evidence/files/{id}
