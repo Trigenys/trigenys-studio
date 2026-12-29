@@ -83,6 +83,9 @@ export const policies = {
   // The audit trail and connector configuration span every product.
   "audit.read": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
   "roadmap.read": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
+  // Research dossiers carry budgets and strategy: global admins only.
+  "rnd.read": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
+  "rnd.write": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
   "watch.read": roleOf(["admin"], "Reading watch reports"),
   "watch.write": roleOf(["admin"], "Ingesting watch reports and updating their actions"),
   "content.publish": (p, r) => {
