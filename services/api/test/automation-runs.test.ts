@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { deleteOldRuns, recordRun, RUN_RETENTION_DAYS, runError } from "../src/automations/runs.ts";
 import { automationRun, product } from "../src/db/schema.ts";
@@ -77,6 +78,21 @@ describe("GET /automations/runs", () => {
     expect(await list("?key=metrics.refresh")).toHaveLength(2);
     expect(await list("?outcome=failure")).toHaveLength(1);
     expect(await list(`?before=${encodeURIComponent(runs[1].startedAt)}`)).toHaveLength(1);
+  });
+
+  it("does not skip runs sharing a timestamp at a page boundary", async () => {
+    const at = (micro: string) => sql`${`2026-12-01T10:00:00.123${micro}Z`}::timestamptz`;
+    const row = (micro: string) => ({ key: "metrics.refresh", startedAt: at(micro), finishedAt: at(micro), outcome: "success" as const });
+    await h.db.insert(automationRun).values([row("100"), row("200"), row("900")]);
+    const seen: string[] = [];
+    let cursor = "";
+    for (let page = 0; page < 4; page++) {
+      const [run] = await json(await h.request(`/automations/runs?limit=1${cursor}`, {}, admin));
+      if (!run) break;
+      seen.push(run.id);
+      cursor = `&before=${encodeURIComponent(run.startedAt)}&beforeId=${run.id}`;
+    }
+    expect(new Set(seen).size).toBe(3);
   });
 
   it("prunes past the retention window only", async () => {

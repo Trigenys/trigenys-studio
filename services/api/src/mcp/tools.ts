@@ -570,6 +570,7 @@ export const TOOLS: ReadonlyArray<ToolSpec> = [
     input: {
       state: z.enum(APPROVAL_QUEUE_STATES).optional().describe("pending par défaut"),
       before: iso.optional().describe("Pagination de decided : dernier `at` reçu"),
+      beforeId: z.uuid().optional().describe("Avec before : `id` du dernier élément reçu"),
       limit: z.number().int().min(1).max(200).optional(),
     },
     annotations: READ,

@@ -39,10 +39,12 @@ test.describe("Décisions & approbations (écran 21)", () => {
   test("older decisions load page by page, from the oldest one shown", async ({ page }) => {
     await mockApi(page);
     const template = approvalQueue().decided[0]!;
+    const now = Date.now();
     const all = Array.from({ length: PAGE_SIZE + 3 }, (_, i) => ({
       ...template,
-      id: `d1d1d1d1-d1d1-4d1d-8d1d-${String(i).padStart(12, "0")}`,
-      at: new Date(Date.now() - (i + 1) * 3_600_000).toISOString(),
+      id: `d1d1d1d1-d1d1-4d1d-8d1d-${String(999 - i).padStart(12, "0")}`,
+      // The last row of page one and the first of page two share a timestamp.
+      at: new Date(now - (i === PAGE_SIZE ? i : i + 1) * 3_600_000).toISOString(),
     }));
     const requests = await mockApprovals(page, { pending: [], decided: all });
     await page.goto("/decisions?tab=done");
@@ -53,6 +55,7 @@ test.describe("Décisions & approbations (écran 21)", () => {
     await expect(done).toHaveCount(PAGE_SIZE + 3);
     await expect(more).toHaveCount(0);
     expect(requests.at(-1)!.searchParams.get("before")).toBe(all[PAGE_SIZE - 1]!.at);
+    expect(requests.at(-1)!.searchParams.get("beforeId")).toBe(all[PAGE_SIZE - 1]!.id);
   });
 
   test("says so when nothing waits and nothing was decided", async ({ page }) => {

@@ -1,9 +1,10 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { and, asc, desc, eq, inArray, isNull, lt, max, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max, sql, type SQL } from "drizzle-orm";
 import { authorize } from "../auth/middleware.ts";
 import { readableProducts } from "../auth/rbac.ts";
 import { approval, APPROVAL_DECISIONS, task, taskTransition, user } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
+import { newestFirst, olderThan } from "../pagination.ts";
 import { ProblemSchema } from "../problem.ts";
 import { reviewableProducts } from "./workspace.ts";
 
@@ -40,13 +41,14 @@ const approvalsRoute = createRoute({
   tags: ["pipeline"],
   summary: "Approvals across products: those the caller can decide, or those already decided",
   description:
-    "`pending`: tasks awaiting approval on products where the caller is a reviewer or an admin, by due date. `decided`: decisions on every product the caller can read, newest first; page with `before` = the last `at` received. Decide with `POST /tasks/{id}/approvals`.",
+    "`pending`: tasks awaiting approval on products where the caller is a reviewer or an admin, by due date. `decided`: decisions on every product the caller can read, newest first; page with `before` and `beforeId` = the `at` and `id` of the last item received. Decide with `POST /tasks/{id}/approvals`.",
   security,
   middleware: [authorize("product.read", () => ({ type: "workspace" }))] as const,
   request: {
     query: z.object({
       state: z.enum(APPROVAL_QUEUE_STATES).default("pending"),
       before: z.iso.datetime({ offset: true }).optional().openapi({ description: "Only with state=decided" }),
+      beforeId: z.uuid().optional().openapi({ description: "With before: keeps decisions sharing that timestamp" }),
       limit: z.coerce.number().int().min(1).max(200).default(50),
     }),
   },
@@ -61,7 +63,7 @@ const approvalsRoute = createRoute({
 export const approvalRoutes = new OpenAPIHono<AppEnv>().openapi(approvalsRoute, async (c) => {
   const db = c.var.db;
   const me = c.var.principal!;
-  const { state, before, limit } = c.req.valid("query");
+  const { state, before, beforeId, limit } = c.req.valid("query");
   const readable = and(isNull(task.archivedAt), inScope(task.productId, readableProducts(me)));
 
   if (state === "pending") {
@@ -101,8 +103,8 @@ export const approvalRoutes = new OpenAPIHono<AppEnv>().openapi(approvalsRoute, 
     .from(approval)
     .innerJoin(task, eq(task.id, approval.taskId))
     .leftJoin(user, eq(user.id, approval.approverId))
-    .where(and(readable, before ? lt(approval.createdAt, new Date(before)) : undefined))
-    .orderBy(desc(approval.createdAt), desc(approval.id))
+    .where(and(readable, olderThan(approval.createdAt, approval.id, before, beforeId)))
+    .orderBy(...newestFirst(approval.createdAt, approval.id))
     .limit(limit);
   return c.json(
     rows.map(({ a, title, productId, dueAt, approver }) => ({

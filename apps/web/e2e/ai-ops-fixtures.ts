@@ -219,16 +219,16 @@ export const automationRuns = (): AutomationRun[] => [
   run(4, "metrics.refresh", "Verified metrics", 40, 61_000, "Provider timed out after 60 s"),
 ];
 
-/** Applies the key, outcome, before and limit filters; returns the requested URLs. */
+/** Applies the key, outcome, (before, beforeId) and limit filters; returns the requested URLs. */
 export async function mockAutomationRuns(page: Page, runs: AutomationRun[] = automationRuns()) {
   const requests: URL[] = [];
   await page.route(/\/automations\/runs(\?.*)?$/, (route) => {
     if (route.request().resourceType() === "document") return route.continue();
     const url = new URL(route.request().url());
     requests.push(url);
-    const { key, outcome, before, limit } = Object.fromEntries(url.searchParams);
+    const { key, outcome, before, beforeId, limit } = Object.fromEntries(url.searchParams);
     const rows = runs
-      .filter((r) => (!key || r.key === key) && (!outcome || r.outcome === outcome) && (!before || r.startedAt < before))
+      .filter((r) => (!key || r.key === key) && (!outcome || r.outcome === outcome) && (!before || r.startedAt < before || (!!beforeId && r.startedAt === before && r.id < beforeId)))
       .slice(0, Number(limit ?? 50));
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) });
   });
