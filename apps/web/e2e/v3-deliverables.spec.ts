@@ -75,6 +75,57 @@ test.describe("Livrables (écrans 04 et 25)", () => {
     await expect(refuse).toBeEnabled();
   });
 
+  // Every criterion met: only the CI keeps the approval locked.
+  const waitingForCi = () => deliverables().map((d) => (d.id === LOCKED ? { ...d, criteria: d.criteria.map((c) => ({ ...c, met: true })) } : d));
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`reading the CI again unlocks the approval once it is green (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await mockApi(page, { admin: true });
+      const { readings } = await mockDeliverables(page, { items: waitingForCi(), ci: "success" });
+      await page.goto(`/deliverables/${LOCKED}`);
+      const approve = page.getByRole("button", { name: "Valider l'étape" });
+      await expect(approve).toBeDisabled();
+      await page.getByRole("button", { name: "Relire la CI" }).click();
+      await expect(page.getByText("CI verte", { exact: true })).toBeVisible();
+      await expect(page.getByText("CI relue : l'état affiché est à jour.")).toBeVisible();
+      await expect(approve).toBeEnabled();
+      expect(readings).toEqual([LOCKED]);
+      await expectAccessible(page);
+    });
+  }
+
+  test("a CI that is still not green keeps the approval locked", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockDeliverables(page, { items: waitingForCi() });
+    await page.goto(`/deliverables/${LOCKED}`);
+    await page.getByRole("button", { name: "Relire la CI" }).click();
+    await expect(page.getByText("CI relue : 1 PR encore en cours ou impossible à vérifier.")).toBeVisible();
+    await expect(page.getByText("CI non vérifiée")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Valider l'étape" })).toBeDisabled();
+  });
+
+  test("a failed reading says so and keeps the last known state", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockDeliverables(page, { items: waitingForCi(), ci: 500 });
+    await page.goto(`/deliverables/${LOCKED}`);
+    const read = page.getByRole("button", { name: "Relire la CI" });
+    await read.click();
+    await expect(page.getByRole("alert")).toContainText("La CI n'a pas pu être relue");
+    await expect(page.getByText("CI non vérifiée")).toBeVisible();
+    await expect(read).toBeEnabled();
+  });
+
+  test("there is nothing to read again without a pull request or once accepted", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockDeliverables(page);
+    for (const id of [READY, ACCEPTED]) {
+      await page.goto(`/deliverables/${id}`);
+      await expect(page.getByRole("region", { name: "Pull requests & preuves CI" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Relire la CI" })).toHaveCount(0);
+    }
+  });
+
   test("approves step by step until the deliverable is accepted", async ({ page }) => {
     await mockApi(page, { admin: true });
     const { decisions } = await mockDeliverables(page);
@@ -128,6 +179,9 @@ test.describe("Livrables (écrans 04 et 25)", () => {
     await page.goto(`/deliverables/${READY}`);
     await expect(page.getByText("La décision revient à un relecteur ou à un administrateur du produit.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Valider l'étape" })).toHaveCount(0);
+    // Reading the CI again only needs access to the product.
+    await page.goto(`/deliverables/${LOCKED}`);
+    await expect(page.getByRole("button", { name: "Relire la CI" })).toBeVisible();
   });
 
   test("an accepted deliverable shows who decided", async ({ page }) => {

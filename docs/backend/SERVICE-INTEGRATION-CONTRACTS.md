@@ -30,5 +30,5 @@ Contrats que Studio consomme ou consommera, tels que lus dans les dépôts des s
 
 - Réponse : `{ status: "ok", repository, number, headSha, ci }`, ou `{ status: "denied" | "unavailable" | "invalid" }`.
 - `headSha` : commit de tête actuel de la PR (40 caractères), dont `ci` donne l'état.
-- `ci` : `success` si au moins un contrôle existe et que tous ceux du commit (check runs et statuts) ont réussi ; `failure` si l'un a échoué ; sinon `pending`, y compris sans aucun contrôle ou si la liste est tronquée.
+- `ci` : `success` si au moins un contrôle du commit (check runs et statuts) a réussi et qu'aucun n'a échoué ni n'est en cours, les contrôles ignorés ou neutres ne comptant pas ; `failure` si l'un a échoué ou a été annulé ; sinon `pending`, y compris sans aucun contrôle ou si la liste est tronquée.
 - AppFactory décide des dépôts lisibles (liste fixe) et utilise un jeton limité au dépôt, en lecture seule. Studio ne reçoit ni jeton ni réponse GitHub brute.

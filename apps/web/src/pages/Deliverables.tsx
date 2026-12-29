@@ -1,7 +1,7 @@
 import type { Me } from "@trigenys/studio-contracts";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
-import { type Deliverable, refusalText, useDeliverable, useDeliverables, useValidateDeliverable } from "../api/deliverables";
+import { type Deliverable, refusalText, useDeliverable, useDeliverables, useRefreshDeliverableCi, useValidateDeliverable } from "../api/deliverables";
 import { useProducts } from "../api/queries";
 import { formatDay } from "../components/DemoKit";
 import { type BadgeTone, type DataColumn, DataTable, EmptyState, ErrorState, KeyValueList, PageHeader, Panel, SkeletonStack, StatusBadge } from "../components/ui";
@@ -140,6 +140,59 @@ function DecisionForm({ d }: { d: Deliverable }) {
   );
 }
 
+/** Pull requests and their CI, read again on demand; an accepted deliverable keeps its evidence as it was. */
+function PullRequestsPanel({ d }: { d: Deliverable }) {
+  const refresh = useRefreshDeliverableCi(d.id);
+  const unverified = d.pullRequests.filter((p) => p.ci === "pending").length;
+  const readable = d.pullRequests.length > 0 && d.status !== "accepted";
+  return (
+    <Panel
+      title="Pull requests & preuves CI"
+      meta={d.pullRequests.length}
+      action={
+        readable ? (
+          <button type="button" className="btn btn-sm" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+            {refresh.isPending ? "Lecture…" : "Relire la CI"}
+          </button>
+        ) : undefined
+      }
+    >
+      {d.pullRequests.length === 0 ? (
+        <p className="muted">Aucune pull request rattachée.</p>
+      ) : (
+        <KeyValueList
+          items={d.pullRequests.map((p) => ({
+            label: (
+              <>
+                <a className="demo-mono" href={`https://github.com/${p.repository}/pull/${p.number}`} target="_blank" rel="noreferrer">
+                  {p.repository}#{p.number}
+                </a>{" "}
+                {p.title}
+              </>
+            ),
+            value: CI[p.ci].label,
+            tone: CI[p.ci].tone,
+          }))}
+        />
+      )}
+      {readable ? (
+        <p className="muted" role="status">
+          {refresh.isSuccess
+            ? unverified > 0
+              ? `CI relue : ${unverified} PR encore en cours ou impossible à vérifier.`
+              : "CI relue : l'état affiché est à jour."
+            : null}
+        </p>
+      ) : null}
+      {refresh.isError ? (
+        <p className="demo-notice" role="alert">
+          La CI n'a pas pu être relue : {refresh.error.message}
+        </p>
+      ) : null}
+    </Panel>
+  );
+}
+
 export function DeliverablePage({ me }: { me: Me }) {
   const { id = "" } = useParams();
   const query = useDeliverable(id);
@@ -186,26 +239,7 @@ export function DeliverablePage({ me }: { me: Me }) {
               ))}
             </ul>
           </Panel>
-          <Panel title="Pull requests & preuves CI" meta={d.pullRequests.length}>
-            {d.pullRequests.length === 0 ? (
-              <p className="muted">Aucune pull request rattachée.</p>
-            ) : (
-              <KeyValueList
-                items={d.pullRequests.map((p) => ({
-                  label: (
-                    <>
-                      <a className="demo-mono" href={`https://github.com/${p.repository}/pull/${p.number}`} target="_blank" rel="noreferrer">
-                        {p.repository}#{p.number}
-                      </a>{" "}
-                      {p.title}
-                    </>
-                  ),
-                  value: CI[p.ci].label,
-                  tone: CI[p.ci].tone,
-                }))}
-              />
-            )}
-          </Panel>
+          <PullRequestsPanel key={d.id} d={d} />
         </div>
         <div className="demo-stack">
           {d.status === "in_review" && reviewer ? <DecisionForm d={d} /> : null}

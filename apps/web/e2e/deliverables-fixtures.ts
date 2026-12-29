@@ -65,15 +65,17 @@ export const deliverables = (): Deliverable[] => [
 
 /**
  * Overrides the empty GET /deliverables of api-mock (register after mockApi) and keeps
- * decisions across refetches, like the Worker. `refuse` answers every decision with that problem.
+ * decisions across refetches, like the Worker. `refuse` answers every decision with that problem;
+ * `ci` is what reading the CI again finds, or the status of a failed reading.
  */
 export async function mockDeliverables(
   page: Page,
-  { items = deliverables(), status = 200, refuse }: { items?: Deliverable[]; status?: number; refuse?: { status: number; title: string } } = {},
+  { items = deliverables(), status = 200, refuse, ci = "pending" }: { items?: Deliverable[]; status?: number; refuse?: { status: number; title: string }; ci?: Deliverable["pullRequests"][number]["ci"] | number } = {},
 ) {
   const state = structuredClone(items);
   const lists: URL[] = [];
   const decisions: { body: ValidateDeliverable; key: string | undefined }[] = [];
+  const readings: string[] = [];
   const problem = (route: Route, code: number, title: string) =>
     route.fulfill({ status: code, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title, status: code }) });
 
@@ -110,5 +112,15 @@ export async function mockDeliverables(
     else if (d.validations.every((v) => v.outcome === "approved")) d.status = "accepted";
     return route.fulfill({ json: d });
   });
-  return { lists, decisions };
+  await page.route(/\/deliverables\/[^/?]+\/ci$/, (route) => {
+    const id = route.request().url().split("/").at(-2)!;
+    readings.push(id);
+    if (typeof ci === "number") return problem(route, ci, "Unavailable");
+    const d = state.find((x) => x.id === id);
+    if (!d) return problem(route, 404, "Not found");
+    for (const p of d.pullRequests) p.ci = ci;
+    d.ready = d.criteria.every((c) => c.met) && d.pullRequests.every((p) => p.ci === "success");
+    return route.fulfill({ json: d });
+  });
+  return { lists, decisions, readings };
 }

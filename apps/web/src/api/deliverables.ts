@@ -3,7 +3,7 @@ import type { components } from "@trigenys/studio-contracts";
 import { type ApiError, api, idempotencyKey, unwrap } from "./client";
 import { nextCursor, type PageCursor } from "./cursor";
 
-// Screens 04 (tab) and 25: GET /deliverables, GET /deliverables/{id}, POST /deliverables/{id}/validate.
+// Screens 04 (tab) and 25: GET /deliverables, GET /deliverables/{id}, POST /deliverables/{id}/validate and /ci.
 
 export type Deliverable = components["schemas"]["Deliverable"];
 export type ValidateDeliverable = components["schemas"]["ValidateDeliverable"];
@@ -41,6 +41,19 @@ export function useValidateDeliverable(id: string) {
     onSuccess: (d) => qc.setQueryData(keys.detail(id), d),
     // Refusals (409) mean the page is out of date: reload it as well.
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.all }),
+  });
+}
+
+/** Has the Worker read the CI of the attached pull requests again; the evidence revision does not change. */
+export function useRefreshDeliverableCi(id: string) {
+  const qc = useQueryClient();
+  return useMutation<Deliverable, ApiError, void>({
+    mutationFn: async () => unwrap(await api.POST("/deliverables/{id}/ci", { params: { path: { id } } })),
+    onSuccess: (d) => {
+      qc.setQueryData(keys.detail(id), d);
+      // The lists carry `ready` too.
+      void qc.invalidateQueries({ queryKey: [...keys.all, "list"] });
+    },
   });
 }
 
