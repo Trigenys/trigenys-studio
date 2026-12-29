@@ -7410,7 +7410,7 @@ export interface paths {
         };
         /**
          * Approvals across products: those the caller can decide, or those already decided
-         * @description `pending`: tasks awaiting approval on products where the caller is a reviewer or an admin, by due date. `decided`: decisions on every product the caller can read, newest first; page with `before` = the last `at` received. Decide with `POST /tasks/{id}/approvals`.
+         * @description `pending`: tasks awaiting approval on products where the caller is a reviewer or an admin, by due date. `decided`: decisions on every product the caller can read, newest first; page with `before` and `beforeId` = the `at` and `id` of the last item received. Decide with `POST /tasks/{id}/approvals`.
          */
         get: {
             parameters: {
@@ -7418,6 +7418,8 @@ export interface paths {
                     state?: "pending" | "decided";
                     /** @description Only with state=decided */
                     before?: string;
+                    /** @description With before: keeps decisions sharing that timestamp */
+                    beforeId?: string;
                     limit?: number;
                 };
                 header?: never;
@@ -7591,7 +7593,7 @@ export interface paths {
         };
         /**
          * Finished runs of the scheduled jobs, newest first (global admin)
-         * @description Recorded since this route exists and kept 14 days. A run skipped by configuration is not recorded. Page with `before` = the last `startedAt` received.
+         * @description Recorded since this route exists and kept 14 days. A run skipped by configuration is not recorded. Page with `before` and `beforeId` = the `startedAt` and `id` of the last run received.
          */
         get: {
             parameters: {
@@ -7599,6 +7601,8 @@ export interface paths {
                     key?: string;
                     outcome?: "success" | "failure";
                     before?: string;
+                    /** @description With before: keeps runs sharing that timestamp */
+                    beforeId?: string;
                     limit?: number;
                 };
                 header?: never;
