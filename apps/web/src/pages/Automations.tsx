@@ -1,8 +1,8 @@
 import type { Me } from "@trigenys/studio-contracts";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 import { CONNECTORS } from "../api/governance";
-import { JOB_STATE, attention, jobMeta, relativeTime, scheduleLabel, useAutomations, type Automation } from "../api/ai-ops";
+import { JOB_STATE, attention, jobMeta, relativeTime, scheduleLabel, useAutomationRuns, useAutomations, type Automation, type AutomationRun } from "../api/ai-ops";
 import { ChevronRightIcon, WorkflowIcon } from "../components/icons";
 import { getPermissions } from "../components/shell/nav-config";
 import { UrlTabs } from "../components/DemoKit";
@@ -107,10 +107,7 @@ export function AutomationsPage({ me }: { me: Me }) {
                   tab === "runs" ? (
                     <>
                       <DataTable ariaLabel="Dernier effet de chaque tâche" columns={RUN_COLUMNS} rows={sortJobs(jobs.data)} rowKey={(j) => j.key} stackable />
-                      <p className="auto-note">
-                        Studio ne connaît que le dernier effet de chaque tâche. L'historique détaillé des exécutions (durée, résultat, journal) n'est pas encore
-                        exposé par l'API.
-                      </p>
+                      <RunHistory jobs={jobs.data} />
                     </>
                   ) : null,
               },
@@ -123,6 +120,92 @@ export function AutomationsPage({ me }: { me: Me }) {
         {selected ? <Inspector job={selected} /> : null}
       </Drawer>
     </article>
+  );
+}
+
+const OUTCOME: Record<AutomationRun["outcome"], { label: string; tone: "success" | "danger" }> = {
+  success: { label: "Réussie", tone: "success" },
+  failure: { label: "Échec", tone: "danger" },
+};
+
+const durationLabel = (ms: number) => (ms < 1000 ? `${ms} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1).replace(".", ",")} s` : `${Math.round(ms / 60_000)} min`);
+
+/** GET /automations/runs: every finished run of the last 14 days, filtered in the URL. */
+function RunHistory({ jobs }: { jobs: readonly Automation[] }) {
+  const [params, setParams] = useSearchParams();
+  const key = params.get("runKey") ?? "";
+  const outcomeParam = params.get("outcome");
+  const outcome = outcomeParam === "success" || outcomeParam === "failure" ? outcomeParam : undefined;
+  const runs = useAutomationRuns({ key: key || undefined, outcome });
+  const rows = useMemo(() => (runs.data?.pages ?? []).flat(), [runs.data]);
+  const ids = useId();
+  const labelOf = (run: AutomationRun) => {
+    const job = jobs.find((j) => j.key === run.key);
+    return job ? jobMeta(job).label : run.label;
+  };
+  const set = (name: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setParams(next, { replace: true });
+  };
+  const columns: DataColumn<AutomationRun>[] = [
+    {
+      id: "startedAt",
+      header: "Début",
+      render: (r) => (
+        <time dateTime={r.startedAt} title={stampFmt.format(new Date(r.startedAt))}>
+          {relativeTime(r.startedAt)}
+        </time>
+      ),
+    },
+    { id: "label", header: "Tâche", render: (r) => <strong>{labelOf(r)}</strong> },
+    { id: "duration", header: "Durée", render: (r) => <span className="ds-mono">{durationLabel(r.durationMs)}</span> },
+    { id: "outcome", header: "Résultat", render: (r) => <StatusBadge tone={OUTCOME[r.outcome].tone}>{OUTCOME[r.outcome].label}</StatusBadge> },
+    { id: "error", header: "Erreur", render: (r) => (r.error ? <span className="auto-run-error">{r.error}</span> : <span className="muted">Aucune</span>) },
+  ];
+  return (
+    <section className="auto-runs" aria-labelledby={`${ids}-title`}>
+      <h2 id={`${ids}-title`} className="auto-runs-title">
+        Historique des exécutions
+      </h2>
+      <div className="auto-runs-filters">
+        <div className="set-field">
+          <label htmlFor={`${ids}-key`}>Tâche</label>
+          <select id={`${ids}-key`} value={key} onChange={(e) => set("runKey", e.target.value)}>
+            <option value="">Toutes</option>
+            {sortJobs(jobs).map((j) => (
+              <option key={j.key} value={j.key}>
+                {jobMeta(j).label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="set-field">
+          <label htmlFor={`${ids}-outcome`}>Résultat</label>
+          <select id={`${ids}-outcome`} value={outcome ?? ""} onChange={(e) => set("outcome", e.target.value)}>
+            <option value="">Tous</option>
+            <option value="success">Réussies</option>
+            <option value="failure">Échecs</option>
+          </select>
+        </div>
+      </div>
+      {runs.isPending ? <SkeletonStack rows={4} label="Chargement des exécutions" /> : null}
+      {runs.isError ? <ErrorState error={runs.error} retry={() => void runs.refetch()} /> : null}
+      {runs.isSuccess && rows.length === 0 ? (
+        <EmptyState
+          title="Aucune exécution enregistrée"
+          description={key || outcome ? "Aucune exécution ne correspond à ces filtres." : "Les exécutions sont enregistrées depuis peu et conservées 14 jours."}
+        />
+      ) : null}
+      {rows.length > 0 ? <DataTable ariaLabel="Exécutions terminées" columns={columns} rows={rows} rowKey={(r) => r.id} stackable /> : null}
+      {runs.hasNextPage ? (
+        <button type="button" className="btn btn-sm auto-runs-more" disabled={runs.isFetchingNextPage} onClick={() => void runs.fetchNextPage()}>
+          {runs.isFetchingNextPage ? "Chargement…" : "Afficher les exécutions plus anciennes"}
+        </button>
+      ) : null}
+      <p className="auto-note">Chaque exécution terminée est conservée 14 jours. Une tâche ignorée par configuration n'est pas enregistrée.</p>
+    </section>
   );
 }
 

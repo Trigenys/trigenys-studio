@@ -194,3 +194,43 @@ export async function mockAutomations(page: Page, jobs: Automation[] = automatio
       : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(jobs) }),
   );
 }
+
+type AutomationRun = components["schemas"]["AutomationRun"];
+
+function run(index: number, key: string, label: string, startedMinAgo: number, durationMs: number, error: string | null = null): AutomationRun {
+  const startedAt = ago(startedMinAgo * MIN);
+  return {
+    id: `a0000001-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    key,
+    label,
+    startedAt,
+    finishedAt: new Date(Date.parse(startedAt) + durationMs).toISOString(),
+    durationMs,
+    outcome: error === null ? "success" : "failure",
+    error,
+  };
+}
+
+/** Newest first, like the Worker returns them: three jobs, one failure. */
+export const automationRuns = (): AutomationRun[] => [
+  run(1, "alerts.reconcile", "Alerts reconcile", 2, 340),
+  run(2, "publishing.dispatch", "Publishing queue", 6, 1_820),
+  run(3, "alerts.reconcile", "Alerts reconcile", 7, 290),
+  run(4, "metrics.refresh", "Verified metrics", 40, 61_000, "Provider timed out after 60 s"),
+];
+
+/** Applies the key, outcome, (before, beforeId) and limit filters; returns the requested URLs. */
+export async function mockAutomationRuns(page: Page, runs: AutomationRun[] = automationRuns()) {
+  const requests: URL[] = [];
+  await page.route(/\/automations\/runs(\?.*)?$/, (route) => {
+    if (route.request().resourceType() === "document") return route.continue();
+    const url = new URL(route.request().url());
+    requests.push(url);
+    const { key, outcome, before, beforeId, limit } = Object.fromEntries(url.searchParams);
+    const rows = runs
+      .filter((r) => (!key || r.key === key) && (!outcome || r.outcome === outcome) && (!before || r.startedAt < before || (!!beforeId && r.startedAt === before && r.id < beforeId)))
+      .slice(0, Number(limit ?? 50));
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) });
+  });
+  return requests;
+}

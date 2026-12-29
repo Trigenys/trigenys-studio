@@ -3513,6 +3513,8 @@
 .dec-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .dec-card { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .dec-main { display: grid; gap: 2px; min-width: 0; }
+.dec-card > :not(.dec-main) { justify-self: start; }
+.dec-card > .btn { grid-column: -2 / -1; }
 .dec-meta { font-size: 0.75rem; color: var(--muted); }
 .dec-title { font-size: 0.9375rem; }
 .dec-detail { font-size: 0.8125rem; color: var(--muted); }
@@ -3584,3 +3586,10 @@
 .rm-kanban .crm-card { font-size: 0.875rem; }
 .demo-tab-note { margin: 0 0 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--muted); }
 @media (max-width: 900px) { .rm-kanban { grid-template-columns: minmax(0, 1fr); } }
+.dec-more { justify-self: start; margin-top: 12px; }
+.auto-runs { display: grid; gap: 12px; margin-top: var(--section-gap, 24px); }
+.auto-runs-title { margin: 0; font-size: 1rem; }
+.auto-runs-filters { display: flex; flex-wrap: wrap; gap: 12px 20px; }
+.auto-runs-filters .set-field { min-width: min(100%, 220px); }
+.auto-runs-more { justify-self: start; }
+.auto-run-error { color: var(--danger); font-size: 0.8125rem; overflow-wrap: anywhere; }

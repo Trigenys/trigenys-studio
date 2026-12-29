@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { components } from "@trigenys/studio-contracts";
 import { type ApiError, api, unwrap } from "./client";
 
@@ -21,6 +21,45 @@ export function useInbox(enabled = true) {
     refetchOnWindowFocus: true,
     queryFn: async () => unwrap(await api.GET("/inbox", { params: { query: { limit: 200 } } })),
   });
+}
+
+/** Mark items read in the cached inbox, so the dot and the counter react at once. */
+function patchRead(inbox: Inbox | undefined, read: (item: InboxItem) => boolean): Inbox | undefined {
+  if (!inbox) return inbox;
+  const at = new Date().toISOString();
+  const items = inbox.items.map((i) => (!i.read && read(i) ? { ...i, read: true, readAt: at } : i));
+  return { ...inbox, items, unread: items.filter((i) => !i.read).length };
+}
+
+function useReadMutation<V>(call: (vars: V) => Promise<unknown>, read: (vars: V) => (item: InboxItem) => boolean) {
+  const qc = useQueryClient();
+  return useMutation<unknown, ApiError, V, { before?: Inbox }>({
+    mutationFn: call,
+    onMutate: async (vars) => {
+      await qc.cancelQueries({ queryKey: INBOX_KEY });
+      const before = qc.getQueryData<Inbox>(INBOX_KEY);
+      qc.setQueryData<Inbox | undefined>(INBOX_KEY, (inbox) => patchRead(inbox, read(vars)));
+      return { before };
+    },
+    onError: (_e, _v, ctx) => qc.setQueryData(INBOX_KEY, ctx?.before),
+    onSettled: () => qc.invalidateQueries({ queryKey: INBOX_KEY }),
+  });
+}
+
+/** POST /inbox/{id}/read: a personal marker; the item still leaves only when handled. */
+export function useMarkInboxRead() {
+  return useReadMutation<string>(
+    async (id) => unwrap(await api.POST("/inbox/{id}/read", { params: { path: { id } } })),
+    (id) => (item) => item.id === id,
+  );
+}
+
+/** POST /inbox/read-all, for one kind or the whole inbox (idempotent). */
+export function useMarkAllInboxRead() {
+  return useReadMutation<InboxKind | null>(
+    async (kind) => unwrap(await api.POST("/inbox/read-all", { params: { query: kind ? { kind } : {} } })),
+    (kind) => (item) => !kind || item.kind === kind,
+  );
 }
 
 export const INBOX_KINDS: readonly {

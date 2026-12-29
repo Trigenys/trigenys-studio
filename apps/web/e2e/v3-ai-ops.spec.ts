@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { mockAiOps, mockAutomations } from "./ai-ops-fixtures";
+import { automationRuns, mockAiOps, mockAutomationRuns, mockAutomations } from "./ai-ops-fixtures";
 import { mockApi } from "./api-mock";
 
 async function seriousViolations(page: Page) {
@@ -180,6 +180,53 @@ test.describe("Automatisations (écran 11)", () => {
 
     await page.goto("/automations?job=workflows.probe");
     await expect(page.getByRole("dialog", { name: "Pré-vol des workflows" })).toContainText("aucune écriture");
+  });
+
+  test("the run history lists finished runs and filters them in the URL", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockAutomations(page);
+    const requests = await mockAutomationRuns(page);
+    await page.goto("/automations?tab=runs");
+    const rows = page.getByRole("table", { name: "Exécutions terminées" }).getByRole("row");
+    await expect(rows).toHaveCount(5);
+    await expect(rows.nth(1)).toContainText("Rapprochement des alertes");
+    await expect(rows.nth(1)).toContainText("340 ms");
+    await expect(rows.nth(2)).toContainText("1,8 s");
+    expect(await seriousViolations(page)).toEqual([]);
+
+    const history = page.getByRole("region", { name: "Historique des exécutions" });
+    await history.getByLabel("Résultat").selectOption("failure");
+    await expect(page).toHaveURL(/outcome=failure/);
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1)).toContainText("Provider timed out after 60 s");
+    expect(requests.at(-1)!.searchParams.get("outcome")).toBe("failure");
+
+    await history.getByLabel("Tâche").selectOption("alerts.reconcile");
+    await expect(page).toHaveURL(/runKey=alerts\.reconcile/);
+    await expect(page.getByText("Aucune exécution ne correspond à ces filtres.")).toBeVisible();
+    await history.getByLabel("Résultat").selectOption("");
+    await expect(rows).toHaveCount(3);
+  });
+
+  test("older runs load page by page, from the oldest one shown", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockAutomations(page);
+    const template = automationRuns()[0]!;
+    const now = Date.now();
+    const all = Array.from({ length: 52 }, (_, i) => ({
+      ...template,
+      id: `a0000002-0000-4000-8000-${String(999 - i).padStart(12, "0")}`,
+      // The last row of page one and the first of page two share a timestamp.
+      startedAt: new Date(now - (i === 50 ? i : i + 1) * 300_000).toISOString(),
+    }));
+    const requests = await mockAutomationRuns(page, all);
+    await page.goto("/automations?tab=runs");
+    const rows = page.getByRole("table", { name: "Exécutions terminées" }).getByRole("row");
+    await expect(rows).toHaveCount(51);
+    await page.getByRole("button", { name: "Afficher les exécutions plus anciennes" }).click();
+    await expect(rows).toHaveCount(53);
+    expect(requests.at(-1)!.searchParams.get("before")).toBe(all[49]!.startedAt);
+    expect(requests.at(-1)!.searchParams.get("beforeId")).toBe(all[49]!.id);
   });
 
   test("has no serious accessibility violation, in light and dark", async ({ page }) => {

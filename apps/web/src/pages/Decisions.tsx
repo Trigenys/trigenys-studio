@@ -1,51 +1,54 @@
-import type { Me } from "@trigenys/studio-contracts";
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useAuditEvents } from "../api/governance";
-import { sinceLabel, useInbox } from "../api/inbox";
+import { type ApprovalQueueItem, useDecidedApprovals, usePendingApprovals } from "../api/approvals";
+import { sinceLabel } from "../api/inbox";
 import { useProducts } from "../api/queries";
-import { getPermissions } from "../components/shell/nav-config";
 import { EmptyState, ErrorState, PageHeader, SkeletonStack, StatusBadge, Tabs } from "../components/ui";
 
 // Screen 21 « Décisions & approbations »: what waits on a decision, and what was decided.
-// Pending = the caller's approval items from the inbox; decided = approve/reject audit events
-// (the audit log is admin-only, so other members only see the pending tab populated).
+// Both come from GET /approvals: pending = what the caller can decide (reviewer or admin),
+// decided = decisions on every product the caller can read, newest first.
 
-const DECISION = { "task.approve": { label: "Approuvé", tone: "success" }, "task.reject": { label: "Refusé", tone: "danger" } } as const;
-type DecisionAction = keyof typeof DECISION;
-const isDecision = (a: string): a is DecisionAction => a in DECISION;
+const DECISION = {
+  approved: { label: "Approuvé", tone: "success" },
+  rejected: { label: "Refusé", tone: "danger" },
+} as const;
 
-export function DecisionsPage({ me }: { me: Me }) {
-  const admin = getPermissions(me).roadmapAdmin;
+const dueFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
+
+function dueBadge(dueAt: string | null) {
+  if (!dueAt) return <StatusBadge tone="warn">À décider</StatusBadge>;
+  const late = new Date(dueAt).getTime() < Date.now();
+  return <StatusBadge tone={late ? "danger" : "warn"}>{late ? "En retard" : `Avant le ${dueFmt.format(new Date(dueAt))}`}</StatusBadge>;
+}
+
+export function DecisionsPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "done" ? "done" : "pending";
-  const inbox = useInbox();
+  const pending = usePendingApprovals();
+  const decided = useDecidedApprovals(tab === "done");
   const products = useProducts();
-  const audit = useAuditEvents({ action: "task." }, admin);
   const productName = (id: string) => products.data?.find((p) => p.id === id)?.name ?? id;
+  const decidedItems = useMemo(() => (decided.data?.pages ?? []).flat(), [decided.data]);
 
-  const pending = useMemo(() => (inbox.data?.items ?? []).filter((i) => i.kind === "approval"), [inbox.data]);
-  const decided = useMemo(() => (audit.data?.pages ?? []).flatMap((p) => p.items).filter((e) => e.outcome === "allowed" && isDecision(e.action)), [audit.data]);
-
-  const pendingPanel = inbox.isPending ? (
+  const pendingPanel = pending.isPending ? (
     <SkeletonStack rows={4} label="Chargement des approbations" />
-  ) : inbox.isError ? (
-    <ErrorState error={inbox.error} retry={() => void inbox.refetch()} />
-  ) : pending.length === 0 ? (
+  ) : pending.isError ? (
+    <ErrorState error={pending.error} retry={() => void pending.refetch()} />
+  ) : pending.data.length === 0 ? (
     <EmptyState title="Aucune décision en attente" description="Les contenus qui attendent votre approbation apparaîtront ici." />
   ) : (
     <ul className="dec-list" aria-label="Décisions en attente">
-      {pending.map((i) => (
-        <li key={i.id} className="dec-card">
+      {pending.data.map((a) => (
+        <li key={a.id} className="dec-card">
           <div className="dec-main">
             <span className="dec-meta">
-              {productName(i.productId)} · {sinceLabel(i.at)}
+              {productName(a.productId)} · soumis {sinceLabel(a.at)}
             </span>
-            <strong className="dec-title">{i.title}</strong>
-            <span className="dec-detail">{i.detail}</span>
+            <strong className="dec-title">{a.taskTitle}</strong>
           </div>
-          <StatusBadge tone={i.priority === "p1" ? "danger" : "warn"}>{i.priority === "p1" ? "Urgent" : "À décider"}</StatusBadge>
-          <Link className="btn btn-primary btn-sm" to={`/tasks/${i.taskId}`}>
+          {dueBadge(a.dueAt)}
+          <Link className="btn btn-primary btn-sm" to={`/tasks/${a.taskId}`}>
             Décider
           </Link>
         </li>
@@ -53,36 +56,25 @@ export function DecisionsPage({ me }: { me: Me }) {
     </ul>
   );
 
-  const donePanel = !admin ? (
-    <EmptyState title="Historique réservé aux administrateurs" description="Le journal des décisions s'appuie sur le journal d'audit." />
-  ) : audit.isPending ? (
+  const donePanel = decided.isPending ? (
     <SkeletonStack rows={4} label="Chargement des décisions" />
-  ) : audit.isError ? (
-    <ErrorState error={audit.error} retry={() => void audit.refetch()} />
-  ) : decided.length === 0 ? (
+  ) : decided.isError ? (
+    <ErrorState error={decided.error} retry={() => void decided.refetch()} />
+  ) : decidedItems.length === 0 ? (
     <EmptyState title="Aucune décision actée" description="Les approbations et refus apparaîtront ici avec leur auteur." />
   ) : (
-    <ul className="dec-list" aria-label="Décisions actées">
-      {decided.map((e) => {
-        const d = DECISION[e.action as DecisionAction];
-        return (
-          <li key={e.id} className="dec-card">
-            <div className="dec-main">
-              <span className="dec-meta">
-                {e.actor?.name ?? e.actor?.email ?? "Système"} · {sinceLabel(e.at)}
-              </span>
-              <strong className="dec-title">{typeof e.details?.title === "string" ? e.details.title : `Tâche ${e.resourceId?.slice(0, 8) ?? ""}`}</strong>
-            </div>
-            <StatusBadge tone={d.tone}>{d.label}</StatusBadge>
-            {e.resourceId ? (
-              <Link className="btn btn-sm" to={`/tasks/${e.resourceId}`}>
-                Ouvrir
-              </Link>
-            ) : null}
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className="dec-list" aria-label="Décisions actées">
+        {decidedItems.map((a) => (
+          <DecidedCard key={a.id} item={a} productName={productName(a.productId)} />
+        ))}
+      </ul>
+      {decided.hasNextPage ? (
+        <button type="button" className="btn btn-sm dec-more" disabled={decided.isFetchingNextPage} onClick={() => void decided.fetchNextPage()}>
+          {decided.isFetchingNextPage ? "Chargement…" : "Afficher les décisions plus anciennes"}
+        </button>
+      ) : null}
+    </>
   );
 
   return (
@@ -101,10 +93,29 @@ export function DecisionsPage({ me }: { me: Me }) {
           setParams(next, { replace: true });
         }}
         tabs={[
-          { id: "pending", label: "En attente", badge: pending.length || undefined, content: pendingPanel },
+          { id: "pending", label: "En attente", badge: pending.data?.length || undefined, content: pendingPanel },
           { id: "done", label: "Décisions actées", content: donePanel },
         ]}
       />
     </section>
+  );
+}
+
+function DecidedCard({ item, productName }: { item: ApprovalQueueItem; productName: string }) {
+  const d = item.decision ? DECISION[item.decision] : null;
+  return (
+    <li className="dec-card">
+      <div className="dec-main">
+        <span className="dec-meta">
+          {productName} · {item.decidedBy?.name ?? "Auteur inconnu"} · {sinceLabel(item.at)}
+        </span>
+        <strong className="dec-title">{item.taskTitle}</strong>
+        {item.comment ? <span className="dec-detail">« {item.comment} »</span> : null}
+      </div>
+      {d ? <StatusBadge tone={d.tone}>{d.label}</StatusBadge> : <span />}
+      <Link className="btn btn-sm" to={`/tasks/${item.taskId}`}>
+        Ouvrir
+      </Link>
+    </li>
   );
 }
