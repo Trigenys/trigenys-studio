@@ -1,3 +1,4 @@
+import { DependenciesTab, WorkspaceTab } from "./RoadmapsDemo";
 import type { Me, RoadmapSnapshot } from "@trigenys/studio-contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -28,7 +29,7 @@ const HEALTH: Record<PortfolioHealth["health"], { label: string; tone: BadgeTone
   ok: { label: "Sain", tone: "success", hint: "Aucun retard ni incident" },
 };
 const HEALTH_ORDER = ["at_risk", "watch", "ok"] as const;
-const TABS = ["phases", "kanban", "planning", "backlog", "portfolio"] as const;
+const TABS = ["phases", "kanban", "planning", "backlog", "portfolio", "dependencies", "workspace"] as const;
 type TabId = (typeof TABS)[number];
 
 const norm = (s: string) => s.toLocaleLowerCase("fr");
@@ -432,18 +433,21 @@ function PortfolioTab({ roadmaps }: { roadmaps: RoadmapSnapshot[] }) {
   const [params, setParams] = useSearchParams();
   const rawType = params.get("type");
   const typeFilter: TypeFilter = rawType === "none" || PRODUCT_TYPES.some((t) => t.id === rawType) ? (rawType as TypeFilter) : "all";
-  const setType = (t: TypeFilter) => {
+  const healthFilter = HEALTH_ORDER.find((h) => h === params.get("health")) ?? "all";
+  const setFilter = (key: "type" | "health", value: string) => {
     const next = new URLSearchParams(params);
-    if (t === "all") next.delete("type");
-    else next.set("type", t);
+    if (value === "all") next.delete(key);
+    else next.set(key, value);
     setParams(next, { replace: true });
   };
+  const setType = (t: TypeFilter) => setFilter("type", t);
   const all = health.data ?? [];
   const strata = [
     ...PRODUCT_TYPES.map((t) => ({ id: t.id as TypeFilter, label: t.label, n: all.filter((p) => p.type === t.id).length })),
     { id: "none" as TypeFilter, label: "Non classés", n: all.filter((p) => p.type === null).length },
   ].filter((s) => s.n > 0 || s.id === typeFilter);
-  const visible = typeFilter === "all" ? all : all.filter((p) => (typeFilter === "none" ? p.type === null : p.type === typeFilter));
+  const ofType = typeFilter === "all" ? all : all.filter((p) => (typeFilter === "none" ? p.type === null : p.type === typeFilter));
+  const visible = healthFilter === "all" ? ofType : ofType.filter((p) => p.health === healthFilter);
   const planningKey = roadmaps.map((r) => r.id + ":" + r.sourceCommit + ":" + r.planningState).join("|");
   const rank = (p: PortfolioHealth) => HEALTH_ORDER.indexOf(p.health);
   const ranked = [...visible].sort((a, b) => rank(a) - rank(b) || b.alerts.p1 - a.alerts.p1 || b.tasks.late - a.tasks.late);
@@ -480,8 +484,20 @@ function PortfolioTab({ roadmaps }: { roadmaps: RoadmapSnapshot[] }) {
             ))}
           </div>
         ) : null}
+        {all.length > 0 ? (
+          <div className="product-filter pt-strata" role="group" aria-label="Santé">
+            <button type="button" className="chip-btn" aria-pressed={healthFilter === "all"} onClick={() => setFilter("health", "all")}>
+              Toutes ({ofType.length})
+            </button>
+            {HEALTH_ORDER.map((h) => (
+              <button key={h} type="button" className="chip-btn" aria-pressed={healthFilter === h} onClick={() => setFilter("health", h)}>
+                {HEALTH[h].label} ({ofType.filter((p) => p.health === h).length})
+              </button>
+            ))}
+          </div>
+        ) : null}
         {health.data?.length === 0 ? <EmptyState title="Aucun produit lisible" description="Votre périmètre ne contient aucun produit." /> : null}
-        {all.length > 0 && visible.length === 0 ? <p className="muted">Aucun produit dans cette typologie.</p> : null}
+        {all.length > 0 && visible.length === 0 ? <p className="muted">Aucun produit ne correspond à ces filtres.</p> : null}
         {ranked.length > 0 ? (
           <ul className="rm-cards" aria-label="Produits, du plus à risque au plus sain">
             {ranked.map((p) => (
@@ -565,6 +581,8 @@ export function RoadmapsPage({ me }: { me: Me }) {
                 content: <BacklogTab key={current.id} roadmap={current} userId={me.userId} />,
               },
               { id: "portfolio", label: "Portefeuille", content: <PortfolioTab roadmaps={list} /> },
+              { id: "dependencies", label: "Dépendances", content: tab === "dependencies" ? <DependenciesTab /> : null },
+              { id: "workspace", label: "Workspace produit", content: tab === "workspace" ? <WorkspaceTab /> : null },
             ]}
           />
         </>
