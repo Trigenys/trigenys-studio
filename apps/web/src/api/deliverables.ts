@@ -3,10 +3,11 @@ import type { components } from "@trigenys/studio-contracts";
 import { type ApiError, api, idempotencyKey, unwrap } from "./client";
 import { nextCursor, type PageCursor } from "./cursor";
 
-// Screens 04 (tab) and 25: GET /deliverables, GET /deliverables/{id}, POST /deliverables/{id}/validate and /ci.
+// Screens 04 (tab) and 25: GET /deliverables, GET /deliverables/{id}, POST /deliverables/{id}/validate, /request-changes and /ci.
 
 export type Deliverable = components["schemas"]["Deliverable"];
 export type ValidateDeliverable = components["schemas"]["ValidateDeliverable"];
+export type RequestChanges = components["schemas"]["RequestDeliverableChanges"];
 
 const PAGE_SIZE = 50;
 const keys = {
@@ -33,16 +34,26 @@ export function useDeliverable(id: string) {
   });
 }
 
-export function useValidateDeliverable(id: string) {
+/** One decision on a step. A refusal (409) means the page is out of date, so it is reloaded either way. */
+function useDecision<Body>(id: string, send: (body: Body) => Promise<Deliverable>) {
   const qc = useQueryClient();
-  return useMutation<Deliverable, ApiError, ValidateDeliverable>({
-    mutationFn: async (body) =>
-      unwrap(await api.POST("/deliverables/{id}/validate", { params: { path: { id } }, body, headers: idempotencyKey() })),
+  return useMutation<Deliverable, ApiError, Body>({
+    mutationFn: send,
     onSuccess: (d) => qc.setQueryData(keys.detail(id), d),
-    // Refusals (409) mean the page is out of date: reload it as well.
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.all }),
   });
 }
+
+export const useValidateDeliverable = (id: string) =>
+  useDecision<ValidateDeliverable>(id, async (body) =>
+    unwrap(await api.POST("/deliverables/{id}/validate", { params: { path: { id } }, body, headers: idempotencyKey() })),
+  );
+
+/** Sends the deliverable back with what must be corrected; it returns to review when its evidence changes. */
+export const useRequestChanges = (id: string) =>
+  useDecision<RequestChanges>(id, async (body) =>
+    unwrap(await api.POST("/deliverables/{id}/request-changes", { params: { path: { id } }, body, headers: idempotencyKey() })),
+  );
 
 /** Has the Worker read the CI of the attached pull requests again; the evidence revision does not change. */
 export function useRefreshDeliverableCi(id: string) {

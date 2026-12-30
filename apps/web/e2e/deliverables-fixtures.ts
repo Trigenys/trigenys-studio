@@ -3,6 +3,7 @@ import type { components } from "@trigenys/studio-contracts";
 
 type Deliverable = components["schemas"]["Deliverable"];
 type ValidateDeliverable = components["schemas"]["ValidateDeliverable"];
+type RequestChanges = components["schemas"]["RequestDeliverableChanges"];
 
 const at = (day: number) => new Date(Date.UTC(2026, 9, day, 9)).toISOString();
 const uuid = (n: number) => `de000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -74,7 +75,7 @@ export async function mockDeliverables(
 ) {
   const state = structuredClone(items);
   const lists: URL[] = [];
-  const decisions: { body: ValidateDeliverable; key: string | undefined }[] = [];
+  const decisions: { path: string; body: ValidateDeliverable | RequestChanges; key: string | undefined }[] = [];
   const readings: string[] = [];
   const problem = (route: Route, code: number, title: string) =>
     route.fulfill({ status: code, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title, status: code }) });
@@ -99,11 +100,15 @@ export async function mockDeliverables(
     const d = state.find((x) => x.id === id);
     return d ? route.fulfill({ json: d }) : problem(route, 404, "Not found");
   });
-  await page.route(/\/deliverables\/[^/?]+\/validate$/, (route) => {
-    const body = route.request().postDataJSON() as ValidateDeliverable;
-    decisions.push({ body, key: route.request().headers()["idempotency-key"] });
+  await page.route(/\/deliverables\/[^/?]+\/(validate|request-changes)$/, (route) => {
+    const [id, path] = route.request().url().split("/").slice(-2) as [string, string];
+    const sent = route.request().postDataJSON() as ValidateDeliverable | RequestChanges;
+    decisions.push({ path, body: sent, key: route.request().headers()["idempotency-key"] });
     if (refuse) return problem(route, refuse.status, refuse.title);
-    const d = state.find((x) => x.id === route.request().url().split("/").at(-2));
+    // Asking for corrections records the same decision as a rejection, and needs its comment.
+    if (path === "request-changes" && !sent.comment) return problem(route, 400, "Invalid request");
+    const body = { decision: "rejected" as const, ...sent };
+    const d = state.find((x) => x.id === id);
     const step = d?.validations.find((v) => v.step === body.step);
     if (!d || !step) return problem(route, 404, "Not found");
     if (body.decision === "approved" && !d.ready) return problem(route, 409, "Evidence incomplete");

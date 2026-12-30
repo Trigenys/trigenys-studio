@@ -68,11 +68,11 @@ test.describe("Livrables (écrans 04 et 25)", () => {
     await expect(page.getByRole("link", { name: "Trigenys/precis#87" })).toHaveAttribute("href", "https://github.com/Trigenys/precis/pull/87");
     await expect(page.getByRole("region", { name: "Métadonnées" })).toContainText("Non renseigné");
     await expect(page.getByRole("button", { name: "Valider l'étape" })).toBeDisabled();
-    // Refusing stays possible, with a reason.
-    const refuse = page.getByRole("button", { name: "Refuser" });
-    await expect(refuse).toBeDisabled();
+    // Asking for corrections stays possible, with a comment.
+    const corrections = page.getByRole("button", { name: "Demander des corrections" });
+    await expect(corrections).toBeDisabled();
     await page.getByLabel(/Commentaire/).fill("Restauration non testée.");
-    await expect(refuse).toBeEnabled();
+    await expect(corrections).toBeEnabled();
   });
 
   // Every criterion met: only the CI keeps the approval locked.
@@ -147,15 +147,16 @@ test.describe("Livrables (écrans 04 et 25)", () => {
     expect(decisions[0]!.key).not.toBe(decisions[1]!.key);
   });
 
-  test("a refusal carries its comment into the validation log", async ({ page }) => {
+  test("asked corrections carry their comment into the validation log", async ({ page }) => {
     await mockApi(page, { admin: true });
     const { decisions } = await mockDeliverables(page);
     await page.goto(`/deliverables/${LOCKED}`);
     await page.getByLabel(/Commentaire/).fill("  Restauration non testée. ");
-    await page.getByRole("button", { name: "Refuser" }).click();
-    await expect(page.getByText(/Livrable refusé : il repassera en revue/)).toBeVisible();
+    await page.getByRole("button", { name: "Demander des corrections" }).click();
+    await expect(page.getByText(/Corrections demandées : le livrable repassera en revue/)).toBeVisible();
     await expect(page.getByRole("region", { name: "Journal de validation" })).toContainText("« Restauration non testée. »");
-    expect(decisions[0]!.body).toEqual({ version: 2, decision: "rejected", step: "Revue technique", comment: "Restauration non testée." });
+    expect(decisions.map((d) => [d.path, d.body])).toEqual([["request-changes", { version: 2, step: "Revue technique", comment: "Restauration non testée." }]]);
+    expect(decisions[0]!.key).toBeTruthy();
   });
 
   for (const [refuse, message] of [
@@ -171,6 +172,16 @@ test.describe("Livrables (écrans 04 et 25)", () => {
       await expect(page.getByRole("region", { name: "Journal de validation" })).not.toContainText("Approuvé");
     });
   }
+
+  test("a refused request for corrections keeps the comment", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockDeliverables(page, { refuse: { status: 409, title: "Step already decided" } });
+    await page.goto(`/deliverables/${LOCKED}`);
+    await page.getByLabel(/Commentaire/).fill("Restauration non testée.");
+    await page.getByRole("button", { name: "Demander des corrections" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Cette étape a déjà été décidée.");
+    await expect(page.getByLabel(/Commentaire/)).toHaveValue("Restauration non testée.");
+  });
 
   test("someone who cannot review reads the deliverable without a decision form", async ({ page }) => {
     await mockApi(page);
@@ -190,7 +201,7 @@ test.describe("Livrables (écrans 04 et 25)", () => {
     await page.goto(`/deliverables/${ACCEPTED}`);
     await expect(page.getByRole("region", { name: "Journal de validation" })).toContainText("Tiffany");
     await expect(page.getByRole("region", { name: "Journal de validation" })).toContainText("« Conforme. »");
-    await expect(page.getByRole("button", { name: "Refuser" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Demander des corrections" })).toHaveCount(0);
   });
 
   test("unknown and malformed references say the deliverable was not found", async ({ page }) => {

@@ -1,7 +1,7 @@
 import type { Me } from "@trigenys/studio-contracts";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
-import { type Deliverable, refusalText, useDeliverable, useDeliverables, useRefreshDeliverableCi, useValidateDeliverable } from "../api/deliverables";
+import { type Deliverable, refusalText, useDeliverable, useDeliverables, useRefreshDeliverableCi, useRequestChanges, useValidateDeliverable } from "../api/deliverables";
 import { useProductName } from "../api/queries";
 import { formatDay } from "../components/DemoKit";
 import { type BadgeTone, type DataColumn, DataTable, EmptyState, ErrorState, KeyValueList, PageHeader, Panel, SkeletonStack, StatusBadge } from "../components/ui";
@@ -13,7 +13,7 @@ const CONSOLE = "/engineering?tab=deliverables";
 const STATUS: Record<Deliverable["status"], { label: string; tone: BadgeTone }> = {
   in_review: { label: "En revue", tone: "warn" },
   accepted: { label: "Accepté", tone: "success" },
-  rejected: { label: "Refusé", tone: "danger" },
+  rejected: { label: "Corrections demandées", tone: "danger" },
 };
 // `pending` is also the state of a CI nobody has read yet: it never claims a run is in progress.
 const CI: Record<Deliverable["pullRequests"][number]["ci"], { label: string; tone: "success" | "warn" | "danger" }> = {
@@ -23,7 +23,7 @@ const CI: Record<Deliverable["pullRequests"][number]["ci"], { label: string; ton
 };
 const OUTCOME: Record<Deliverable["validations"][number]["outcome"], { label: string; tone: "success" | "warn" | "danger" }> = {
   approved: { label: "Approuvé", tone: "success" },
-  rejected: { label: "Refusé", tone: "danger" },
+  rejected: { label: "Corrections demandées", tone: "danger" },
   pending: { label: "En attente", tone: "warn" },
 };
 const metCount = (d: Deliverable) => d.criteria.filter((c) => c.met).length;
@@ -89,7 +89,7 @@ export function DeliverablesToReview() {
 
 function lockReason(d: Deliverable, reviewer: boolean): string | null {
   if (d.status === "accepted") return "Livrable accepté : ses preuves sont en lecture seule.";
-  if (d.status === "rejected") return "Livrable refusé : il repassera en revue quand ses preuves auront été mises à jour.";
+  if (d.status === "rejected") return "Corrections demandées : le livrable repassera en revue quand ses preuves auront été mises à jour.";
   if (!reviewer) return "La décision revient à un relecteur ou à un administrateur du produit.";
   if (d.ready) return null;
   const unverified = d.pullRequests.filter((p) => p.ci !== "success").length;
@@ -98,36 +98,47 @@ function lockReason(d: Deliverable, reviewer: boolean): string | null {
 
 function DecisionForm({ d }: { d: Deliverable }) {
   const validate = useValidateDeliverable(d.id);
+  const changes = useRequestChanges(d.id);
   const pending = d.validations.filter((v) => v.outcome === "pending").map((v) => v.step);
   const [chosen, setChosen] = useState("");
   const [comment, setComment] = useState("");
   const step = pending.includes(chosen) ? chosen : pending[0];
   if (!step) return null;
   const text = comment.trim();
-  const decide = (decision: "approved" | "rejected") =>
-    validate.mutate({ version: d.version, decision, step, comment: text || undefined }, { onSuccess: () => setComment("") });
+  const busy = validate.isPending || changes.isPending;
+  const refused = validate.error ?? changes.error;
+  const clear = { onSuccess: () => setComment("") };
+  // Each command clears the other's refusal, so only the latest one is shown.
+  const approve = () => {
+    changes.reset();
+    validate.mutate({ version: d.version, decision: "approved", step, comment: text || undefined }, clear);
+  };
+  const requestChanges = () => {
+    validate.reset();
+    changes.mutate({ version: d.version, step, comment: text }, clear);
+  };
   return (
     <Panel title="Décision">
       <form className="stack" onSubmit={(e) => e.preventDefault()}>
         <label htmlFor="deliverable-step">Étape</label>
-        <select id="deliverable-step" value={step} onChange={(e) => setChosen(e.target.value)} disabled={validate.isPending}>
+        <select id="deliverable-step" value={step} onChange={(e) => setChosen(e.target.value)} disabled={busy}>
           {pending.map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>
-        <label htmlFor="deliverable-comment">Commentaire (obligatoire pour refuser)</label>
-        <textarea id="deliverable-comment" rows={3} maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} disabled={validate.isPending} />
-        {validate.isError ? (
+        <label htmlFor="deliverable-comment">Commentaire (obligatoire pour demander des corrections)</label>
+        <textarea id="deliverable-comment" rows={3} maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} disabled={busy} />
+        {refused ? (
           <p className="demo-notice" role="alert">
-            {refusalText(validate.error)}
+            {refusalText(refused)}
           </p>
         ) : null}
         <div className="actions">
-          <button type="button" className="btn btn-primary" disabled={!d.ready || validate.isPending} aria-describedby={d.ready ? undefined : "deliverable-lock"} onClick={() => decide("approved")}>
+          <button type="button" className="btn btn-primary" disabled={!d.ready || busy} aria-describedby={d.ready ? undefined : "deliverable-lock"} onClick={approve}>
             Valider l'étape
           </button>
-          <button type="button" className="btn btn-danger" disabled={!text || validate.isPending} onClick={() => decide("rejected")}>
-            Refuser
+          <button type="button" className="btn" disabled={!text || busy} onClick={requestChanges}>
+            Demander des corrections
           </button>
         </div>
       </form>
