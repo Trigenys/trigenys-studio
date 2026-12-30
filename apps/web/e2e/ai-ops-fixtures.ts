@@ -142,13 +142,13 @@ export function aiOperations(days: number): AiOperations {
 
 /** The Worker's seven jobs, in the states a partly configured deployment reports. */
 export const automations: Automation[] = [
-  { key: "publishing.dispatch", label: "Publishing queue", schedule: "every 5 minutes", state: "active", mode: "mock", lastActivityAt: ago(6 * MIN) },
-  { key: "alerts.reconcile", label: "Alerts reconcile", schedule: "every 5 minutes", state: "active", mode: null, lastActivityAt: ago(2 * MIN) },
-  { key: "metrics.refresh", label: "Verified metrics", schedule: "every 5 minutes (batched)", state: "active", mode: "live", lastActivityAt: ago(40 * MIN) },
-  { key: "directory.sync", label: "Directory sync", schedule: "hourly", state: "disabled", mode: null, lastActivityAt: null },
-  { key: "roadmaps.refresh", label: "Roadmaps refresh", schedule: "hourly", state: "active", mode: null, lastActivityAt: ago(25 * MIN) },
-  { key: "roadmaps.reconcile", label: "GitHub reconcile", schedule: "hourly", state: "active", mode: null, lastActivityAt: ago(DAY) },
-  { key: "workflows.probe", label: "Workflows preflight", schedule: "hourly", state: "probe", mode: null, lastActivityAt: null },
+  { key: "publishing.dispatch", label: "Publishing queue", schedule: "every 5 minutes", state: "active", mode: "mock", lastActivityAt: ago(6 * MIN), paused: null, runnable: true },
+  { key: "alerts.reconcile", label: "Alerts reconcile", schedule: "every 5 minutes", state: "active", mode: null, lastActivityAt: ago(2 * MIN), paused: null, runnable: true },
+  { key: "metrics.refresh", label: "Verified metrics", schedule: "every 5 minutes (batched)", state: "active", mode: "live", lastActivityAt: ago(40 * MIN), paused: null, runnable: false },
+  { key: "directory.sync", label: "Directory sync", schedule: "hourly", state: "disabled", mode: null, lastActivityAt: null, paused: null, runnable: false },
+  { key: "roadmaps.refresh", label: "Roadmaps refresh", schedule: "hourly", state: "active", mode: null, lastActivityAt: ago(25 * MIN), paused: null, runnable: false },
+  { key: "roadmaps.reconcile", label: "GitHub reconcile", schedule: "hourly", state: "active", mode: null, lastActivityAt: ago(DAY), paused: null, runnable: false },
+  { key: "workflows.probe", label: "Workflows preflight", schedule: "hourly", state: "probe", mode: null, lastActivityAt: null, paused: null, runnable: false },
 ];
 
 export async function mockAiOps(page: Page, { status = 200, empty = false }: { status?: 200 | 503; empty?: boolean } = {}) {
@@ -186,13 +186,36 @@ export async function mockAiOps(page: Page, { status = 200, empty = false }: { s
   };
 }
 
-/** Admin only: registered after mockApi({ admin: true }) so it wins over the empty default. */
+/**
+ * Admin only: registered after mockApi({ admin: true }) so it wins over the empty default.
+ * Pause, resume and run behave like the Worker's; returns the commands received.
+ */
 export async function mockAutomations(page: Page, jobs: Automation[] = automations) {
-  await page.route(/\/automations$/, (route) =>
-    route.request().resourceType() === "document"
-      ? route.continue()
-      : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(jobs) }),
-  );
+  const state = jobs.map((job) => ({ ...job }));
+  const calls: { key: string; action: string; body: unknown; idempotencyKey: string | undefined }[] = [];
+  const json = (route: Route, status: number, body: unknown) =>
+    route.fulfill({ status, contentType: status >= 400 ? "application/problem+json" : "application/json", body: JSON.stringify(body) });
+  const problem = (route: Route, status: number, title: string) => json(route, status, { type: "about:blank", title, status });
+  await page.route(/\/automations$/, (route) => (route.request().resourceType() === "document" ? route.continue() : json(route, 200, state)));
+  await page.route(/\/automations\/[^/]+\/(pause|resume|run)$/, (route) => {
+    const request = route.request();
+    const [, key, action] = /\/automations\/([^/]+)\/(pause|resume|run)$/.exec(new URL(request.url()).pathname)!;
+    const body = request.postDataJSON() as { reason?: string } | null;
+    calls.push({ key: key!, action: action!, body, idempotencyKey: request.headers()["idempotency-key"] });
+    const job = state.find((j) => j.key === key);
+    if (!job) return problem(route, 404, "Unknown automation");
+    const runsLocally = jobs.find((j) => j.key === key)!.runnable;
+    if (action === "run") {
+      if (!runsLocally) return problem(route, 422, "Not runnable on demand");
+      if (job.paused) return problem(route, 409, "Automation paused");
+      return json(route, 200, { key, report: {} });
+    }
+    if (action === "pause") job.paused ??= { at: ago(0), by: { id: "user-1", name: "Awa Ndiaye" }, reason: body?.reason ?? null };
+    else job.paused = null;
+    job.runnable = !job.paused && runsLocally;
+    return json(route, 200, job);
+  });
+  return calls;
 }
 
 type AutomationRun = components["schemas"]["AutomationRun"];

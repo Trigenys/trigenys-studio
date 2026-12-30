@@ -14,6 +14,7 @@ import {
   type IntegrationStatus,
   type Outcome,
 } from "../api/governance";
+import { RolesTab } from "../components/RolesTab";
 import { SettingsNav } from "../components/SettingsNav";
 import { getPermissions } from "../components/shell/nav-config";
 import {
@@ -28,10 +29,10 @@ import {
 
 // Screen 15 « Audit & intégrations »: an investigator's view of the audit trail
 // (structured, filterable, exportable) and an honest status of every connector.
-// Both read-only; roles live on « Équipe & rôles ».
+// Roles and the trail are read-only: grants are edited on « Équipe & rôles ».
 
-type TabId = "audit" | "integrations";
-const TABS: readonly TabId[] = ["audit", "integrations"];
+type TabId = "roles" | "audit" | "integrations";
+const TABS: readonly TabId[] = ["roles", "audit", "integrations"];
 
 const stampFmt = new Intl.DateTimeFormat("fr-FR", {
   day: "2-digit",
@@ -81,6 +82,7 @@ export function GovernancePage({ me }: { me: Me }) {
           setParams(next, { replace: true });
         }}
         tabs={[
+          { id: "roles", label: "Rôles & Permissions", content: <RolesTab /> },
           { id: "audit", label: "Journal d'audit", content: <AuditTab /> },
           {
             id: "integrations",

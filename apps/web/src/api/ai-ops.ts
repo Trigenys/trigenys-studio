@@ -1,10 +1,10 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { components } from "@trigenys/studio-contracts";
-import { type ApiError, api, unwrap } from "./client";
+import { type ApiError, api, idempotencyKey, unwrap } from "./client";
 import { nextCursor, type PageCursor } from "./cursor";
 
 // Screens 10 and 11: what the assistant did and what it cost in tokens, then the
-// Worker's scheduled jobs. Both are read-only: nothing here pauses or runs a job.
+// Worker's scheduled jobs, which a global administrator can pause, resume or run.
 
 export type AiOperations = components["schemas"]["AiOperations"];
 export type AiRecent = AiOperations["recent"][number];
@@ -147,7 +147,7 @@ export const JOB_STATE: Record<Automation["state"], { label: string; tone: "succ
 };
 
 /** Jobs needing a look first: off, probing, or running on a simulated connector. */
-export const attention = (job: Automation) => (job.state === "disabled" ? 0 : job.state === "probe" ? 1 : job.mode === "mock" ? 2 : 3);
+export const attention = (job: Automation) => (job.paused ? 0 : job.state === "disabled" ? 1 : job.state === "probe" ? 2 : job.mode === "mock" ? 3 : 4);
 
 /** The Worker describes schedules in plain English; say them in French. */
 export function scheduleLabel(schedule: string): string {
@@ -173,4 +173,46 @@ export function relativeTime(iso: string, now = Date.now()): string {
     if (Math.abs(delta) >= ms) return rtf.format(Math.round(delta / ms), unit);
   }
   return "à l'instant";
+}
+
+/* ---------------------------------------------------- pause, resume, run -- */
+
+// What a run of each job can change on screen, beyond the automations themselves.
+const RUN_TOUCHES: Record<string, readonly string[]> = {
+  "publishing.dispatch": ["alerts", "tasks", "task", "delivery", "calendar"],
+  "alerts.reconcile": ["alerts"],
+};
+
+/** Settled, not success: a refusal (409, 404) means the list shown is out of date. */
+function useRefreshAutomations() {
+  const qc = useQueryClient();
+  return (also: readonly string[] = []) => {
+    for (const root of ["automations", ...also]) void qc.invalidateQueries({ queryKey: [root] });
+  };
+}
+
+export function usePauseAutomation(key: string) {
+  const refresh = useRefreshAutomations();
+  return useMutation<Automation, ApiError, string>({
+    mutationFn: async (reason) =>
+      unwrap(await api.POST("/automations/{key}/pause", { params: { path: { key } }, body: reason ? { reason } : {} })),
+    onSettled: () => refresh(),
+  });
+}
+
+export function useResumeAutomation(key: string) {
+  const refresh = useRefreshAutomations();
+  return useMutation<Automation, ApiError, void>({
+    mutationFn: async () => unwrap(await api.POST("/automations/{key}/resume", { params: { path: { key } } })),
+    onSettled: () => refresh(),
+  });
+}
+
+/** The caller keeps the headers: a retry of the same confirmation must not run the job twice. */
+export function useRunAutomation(key: string) {
+  const refresh = useRefreshAutomations();
+  return useMutation<components["schemas"]["AutomationRunResult"], ApiError, ReturnType<typeof idempotencyKey>>({
+    mutationFn: async (headers) => unwrap(await api.POST("/automations/{key}/run", { params: { path: { key } }, headers })),
+    onSettled: () => refresh(RUN_TOUCHES[key]),
+  });
 }

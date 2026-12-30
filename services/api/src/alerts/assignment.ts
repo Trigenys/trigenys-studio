@@ -1,4 +1,4 @@
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Tx } from "../db/client.ts";
 import { notificationDispatch, roleAssignment } from "../db/schema.ts";
 import { ProblemError } from "../problem.ts";
@@ -20,6 +20,21 @@ export async function assertAssignable(tx: Tx, productId: string, userId: string
       detail: `User "${userId}" has no role on product "${productId}"; grant one before assigning the task`,
     });
   }
+}
+
+// A reviewer must hold a role that may decide (content.review), otherwise the
+// task would wait for someone who can only read it.
+export async function assertReviewer(tx: Tx, productId: string, userId: string): Promise<void> {
+  const [grant] = await tx
+    .select({ id: roleAssignment.id })
+    .from(roleAssignment)
+    .where(and(
+      eq(roleAssignment.userId, userId),
+      inArray(roleAssignment.role, ["admin", "reviewer"]),
+      or(eq(roleAssignment.productId, productId), isNull(roleAssignment.productId)),
+    ))
+    .limit(1);
+  if (!grant) throw new ProblemError(422, "Reviewer cannot review this product", { detail: "The reviewer needs an admin or reviewer role on the task's product" });
 }
 
 export type AssignmentChange = {

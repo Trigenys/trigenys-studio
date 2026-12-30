@@ -10,4 +10,24 @@ test("the screens wired to the API render in the local demo session", async ({ p
   await expect(page.getByRole("table", { name: "Livrables" })).toBeVisible();
   await page.goto("/rnd");
   await expect(page.locator(".rnd-card").first()).toBeVisible();
+  // Pausing sends a body through the browser shim and the fixture answers it.
+  await page.goto("/automations?job=publishing.dispatch");
+  const job = page.getByRole("dialog", { name: "File de publication" });
+  await job.getByRole("button", { name: "Mettre en pause" }).click();
+  await page.getByRole("dialog", { name: "Mettre la tâche en pause" }).getByRole("button", { name: "Mettre en pause" }).click();
+  await expect(job.getByRole("button", { name: "Reprendre" })).toBeVisible();
+  await page.goto("/team");
+  await expect(page.getByRole("list", { name: "Membres" })).toBeVisible();
+  await page.goto("/governance?tab=roles");
+  await expect(page.getByRole("table").first()).toBeVisible();
+  await page.goto("/documents");
+  await expect(page.getByRole("table", { name: "Documents" })).toBeVisible();
+  await page.goto("/organisation");
+  await expect(page.getByText("Raison sociale")).toBeVisible();
+  await page.goto("/reports?days=30");
+  await expect(page.getByTestId("rolling-articlesPublished")).toBeVisible();
+  await page.goto("/calendar");
+  await expect(page.getByLabel("Responsable")).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByRole("region", { name: "Produits favoris" }).getByRole("checkbox").first()).toBeVisible();
 });

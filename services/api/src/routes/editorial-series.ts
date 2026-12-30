@@ -2,7 +2,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { and, asc, eq } from "drizzle-orm";
 import { authorize } from "../auth/middleware.ts";
 import { editorialEpisode, editorialSeason, editorialSeries, task } from "../db/schema.ts";
-import { createEditorialSeason, materializeEditorialTasks, rescheduleEditorialEpisode, cancelEditorialEpisode, linkEditorialCms, claimEditorialProduction, renewEditorialProduction, releaseEditorialProduction, completeEditorialProduction } from "../editorial/repository.ts";
+import { createEditorialSeason, materializeEditorialTasks, rescheduleEditorialEpisode, addEditorialEpisode, cancelEditorialEpisode, linkEditorialCms, claimEditorialProduction, renewEditorialProduction, releaseEditorialProduction, completeEditorialProduction } from "../editorial/repository.ts";
 import { prepareSeriesReview, issueSeriesPublicationPermit } from "../editorial/review.ts";
 import { inspectEditorialSeason } from "../editorial/reconciliation.ts";
 import type { AppEnv } from "../env.ts";
@@ -57,6 +57,10 @@ export const EditorialEpisodeInputSchema = z.object({
   reviewBy: z.iso.datetime({ offset: true }),
   publishAt: z.iso.datetime({ offset: true }),
 }).openapi("EditorialEpisodeInput");
+
+export const EditorialEpisodeAdditionSchema = EditorialEpisodeInputSchema.extend({
+  version: z.number().int().min(1).openapi({ description: "Season version read before adding" }),
+}).openapi("EditorialEpisodeAddition");
 
 export const EditorialSeasonInputSchema = z.object({
   seriesTitle: z.string().min(1).max(200),
@@ -253,6 +257,21 @@ const materialize = createRoute({
   },
 });
 
+const addEpisode = createRoute({
+  method: "post", path: "/editorial-series/{productId}/{seriesKey}/{season}/episodes", tags: ["editorial-series"],
+  summary: "Append an episode to an existing season using its current version; replaying the same episode is a no-op", security,
+  middleware: [authorize("content.write", c => ({ type: "editorial_season", productId: c.req.param("productId") ?? "" }))] as const,
+  request: { params: ScopeParams, body: jsonBody(EditorialEpisodeAdditionSchema) },
+  responses: {
+    200: { description: "Addition result", content: { "application/json": { schema: EditorialRescheduleResultSchema } } },
+    400: problemResponse("Invalid episode or dates"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed on this product"),
+    404: problemResponse("Unknown editorial season"),
+    409: problemResponse("Stale version, or the key is used by another episode"),
+  },
+});
+
 const reschedule = createRoute({
   method: "patch", path: "/editorial-series/{productId}/{seriesKey}/{season}/episodes/{episodeKey}", tags: ["editorial-series"],
   summary: "Reschedule an unlinked episode using the current season version", security,
@@ -439,6 +458,10 @@ export const editorialSeriesRoutes = new OpenAPIHono<AppEnv>()
       { ...c.req.valid("param"), ...c.req.valid("json") });
     return result.created ? c.json(result, 201) : c.json(result, 200);
   })
+  .openapi(addEpisode, async c => c.json(
+    await addEditorialEpisode(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, c.req.valid("param"), c.req.valid("json")),
+    200,
+  ))
   .openapi(materialize, async c => {
     const result = await materializeEditorialTasks(c.var.db, { principal: c.var.principal!, requestId: c.var.requestId }, c.req.valid("param"));
     return c.json(result, 200);

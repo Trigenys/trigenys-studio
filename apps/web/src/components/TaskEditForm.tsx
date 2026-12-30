@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useUpdateTask } from "../api/queries";
 import { TASK_TYPES } from "../views";
 import { ErrorState } from "./States";
+import { TaskClassificationFields, readClassification, taskError } from "./TaskClassificationFields";
 import { fromLocalInput, toLocalInput } from "./dates";
 
 // Metadata edits carry the version the form was built from; on a 409 the
@@ -15,6 +16,7 @@ export function TaskEditForm({ task, me, reload }: { task: TaskDetail; me: Me; r
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const next = readClassification(f);
     update.mutate({
       version: task.version,
       type: String(f.get("type")).trim() || task.type,
@@ -25,13 +27,17 @@ export function TaskEditForm({ task, me, reload }: { task: TaskDetail; me: Me; r
       // Only an explicit toggle changes the assignee: editing a task assigned to
       // someone else must not take it away from them.
       ...(assignMe !== assignedToMe ? { assigneeId: assignMe ? me.userId : null } : {}),
+      // Only what was changed: the API checks each of these against the product.
+      ...(next.seriesKey !== task.seriesKey ? { seriesKey: next.seriesKey } : {}),
+      ...(next.language !== task.language ? { language: next.language } : {}),
+      ...(next.reviewerId !== task.reviewerId ? { reviewerId: next.reviewerId } : {}),
     });
   };
 
   return (
     <form key={task.version} className="stack" onSubmit={submit} aria-busy={update.isPending}>
       {update.isError ? (
-        <ErrorState error={update.error} retry={update.error.status === 409 ? reload : undefined} retryLabel="Recharger" />
+        <ErrorState error={taskError(update.error)} retry={update.error.status === 409 && update.error.problem?.title !== "Task belongs to an episode of another series" ? reload : undefined} retryLabel="Recharger" />
       ) : null}
       <div className="form-row">
         <div className="stack">
@@ -60,6 +66,7 @@ export function TaskEditForm({ task, me, reload }: { task: TaskDetail; me: Me; r
           <input id="edit-priority" name="priority" type="number" min={0} max={3} defaultValue={task.priority} />
         </div>
       </div>
+      <TaskClassificationFields idPrefix="edit" productId={task.productId} current={task} />
       <label className="check">
         <input type="checkbox" checked={assignMe} onChange={(e) => setAssignMe(e.target.checked)} /> Me l'assigner
       </label>

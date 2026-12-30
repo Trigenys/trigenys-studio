@@ -2,8 +2,9 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { asc, inArray } from "drizzle-orm";
 import { audited } from "../auth/audit.ts";
 import { authorize } from "../auth/middleware.ts";
-import { readableProducts } from "../auth/rbac.ts";
+import { type Principal, readableProducts } from "../auth/rbac.ts";
 import { METRIC_TARGET_KINDS, product } from "../db/schema.ts";
+import type { Db } from "../db/client.ts";
 import type { AppEnv } from "../env.ts";
 import { idempotent } from "../idempotency.ts";
 import { integrationModes } from "../integrations/registry.ts";
@@ -11,7 +12,7 @@ import { ProblemError } from "../problem.ts";
 import { metricsTuning } from "../publishing/scheduled.ts";
 import { MONTH_RE, monthOf } from "../reporting/period.ts";
 import { refreshMetrics } from "../reporting/refresh.ts";
-import { buildOperationalReport, serialiseObjective as serialise } from "../reporting/report.ts";
+import { buildOperationalReport, operationalCounts, serialiseObjective as serialise } from "../reporting/report.ts";
 import { readSocialInventory, SocialInventorySchema } from "../reporting/social-inventory.ts";
 import { readSeoSummary, SeoSummarySchema } from "../reporting/seo-summary.ts";
 import { weeklyDeliveryEvidence } from "../reporting/weekly.ts";
@@ -132,6 +133,56 @@ const reportRoute = createRoute({
   },
 });
 
+export const RollingReportSchema = z
+  .object({
+    window: z.object({ from: iso, to: iso, days: z.number().int() }),
+    totals: z.object({
+      due: z.number().int(),
+      done: z.number().int(),
+      late: z.number().int(),
+      articlesPublished: z.number().int(),
+      sent: z.number().int(),
+      failed: z.number().int(),
+    }),
+    operational: z.object({
+      tasks: z.array(TaskCountsSchema),
+      publishedArticles: z.array(PublishedArticleSchema),
+      campaigns: z.array(ChannelCampaignSchema),
+    }),
+    products: z.array(ReportProductSchema),
+  })
+  .openapi("RollingReport");
+
+const rollingRoute = createRoute({
+  method: "get",
+  path: "/reports/editorial/rolling",
+  tags: ["reporting"],
+  summary: "Operational counts of the last 7, 30 or 90 days (contract objectives stay monthly)",
+  security,
+  middleware: [authorize("report.read", (c) => ({ type: "report", productId: c.req.query("productId") ?? null }))] as const,
+  request: { query: z.object({ days: z.enum(["7", "30", "90"]).default("30"), productId: z.string().optional() }) },
+  responses: {
+    200: { description: "Report", content: { "application/json": { schema: RollingReportSchema } } },
+    400: problemResponse("Unsupported period"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("No role on the product"),
+    404: problemResponse("Unknown product"),
+  },
+});
+
+async function reportScope(db: Db, principal: Principal, productId: string | undefined) {
+  const scope = readableProducts(principal);
+  if (productId && scope && !scope.includes(productId)) throw new ProblemError(403, "No role on this product");
+  const productIds = productId ? [productId] : scope;
+  const products = await db
+    .select({ id: product.id, name: product.name, seoMonitorUrl: product.seoMonitorUrl })
+    .from(product)
+    .where(productIds ? inArray(product.id, productIds.length ? productIds : ["-"]) : undefined)
+    .orderBy(asc(product.name));
+  if (productId && !products.length) throw new ProblemError(404, "Unknown product");
+  return { productIds, products };
+}
+
 const refreshRoute = createRoute({
   method: "post",
   path: "/reports/metrics/refresh",
@@ -155,18 +206,7 @@ export const reportRoutes = new OpenAPIHono<AppEnv>()
     const q = c.req.valid("query");
     const db = c.var.db;
     const now = new Date();
-    const scope = readableProducts(c.var.principal!);
-    let productIds = scope;
-    if (q.productId) {
-      if (scope && !scope.includes(q.productId)) throw new ProblemError(403, "No role on this product");
-      productIds = [q.productId];
-    }
-    const products = await db
-      .select({ id: product.id, name: product.name, seoMonitorUrl: product.seoMonitorUrl })
-      .from(product)
-      .where(productIds ? inArray(product.id, productIds.length ? productIds : ["-"]) : undefined)
-      .orderBy(asc(product.name));
-    if (q.productId && !products.length) throw new ProblemError(404, "Unknown product");
+    const { productIds, products } = await reportScope(db, c.var.principal!, q.productId);
     const month = q.month ?? monthOf(now);
     const report = await buildOperationalReport(db, { month, productIds, now });
     const weeklyEvidence = await weeklyDeliveryEvidence(db, month, productIds);
@@ -189,6 +229,31 @@ export const reportRoutes = new OpenAPIHono<AppEnv>()
         seoSummary,
         socialInventory,
         weeklyEvidence,
+      },
+      200,
+    );
+  })
+  .openapi(rollingRoute, async (c) => {
+    const q = c.req.valid("query");
+    const { productIds, products } = await reportScope(c.var.db, c.var.principal!, q.productId);
+    const days = Number(q.days);
+    const to = new Date();
+    const from = new Date(to.getTime() - days * 86_400_000);
+    const { operational } = await operationalCounts(c.var.db, { from, to, productIds, now: to });
+    const sum = <T>(rows: T[], of: (row: T) => number) => rows.reduce((n, row) => n + of(row), 0);
+    return c.json(
+      {
+        window: { from: from.toISOString(), to: to.toISOString(), days },
+        totals: {
+          due: sum(operational.tasks, (t) => t.due),
+          done: sum(operational.tasks, (t) => t.done),
+          late: sum(operational.tasks, (t) => t.late),
+          articlesPublished: operational.publishedArticles.length,
+          sent: sum(operational.campaigns, (x) => x.sent),
+          failed: sum(operational.campaigns, (x) => x.failed),
+        },
+        operational,
+        products,
       },
       200,
     );

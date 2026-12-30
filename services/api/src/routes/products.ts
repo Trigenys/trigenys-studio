@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { eq, isNull, or } from "drizzle-orm";
 import { audited } from "../auth/audit.ts";
 import { authorize } from "../auth/middleware.ts";
+import type { Db } from "../db/client.ts";
 import { product, PRODUCT_TYPES, ROLES, roleAssignment, user } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { ProblemError, ProblemSchema } from "../problem.ts";
@@ -117,6 +118,44 @@ const assigneesRoute = createRoute({
   },
 });
 
+const PersonSchema = z
+  .object({ id: z.string(), name: z.string(), roles: z.array(z.enum(ROLES)) })
+  .openapi("ProductPerson");
+
+const peopleRoute = createRoute({
+  method: "get",
+  path: "/products/{id}/people",
+  tags: ["pipeline"],
+  summary: "Names and roles of the people working on this product, without contact details (any role on it)",
+  security,
+  middleware: [authorize("content.read", (c) => ({ type: "product", id: c.req.param("id"), productId: c.req.param("id") }))] as const,
+  request: { params: z.object({ id: z.string().min(1) }) },
+  responses: {
+    200: { description: "People, by name", content: { "application/json": { schema: z.array(PersonSchema) } } },
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not allowed to read this product's content"),
+    404: problemResponse("Unknown product"),
+  },
+});
+
+async function peopleOf(db: Db, productId: string) {
+  const [existing] = await db.select({ id: product.id }).from(product).where(eq(product.id, productId));
+  if (!existing) throw new ProblemError(404, "Unknown product");
+  const rows = await db
+    .select({ id: user.id, name: user.name, email: user.email, role: roleAssignment.role })
+    .from(roleAssignment)
+    .innerJoin(user, eq(user.id, roleAssignment.userId))
+    .where(or(eq(roleAssignment.productId, productId), isNull(roleAssignment.productId)))
+    .orderBy(user.name, roleAssignment.role);
+  const byUser = new Map<string, { id: string; name: string; email: string; roles: (typeof ROLES)[number][] }>();
+  for (const row of rows) {
+    const entry = byUser.get(row.id) ?? { id: row.id, name: row.name, email: row.email, roles: [] };
+    if (!entry.roles.includes(row.role)) entry.roles.push(row.role);
+    byUser.set(row.id, entry);
+  }
+  return [...byUser.values()];
+}
+
 const serialise = (row: typeof product.$inferSelect) => ({ ...row, createdAt: row.createdAt.toISOString() });
 
 export const productRoutes = new OpenAPIHono<AppEnv>()
@@ -144,23 +183,10 @@ export const productRoutes = new OpenAPIHono<AppEnv>()
     );
     return c.json(serialise(created), 201);
   })
-  .openapi(assigneesRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const [existing] = await c.var.db.select({ id: product.id }).from(product).where(eq(product.id, id));
-    if (!existing) throw new ProblemError(404, "Unknown product");
-    const rows = await c.var.db
-      .select({ id: user.id, name: user.name, email: user.email, role: roleAssignment.role })
-      .from(roleAssignment)
-      .innerJoin(user, eq(user.id, roleAssignment.userId))
-      .where(or(eq(roleAssignment.productId, id), isNull(roleAssignment.productId)))
-      .orderBy(user.name, roleAssignment.role);
-    const byUser = new Map<string, { id: string; name: string; email: string; roles: (typeof ROLES)[number][] }>();
-    for (const row of rows) {
-      const entry = byUser.get(row.id) ?? { id: row.id, name: row.name, email: row.email, roles: [] };
-      if (!entry.roles.includes(row.role)) entry.roles.push(row.role);
-      byUser.set(row.id, entry);
-    }
-    return c.json([...byUser.values()], 200);
+  .openapi(assigneesRoute, async (c) => c.json(await peopleOf(c.var.db, c.req.valid("param").id), 200))
+  .openapi(peopleRoute, async (c) => {
+    const people = await peopleOf(c.var.db, c.req.valid("param").id);
+    return c.json(people.map(({ id, name, roles }) => ({ id, name, roles })), 200);
   })
   .openapi(updateRoute, async (c) => {
     const { id } = c.req.valid("param");

@@ -49,8 +49,7 @@ export function TaskPage({ me }: { me: Me }) {
   const transition = useTransition(id);
   const decide = useDecide(id);
   const archive = useUpdateTask(id);
-  const writable = task.data && !task.data.archivedAt && canWrite(me, task.data.productId) ? [task.data.productId] : [];
-  const names = useAssigneeNames(writable);
+  const names = useAssigneeNames(task.data ? [task.data.productId] : []);
   const requested = params.get("tab");
   const tab: TabId = isTab(requested) ? requested : "redaction";
   // Heavy tabs (histories, deliveries) load on first visit, then stay mounted.
@@ -213,6 +212,18 @@ export function TaskPage({ me }: { me: Me }) {
             <div>
               <dt>Responsable</dt>
               <dd>{who.label}</dd>
+            </div>
+            <div>
+              <dt>Relecteur désigné</dt>
+              <dd>{t.reviewerId ? (t.reviewerId === me.userId ? "Moi" : (names.get(t.reviewerId) ?? "Personne hors équipe")) : "Non désigné"}</dd>
+            </div>
+            <div>
+              <dt>Série</dt>
+              <dd>{t.seriesKey ?? "Aucune"}</dd>
+            </div>
+            <div>
+              <dt>Langue</dt>
+              <dd>{t.language ?? "Non précisée"}</dd>
             </div>
             <div>
               <dt>Relecture</dt>

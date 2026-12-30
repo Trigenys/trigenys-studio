@@ -104,17 +104,23 @@ export function useTasks(productId: string | null) {
   });
 }
 
-// Display names of the people tasks can be assigned to, for the products the
-// caller may write on (the endpoint requires content.write). Read-only;
-// unknown ids simply stay unnamed.
+// People working on a product: names and roles, without contact details.
+// Readable with any role on the product.
+const peopleQuery = (productId: string) => ({
+  queryKey: ["products", productId, "people"] as const,
+  queryFn: async (): Promise<components["schemas"]["ProductPerson"][]> => unwrap(await api.GET("/products/{id}/people", { params: { path: { id: productId } } })),
+  staleTime: 5 * 60_000,
+  retry: false,
+});
+
+export function useProductPeople(productId: string) {
+  return useQuery({ ...peopleQuery(productId), enabled: !!productId });
+}
+
+// Display names by user id; unknown ids simply stay unnamed.
 export function useAssigneeNames(productIds: string[]) {
   return useQueries({
-    queries: productIds.map((id) => ({
-      queryKey: ["products", id, "assignees"] as const,
-      queryFn: async (): Promise<components["schemas"]["Assignee"][]> => unwrap(await api.GET("/products/{id}/assignees", { params: { path: { id } } })),
-      staleTime: 5 * 60_000,
-      retry: false,
-    })),
+    queries: productIds.map(peopleQuery),
     combine: (results) => {
       const names = new Map<string, string>();
       for (const r of results) for (const a of r.data ?? []) names.set(a.id, a.name);
@@ -160,6 +166,7 @@ function useTaskChanged(id: string) {
     void qc.invalidateQueries({ queryKey: ["tasks"] });
     void qc.invalidateQueries({ queryKey: keys.transitions(id) });
     void qc.invalidateQueries({ queryKey: ["alerts"] });
+    void qc.invalidateQueries({ queryKey: ["calendar"] });
   };
 }
 
@@ -576,11 +583,24 @@ export const reportKeys = {
   objectives: (productId: string) => ["objectives", productId] as const,
 };
 
-export function useEditorialReport(month: string, productId: string | null) {
+export function useEditorialReport(month: string, productId: string | null, enabled = true) {
   return useQuery<EditorialReport, ApiError>({
     queryKey: reportKeys.editorial(month, productId),
     queryFn: async () => unwrap(await api.GET("/reports/editorial", { params: { query: { month, ...(productId ? { productId } : {}) } } })),
     staleTime: 30_000,
+    enabled,
+  });
+}
+
+export type RollingDays = "7" | "30" | "90";
+
+/** Operational counts of the last 7, 30 or 90 days; null while the monthly report is shown. */
+export function useRollingReport(days: RollingDays | null, productId: string | null) {
+  return useQuery<components["schemas"]["RollingReport"], ApiError>({
+    queryKey: ["report", "rolling", days, productId ?? "all"],
+    queryFn: async () => unwrap(await api.GET("/reports/editorial/rolling", { params: { query: { days: days!, ...(productId ? { productId } : {}) } } })),
+    staleTime: 30_000,
+    enabled: days !== null,
   });
 }
 

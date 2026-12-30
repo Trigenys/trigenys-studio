@@ -7,17 +7,20 @@ type DirectoryReport = components["schemas"]["DirectoryReport"];
 const g = (id: string, role: "admin" | "operator" | "reviewer", productId: string | null, source: "local" | "idp" = "local") => ({ id, role, productId, source });
 
 export const members: DirectoryMember[] = [
-  { userId: "u-admin", name: "Admin", email: "admin@trigenys.test", image: null, createdAt: "2026-01-05T09:00:00.000Z", grants: [g("00000000-0000-4000-8000-000000000001", "admin", null)] },
+  { userId: "u-admin", name: "Admin", email: "admin@trigenys.test", image: null, createdAt: "2026-01-05T09:00:00.000Z", title: null, city: null, presence: null, grants: [g("00000000-0000-4000-8000-000000000001", "admin", null)] },
   {
     userId: "u-tiffany",
     name: "Tiffany Ngo",
     email: "tiffany@trigenys.test",
     image: null,
     createdAt: "2026-02-10T09:00:00.000Z",
+    title: "Responsable éditoriale",
+    city: "Douala",
+    presence: "available",
     grants: [g("00000000-0000-4000-8000-000000000002", "operator", "insight"), g("00000000-0000-4000-8000-000000000003", "reviewer", null, "idp")],
   },
-  { userId: "u-ibrahim", name: "Ibrahim Sow", email: "ibrahim@trigenys.test", image: null, createdAt: "2026-03-01T09:00:00.000Z", grants: [g("00000000-0000-4000-8000-000000000004", "operator", "precis", "idp")] },
-  { userId: "u-nadia", name: "Nadia Eto", email: "nadia@trigenys.test", image: null, createdAt: "2026-12-01T09:00:00.000Z", grants: [] },
+  { userId: "u-ibrahim", name: "Ibrahim Sow", email: "ibrahim@trigenys.test", image: null, createdAt: "2026-03-01T09:00:00.000Z", title: null, city: null, presence: null, grants: [g("00000000-0000-4000-8000-000000000004", "operator", "precis", "idp")] },
+  { userId: "u-nadia", name: "Nadia Eto", email: "nadia@trigenys.test", image: null, createdAt: "2026-12-01T09:00:00.000Z", title: null, city: null, presence: null, grants: [] },
 ];
 
 export const syncReport: DirectoryReport = { members: 4, created: 1, linked: 0, renamed: 0, rolesChanged: 2, withdrawn: 0, skipped: [{ sub: "auth|svc-bot", reason: "Compte de service sans e-mail" }] };
@@ -31,6 +34,15 @@ export async function mockDirectory(page: Page, { syncStatus = 200 }: { syncStat
     route.fulfill({ status, contentType: status >= 400 ? "application/problem+json" : "application/json", body: body === null ? "" : JSON.stringify(body) });
 
   await page.route("**/directory/members", (route) => json(route, 200, state));
+  await page.route(/\/directory\/members\/[^/?]+$/, (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    const member = state.find((m) => m.userId === route.request().url().split("/").pop());
+    if (!member) return json(route, 404, problem(404, "Unknown member"));
+    const body = route.request().postDataJSON() as components["schemas"]["UpdateDirectoryMember"];
+    if (Object.keys(body).length === 0) return json(route, 400, problem(400, "Nothing to change"));
+    Object.assign(member, body);
+    return json(route, 200, member);
+  });
   await page.route("**/directory/sync", (route) =>
     syncStatus === 200 ? json(route, 200, syncReport) : json(route, syncStatus, problem(syncStatus, syncStatus === 502 ? "Auth failed" : "Not configured")),
   );

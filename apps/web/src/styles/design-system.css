@@ -1693,6 +1693,9 @@
   gap: 10px;
   margin-bottom: var(--section-gap);
 }
+/* Six figures: three or two per row, never five and a lone one. */
+.v3-kpi-grid.v3-kpi-six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 900px) { .v3-kpi-grid.v3-kpi-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 .v3-kpi-card {
   padding: 12px 14px;
@@ -2243,6 +2246,8 @@
    day, time-sorted cards, tone on border and title only. */
 .cal-period { color: var(--muted); font-weight: 500; }
 .cal-nav { display: inline-flex; gap: 4px; }
+/* The default label « Tous les responsables » is wider than the topbar scope selector. */
+.cal-assignee .product-scope-select { max-width: 232px; }
 .cal-week {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -2285,6 +2290,7 @@
 .cal-card-title:hover { text-decoration: underline; }
 .cal-card-foot { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 11.5px; }
 .cal-card-foot > .ds-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-card-who { overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .cal-card[data-tone="success"] { border-color: var(--success); background: var(--success-soft); }
 .cal-card[data-tone="success"] .cal-card-title { color: var(--success); }
 .cal-card[data-tone="warn"] { border-color: var(--warn); background: var(--warn-soft); }
@@ -2576,6 +2582,10 @@
 .org-hint { color: var(--muted); }
 .org-error { color: var(--danger); }
 .org-form-actions { justify-content: flex-end; margin-top: 4px; }
+.org-identity { margin-top: var(--section-gap); }
+.org-identity .org-notice { margin-top: 0; }
+.org-identity-dialog { width: min(560px, calc(100vw - 32px)); }
+.org-problem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 [data-alert] { color: var(--danger); font-weight: 600; }
 .v3-page-lede { margin: -8px 0 var(--section-gap); }
 
@@ -2621,6 +2631,7 @@
 .team-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .team-name { margin: 0; font-size: 15px; font-weight: 600; }
 .team-email { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
 .team-grants { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .team-grant {
   display: grid;
@@ -2637,6 +2648,7 @@
 .btn.team-revoke { color: var(--danger); }
 .team-noaccess { margin: 0; font-size: 13px; color: var(--warn); }
 .team-card-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.team-card-foot > .actions { flex: none; flex-wrap: nowrap; }
 .team-report {
   margin: 0 0 var(--section-gap);
   padding: var(--card-pad);
@@ -2859,6 +2871,13 @@
 .doc-current { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
 .doc-current .doc-section-title { margin-bottom: 2px; }
 .doc-meta { margin: 0; font-size: 12.5px; }
+.doc-record { display: grid; gap: 8px; }
+.doc-record-facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
+.doc-record-facts div { display: grid; gap: 3px; }
+.doc-record-facts dt { font-size: 12px; color: var(--muted); }
+.doc-record-facts dd { margin: 0; font-size: 13.5px; }
+.doc-reference { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.doc-unstated { white-space: nowrap; }
 .doc-meta code { font-family: var(--font-mono); font-size: 12px; color: var(--text); }
 .doc-download { display: inline-grid; gap: 4px; justify-items: start; }
 .doc-upload { padding-top: 16px; border-top: 1px solid var(--line); }
@@ -2938,6 +2957,16 @@
 .set-aside { display: grid; gap: 8px; justify-items: start; }
 .set-aside h2 { margin: 0; font-size: 15px; }
 .set-aside .muted { margin: 0; }
+.set-favorites { display: grid; gap: 8px; }
+.set-favorites h2 { margin: 0; font-size: 15px; }
+.set-favorites > .muted { margin: 0; }
+.set-fav-list { list-style: none; margin: 0; padding: 0; }
+.set-fav-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-top: 1px solid var(--line); }
+.set-fav-name { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.set-fav-name span { overflow-wrap: anywhere; }
+.set-fav-order { display: flex; gap: 4px; }
+.set-fav-order .btn { min-width: 44px; }
+.set-fav-row [aria-disabled="true"] { opacity: 0.55; cursor: progress; }
 .account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
 .set-field label { font-weight: 600; font-size: 14px; }
 [data-alert] { color: var(--danger); font-weight: 600; }
@@ -3515,6 +3544,9 @@
 .auto-facts dt { color: var(--muted); }
 .auto-facts dd { margin: 0; overflow-wrap: anywhere; }
 .auto-note { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 13px; color: var(--muted); }
+.auto-badges { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.auto-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.auto-hint { margin: 0; font-size: 13px; }
 
 @media (prefers-reduced-motion: reduce) {
   .auto-card, .aiops-bar { transition: none; }
@@ -3695,3 +3727,24 @@
   max-height: 320px;
   overflow: auto;
 }
+
+/* Governance · Rôles & Permissions (screen 15) */
+.gov-roles { display: grid; gap: 28px; padding-top: 16px; }
+.gov-roles > section { display: grid; gap: 10px; min-width: 0; }
+.gov-roles-title { margin: 0; font-size: 15px; }
+.gov-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.gov-members > li { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
+.gov-members h3 { margin: 0; font-size: 14px; }
+.gov-members p { margin: 2px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+.gov-avatar { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); font-size: 12px; font-weight: 600; }
+.gov-grants { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.gov-grants li { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
+.gov-matrix th[scope="row"] { color: inherit; font-size: 13px; font-weight: 500; text-align: left; white-space: normal; min-width: 180px; }
+.gov-matrix-note { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.gov-matrix-domain th { background: var(--surface-2); text-align: left; }
+/* One tbody per domain: keep the rule under the last row of every group but the last. */
+.gov-matrix tbody:not(:last-child) tr:last-child td { border-bottom: 1px solid var(--line); }
+.gov-matrix tbody:last-child tr:last-child th { border-bottom: 0; }
+.gov-access { white-space: nowrap; font-size: 13px; }
+.gov-access-no { color: var(--muted); }
+.gov-access-yes, .gov-access-global, .gov-access-product { font-weight: 600; }

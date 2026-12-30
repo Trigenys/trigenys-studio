@@ -595,6 +595,33 @@
           "roles"
         ]
       },
+      "ProductPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "operator",
+                "reviewer"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "roles"
+        ]
+      },
       "UpdateProduct": {
         "type": "object",
         "properties": {
@@ -676,6 +703,24 @@
               "null"
             ]
           },
+          "seriesKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "version": {
             "type": "integer"
           },
@@ -711,6 +756,9 @@
           "priority",
           "dueAt",
           "assigneeId",
+          "seriesKey",
+          "language",
+          "reviewerId",
           "version",
           "createdBy",
           "createdAt",
@@ -931,6 +979,30 @@
               "null"
             ],
             "default": null
+          },
+          "seriesKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "description": "Key of an editorial series of the same product",
+            "example": "insight"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+            "description": "BCP 47 tag of the content: language, optional region",
+            "example": "fr"
+          },
+          "reviewerId": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -973,6 +1045,30 @@
             "format": "date-time"
           },
           "assigneeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seriesKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "description": "Key of an editorial series of the same product",
+            "example": "insight"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+            "description": "BCP 47 tag of the content: language, optional region",
+            "example": "fr"
+          },
+          "reviewerId": {
             "type": [
               "string",
               "null"
@@ -3278,6 +3374,19 @@
               "string",
               "null"
             ]
+          },
+          "assigneeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assigneeName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null when nobody is assigned"
           }
         },
         "required": [
@@ -3290,7 +3399,9 @@
           "scheduledAt",
           "status",
           "lastError",
-          "permalink"
+          "permalink",
+          "assigneeId",
+          "assigneeName"
         ]
       },
       "CalendarDueTask": {
@@ -3326,6 +3437,19 @@
           "dueAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "assigneeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assigneeName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null when nobody is assigned"
           }
         },
         "required": [
@@ -3333,7 +3457,9 @@
           "title",
           "productId",
           "state",
-          "dueAt"
+          "dueAt",
+          "assigneeId",
+          "assigneeName"
         ]
       },
       "EditorialReport": {
@@ -3996,6 +4122,103 @@
           "id",
           "name",
           "seoMonitorUrl"
+        ]
+      },
+      "RollingReport": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "to": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "days": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "days"
+            ]
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "due": {
+                "type": "integer"
+              },
+              "done": {
+                "type": "integer"
+              },
+              "late": {
+                "type": "integer"
+              },
+              "articlesPublished": {
+                "type": "integer"
+              },
+              "sent": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "due",
+              "done",
+              "late",
+              "articlesPublished",
+              "sent",
+              "failed"
+            ]
+          },
+          "operational": {
+            "type": "object",
+            "properties": {
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TaskCounts"
+                }
+              },
+              "publishedArticles": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PublishedArticle"
+                }
+              },
+              "campaigns": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChannelCampaign"
+                }
+              }
+            },
+            "required": [
+              "tasks",
+              "publishedArticles",
+              "campaigns"
+            ]
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportProduct"
+            }
+          }
+        },
+        "required": [
+          "window",
+          "totals",
+          "operational",
+          "products"
         ]
       },
       "MetricsRefreshReport": {
@@ -5307,6 +5530,41 @@
           "publishAt"
         ]
       },
+      "EditorialRescheduleResult": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "changed",
+          "version"
+        ]
+      },
+      "EditorialEpisodeAddition": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EditorialEpisodeInput"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Season version read before adding"
+              }
+            },
+            "required": [
+              "version"
+            ]
+          }
+        ]
+      },
       "EditorialMaterializeResult": {
         "type": "object",
         "properties": {
@@ -5339,21 +5597,6 @@
           "createdTaskIds",
           "linkedTaskIds",
           "expiredEpisodeKeys"
-        ]
-      },
-      "EditorialRescheduleResult": {
-        "type": "object",
-        "properties": {
-          "changed": {
-            "type": "boolean"
-          },
-          "version": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "changed",
-          "version"
         ]
       },
       "EditorialRescheduleInput": {
@@ -5898,6 +6141,31 @@
             "type": "string",
             "format": "date-time"
           },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "presence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "available",
+              "busy",
+              "away",
+              null
+            ],
+            "description": "Declared by the person; null: never declared"
+          },
           "grants": {
             "type": "array",
             "items": {
@@ -5944,7 +6212,99 @@
           "email",
           "image",
           "createdAt",
+          "title",
+          "city",
+          "presence",
           "grants"
+        ]
+      },
+      "UpdateDirectoryMember": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Job title; global admin only"
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "presence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "available",
+              "busy",
+              "away",
+              null
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccessPolicy": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "admin",
+                    "operator",
+                    "reviewer"
+                  ]
+                },
+                "grantScope": {
+                  "type": "string",
+                  "enum": [
+                    "organisation",
+                    "product"
+                  ],
+                  "description": "Where the role is held: everywhere, or on one product"
+                },
+                "targetScope": {
+                  "type": "string",
+                  "enum": [
+                    "organisation",
+                    "product"
+                  ],
+                  "description": "What is acted on: the organisation, or an item of that product"
+                }
+              },
+              "required": [
+                "role",
+                "grantScope",
+                "targetScope"
+              ]
+            }
+          },
+          "requiresApproval": {
+            "type": "boolean",
+            "description": "The item must also be approved"
+          }
+        },
+        "required": [
+          "action",
+          "allowed",
+          "requiresApproval"
         ]
       },
       "IntegrationStatus": {
@@ -6995,6 +7355,32 @@
           "decision"
         ]
       },
+      "RequestDeliverableChanges": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "The evidence revision that was reviewed"
+          },
+          "step": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Default: the first pending step"
+          },
+          "comment": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "What must be corrected"
+          }
+        },
+        "required": [
+          "version",
+          "comment"
+        ],
+        "additionalProperties": false
+      },
       "RndDossier": {
         "type": "object",
         "properties": {
@@ -7221,6 +7607,250 @@
         },
         "required": [
           "version"
+        ],
+        "additionalProperties": false
+      },
+      "Organisation": {
+        "type": "object",
+        "properties": {
+          "legalName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "tradeName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "legalForm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 60,
+            "example": "SARL"
+          },
+          "registrationNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Trade register number"
+          },
+          "taxId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Tax identification number"
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Z]{2}$",
+            "description": "ISO 3166-1 alpha-2",
+            "example": "CM"
+          },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 254,
+            "format": "email"
+          },
+          "contactPhone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "version": {
+            "type": "integer",
+            "description": "0 until the organisation is first filled in"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "legalName",
+          "tradeName",
+          "legalForm",
+          "registrationNumber",
+          "taxId",
+          "address",
+          "city",
+          "country",
+          "contactEmail",
+          "contactPhone",
+          "version",
+          "updatedAt"
+        ]
+      },
+      "UpdateOrganisation": {
+        "type": "object",
+        "properties": {
+          "legalName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "tradeName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "legalForm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 60,
+            "example": "SARL"
+          },
+          "registrationNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Trade register number"
+          },
+          "taxId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Tax identification number"
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Z]{2}$",
+            "description": "ISO 3166-1 alpha-2",
+            "example": "CM"
+          },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 254,
+            "format": "email"
+          },
+          "contactPhone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Version read before editing"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "Favorites": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Favourite products, in the caller's order"
+          }
+        },
+        "required": [
+          "productIds"
+        ]
+      },
+      "ReplaceFavorites": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "productIds"
         ],
         "additionalProperties": false
       },
@@ -7654,6 +8284,52 @@
             ],
             "format": "date-time",
             "description": "Latest effect recorded in the database; null when not traceable"
+          },
+          "paused": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "by": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "at",
+              "by",
+              "reason"
+            ],
+            "description": "Set while an administrator paused the job; `state` stays the configured one"
+          },
+          "runnable": {
+            "type": "boolean",
+            "description": "Can be run on demand now: no real external service involved, and not paused"
           }
         },
         "required": [
@@ -7662,7 +8338,36 @@
           "schedule",
           "state",
           "mode",
-          "lastActivityAt"
+          "lastActivityAt",
+          "paused",
+          "runnable"
+        ]
+      },
+      "PauseAutomation": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "AutomationRunResult": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "report": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "key",
+          "report"
         ]
       },
       "Document": {
@@ -7692,6 +8397,27 @@
               "other"
             ]
           },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "draft",
+              "in_review",
+              "approved",
+              "obsolete",
+              null
+            ],
+            "description": "null: never stated (documents created before this field)"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Reference chosen by the organisation, unique in the library"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -7709,6 +8435,8 @@
           "productId",
           "title",
           "category",
+          "status",
+          "reference",
           "createdAt",
           "updatedAt",
           "latest"
@@ -7773,6 +8501,49 @@
             ]
           }
         ]
+      },
+      "UpdateDocument": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "product_sheet",
+              "specification",
+              "financial",
+              "legal",
+              "other"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "draft",
+              "in_review",
+              "approved",
+              "obsolete",
+              null
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "null removes the reference"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -8463,6 +9234,78 @@
         }
       }
     },
+    "/products/{id}/people": {
+      "get": {
+        "tags": [
+          "pipeline"
+        ],
+        "summary": "Names and roles of the people working on this product, without contact details (any role on it)",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "People, by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductPerson"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to read this product's content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown product",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/products/{id}": {
       "patch": {
         "tags": [
@@ -8603,6 +9446,30 @@
             },
             "required": false,
             "name": "assigneeId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "reviewerId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "seriesKey",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "language",
             "in": "query"
           },
           {
@@ -13514,6 +14381,98 @@
         }
       }
     },
+    "/reports/editorial/rolling": {
+      "get": {
+        "tags": [
+          "reporting"
+        ],
+        "summary": "Operational counts of the last 7, 30 or 90 days (contract objectives stay monthly)",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "7",
+                "30",
+                "90"
+              ],
+              "default": "30"
+            },
+            "required": false,
+            "name": "days",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "productId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollingReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported period",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No role on the product",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown product",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/reports/metrics/refresh": {
       "post": {
         "tags": [
@@ -14955,6 +15914,126 @@
           },
           "409": {
             "description": "Conflicting plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/editorial-series/{productId}/{seriesKey}/{season}/episodes": {
+      "post": {
+        "tags": [
+          "editorial-series"
+        ],
+        "summary": "Append an episode to an existing season using its current version; replaying the same episode is a no-op",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "required": true,
+            "name": "productId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "required": true,
+            "name": "seriesKey",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9999
+            },
+            "required": true,
+            "name": "season",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditorialEpisodeAddition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Addition result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditorialRescheduleResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid episode or dates",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed on this product",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown editorial season",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale version, or the key is used by another episode",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16545,6 +17624,136 @@
         }
       }
     },
+    "/directory/members/{userId}": {
+      "patch": {
+        "tags": [
+          "identity"
+        ],
+        "summary": "Change a member's title (global admin), city or presence (the person or a global admin)",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDirectoryMember"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryMember"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not this person, or a title change without global administration",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/policies": {
+      "get": {
+        "tags": [
+          "identity"
+        ],
+        "summary": "Rights matrix computed from the policies the API enforces",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One entry per action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccessPolicy"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/integrations/status": {
       "get": {
         "tags": [
@@ -17678,6 +18887,128 @@
         }
       }
     },
+    "/deliverables/{id}/request-changes": {
+      "post": {
+        "tags": [
+          "deliverables"
+        ],
+        "summary": "Ask for corrections on a step (audited, Idempotency-Key)",
+        "description": "Same decision as a rejection through `validate`: the deliverable becomes `rejected` with the comment, and returns to review when its evidence changes.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Replays an identical request"
+            },
+            "required": false,
+            "description": "Replays an identical request",
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDeliverableChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Corrections requested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deliverable"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed on this product",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown deliverable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict, step already decided, or not in review",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unknown step, or Idempotency-Key reused",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rnd/dossiers": {
       "get": {
         "tags": [
@@ -17920,6 +19251,235 @@
           },
           "409": {
             "description": "Version conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisation": {
+      "get": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "Legal identity of the organisation; a field is null until filled in",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Organisation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organisation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No role",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "Change the legal identity (global admin, audited, optimistic version)",
+        "description": "null clears a field. Unchanged values write nothing.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOrganisation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organisation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a global administrator",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/favorites": {
+      "get": {
+        "tags": [
+          "identity"
+        ],
+        "summary": "Favourite products of the caller, limited to those they can still read",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Favourites",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Favorites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "identity"
+        ],
+        "summary": "Replace the caller's favourites as a whole (audited; an unchanged list writes nothing)",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceFavorites"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Favourites",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Favorites"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid list",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unknown product, or one the caller cannot read",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18200,6 +19760,270 @@
         }
       }
     },
+    "/automations/{key}/pause": {
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Pause a scheduled job from its next run (global admin, audited)",
+        "description": "A run already started finishes. Pausing a paused job changes nothing. Only the schedule is paused, not the manual routes doing similar work.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "example": "alerts.reconcile"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PauseAutomation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a global administrator",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown automation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/automations/{key}/resume": {
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Resume a paused job (global admin, audited); no effect when it is not paused",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "example": "alerts.reconcile"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a global administrator",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown automation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/automations/{key}/run": {
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Run a job now, without any real external service (global admin, audited, Idempotency-Key)",
+        "description": "publishing.dispatch runs with the mock publisher only. alerts.reconcile updates the alerts and sends nothing itself. Any other job, and publishing in live mode, is refused with 422.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "example": "alerts.reconcile"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Replays an identical request"
+            },
+            "required": false,
+            "description": "Replays an identical request",
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Finished run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRunResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a global administrator",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown automation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The job is paused",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The job needs a real external service, or Idempotency-Key reused",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/documents": {
       "get": {
         "tags": [
@@ -18257,12 +20081,26 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 2,
-              "maxLength": 100,
-              "description": "Matches title or any file name"
+              "enum": [
+                "draft",
+                "in_review",
+                "approved",
+                "obsolete"
+              ]
             },
             "required": false,
-            "description": "Matches title or any file name",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100,
+              "description": "Matches title, reference or any file name"
+            },
+            "required": false,
+            "description": "Matches title, reference or any file name",
             "name": "q",
             "in": "query"
           },
@@ -18372,6 +20210,20 @@
                     ],
                     "default": "other"
                   },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "in_review",
+                      "approved",
+                      "obsolete"
+                    ]
+                  },
+                  "reference": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
                   "file": {
                     "type": "object",
                     "properties": {
@@ -18439,6 +20291,16 @@
           },
           "404": {
             "description": "Unknown product",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reference already used",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18528,6 +20390,103 @@
           },
           "404": {
             "description": "Unknown document",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Change the title, category, status or reference (unchanged values write nothing)",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDocument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to write here",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown document",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reference already used",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -9,6 +9,8 @@ async function seriesMock(page: Page, empty = false) {
   let exists = !empty;
   let creates = 0;
   let requested = false;
+  const episodes = [episode];
+  const additions: unknown[] = [];
   await page.route(/\/editorial-series\/insight(?:\?.*)?$/, route => route.fulfill({ json: exists ? [head] : [] }));
   await page.route("**/editorial-series/insight/industry/1", async route => {
     if (route.request().method() === "POST") {
@@ -20,7 +22,18 @@ async function seriesMock(page: Page, empty = false) {
       exists = true;
       return route.fulfill({ status: 201, json: { created: true, version: 1 } });
     }
-    return route.fulfill({ json: { ...head, episodes: [episode] } });
+    return route.fulfill({ json: { ...head, episodes } });
+  });
+  await page.route("**/editorial-series/insight/industry/1/episodes", route => {
+    const { version, ...body } = route.request().postDataJSON();
+    additions.push({ ...body, version });
+    const conflict = (title: string) => route.fulfill({ status: 409, json: { title, status: 409 } });
+    const known = episodes.find(e => e.key === body.key);
+    if (known) return known.title === body.title ? route.fulfill({ json: { changed: false, version: head.version } }) : conflict("Episode key already used by a different episode");
+    if (version !== head.version) return conflict("Stale editorial season");
+    episodes.push({ ...episode, ...body, position: episodes.length + 1, taskId: null, cmsRef: null, cancelledAt: null, cancellationReason: null });
+    head.version += 1;
+    return route.fulfill({ json: { changed: true, version: head.version } });
   });
   await page.route("**/editorial-series/insight/industry/1/materialize", route => {
     requested = true;
@@ -52,7 +65,7 @@ async function seriesMock(page: Page, empty = false) {
     head.version += 1;
     return route.fulfill({ json: { changed: true, version: head.version } });
   });
-  return { created: () => creates, requested: () => requested, advanceVersion: () => { head.version += 1; } };
+  return { created: () => creates, requested: () => requested, additions: () => additions, advanceVersion: () => { head.version += 1; } };
 }
 test("calendar opens the series, shows dates, and materializes without publication", async ({ page }) => {
   await mockApi(page);
@@ -77,6 +90,7 @@ test("reviewer can read, but cannot create or materialize", async ({ page }) => 
   await expect(page.getByRole("list", { name: "Calendrier des épisodes" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Nouvelle saison" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Générer les tâches éligibles" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ajouter un épisode à la saison" })).toHaveCount(0);
 });
 test("creates a season using explicit offset dates and fits a phone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -140,4 +154,56 @@ test("CMS association is explicit and never presented as verified publication", 
   await page.getByRole("button", { name: "Enregistrer la décision" }).click();
   await expect(page.getByText("Article CMS rattaché — publication non vérifiée")).toBeVisible();
   await expect(page.getByText("Référence CMS : insight:12345")).toBeVisible();
+});
+
+async function fillNewEpisode(page: Page, key: string, title: string) {
+  const form = page.getByRole("form", { name: "Ajouter un épisode" });
+  await form.getByLabel("Clé stable").fill(key);
+  await form.getByLabel("Titre", { exact: true }).fill(title);
+  await form.getByLabel("Brief").fill("Sources FR/EN");
+  await form.getByLabel("Début de préparation", { exact: true }).fill("2027-01-04T09:00");
+  await form.getByLabel("Relecture avant", { exact: true }).fill("2027-01-06T09:00");
+  await form.getByLabel("Publication cible", { exact: true }).fill("2027-01-08T09:00");
+}
+
+async function openSeason(page: Page) {
+  await page.goto("/series");
+  await page.getByRole("button", { name: "Voir la saison 1 — Stratégies industrielles" }).click();
+  await page.getByRole("button", { name: "Ajouter un épisode à la saison" }).click();
+}
+
+test("appends an episode to a season with the version read on opening", async ({ page }) => {
+  await mockApi(page);
+  const mock = await seriesMock(page);
+  await openSeason(page);
+  const save = page.getByRole("button", { name: "Enregistrer l’épisode" });
+  await expect(save).toBeDisabled();
+  await fillNewEpisode(page, "suite", "La suite");
+  const a11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(a11y.violations.filter(v => v.impact === "serious" || v.impact === "critical").map(v => v.id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await save.click();
+  await expect(page.getByText("Épisode ajouté. Aucune publication déclenchée.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Calendrier des épisodes" })).toContainText("2. La suite");
+  await expect(page.getByRole("form", { name: "Ajouter un épisode" })).toHaveCount(0);
+  expect(mock.additions()).toEqual([{ key: "suite", title: "La suite", brief: "Sources FR/EN", prepareAt: "2027-01-04T09:00:00+01:00", reviewBy: "2027-01-06T09:00:00+01:00", publishAt: "2027-01-08T09:00:00+01:00", version: 1 }]);
+});
+
+test("adding an episode keeps the input on a stale season and names a key already used", async ({ page }) => {
+  await mockApi(page);
+  const mock = await seriesMock(page);
+  await openSeason(page);
+  await fillNewEpisode(page, "intro", "Autre titre");
+  await page.getByRole("button", { name: "Enregistrer l’épisode" }).click();
+  await expect(page.getByText("Cette clé désigne déjà un autre épisode", { exact: false })).toBeVisible();
+  await page.getByRole("form", { name: "Ajouter un épisode" }).getByLabel("Clé stable").fill("suite");
+  mock.advanceVersion();
+  await page.getByRole("button", { name: "Enregistrer l’épisode" }).click();
+  await expect(page.getByText("La saison a changé.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enregistrer l’épisode" })).toBeDisabled();
+  await page.getByRole("button", { name: "Reprendre avec la version actuelle" }).click();
+  await expect(page.getByRole("form", { name: "Ajouter un épisode" }).getByLabel("Titre", { exact: true })).toHaveValue("Autre titre");
+  await page.getByRole("button", { name: "Enregistrer l’épisode" }).click();
+  await expect(page.getByText("Épisode ajouté.", { exact: false })).toBeVisible();
+  expect(mock.additions().at(-1)).toMatchObject({ key: "suite", version: 2 });
 });

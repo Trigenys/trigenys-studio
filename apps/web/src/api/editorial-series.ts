@@ -14,6 +14,16 @@ export function useEditorialSeasons(productId: string, offset: number) {
     queryFn: async () => unwrap(await api.GET("/editorial-series/{productId}", { params: { path: { productId }, query: { offset, limit: 20 } } })),
   });
 }
+// The series of a product, one entry per key, for pickers.
+export function useSeriesOptions(productId: string) {
+  return useQuery({
+    queryKey: [...root, productId, "options"],
+    enabled: !!productId,
+    queryFn: async () => unwrap(await api.GET("/editorial-series/{productId}", { params: { path: { productId }, query: { offset: 0, limit: 100 } } })),
+    select: (seasons) => [...new Map(seasons.map((s) => [s.seriesKey, s.seriesTitle])).entries()].map(([key, title]) => ({ key, title })),
+    retry: false,
+  });
+}
 export function useEditorialSeason(scope: SeasonScope | null) {
   return useQuery({
     queryKey: [...root, scope?.productId, scope?.seriesKey, scope?.season],
@@ -41,6 +51,17 @@ export function useMaterializeEditorialSeason(scope: SeasonScope) {
       void qc.invalidateQueries({ queryKey: ["tasks"] });
       void qc.invalidateQueries({ queryKey: ["calendar"] });
     },
+  });
+}
+
+export function useAddEditorialEpisode(scope: SeasonScope) {
+  const qc = useQueryClient();
+  const reload = () => void qc.invalidateQueries({ queryKey: root });
+  return useMutation({
+    mutationFn: async (body: components["schemas"]["EditorialEpisodeAddition"]) =>
+      unwrap(await api.POST("/editorial-series/{productId}/{seriesKey}/{season}/episodes", { params: { path: scope }, body })),
+    onSuccess: reload,
+    onError: reload,
   });
 }
 

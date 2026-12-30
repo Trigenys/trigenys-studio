@@ -1,6 +1,7 @@
 import type { Me } from "@trigenys/studio-contracts";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
+import { useFavorites, useReplaceFavorites } from "../api/favorites";
 import { useMyPreferences, useUpdateMyPreferences, type UpdateUserPreferences, type UserPreferences } from "../api/me-preferences";
 import { useProducts } from "../api/queries";
 import { SettingsNav } from "../components/SettingsNav";
@@ -95,6 +96,8 @@ export function SettingsPage({ me }: { me: Me }) {
       {prefs.isError ? <ErrorState error={prefs.error} retry={() => void prefs.refetch()} /> : null}
       {prefs.data ? <DisplayPreferences current={prefs.data} /> : null}
 
+      <FavoriteProducts me={me} />
+
       <section className="card set-aside" aria-labelledby="set-notify-title">
         <h2 id="set-notify-title">Notifications par e-mail</h2>
         <p className="muted">Choisissez quelles alertes vous recevez par e-mail depuis la page Alertes.</p>
@@ -144,6 +147,90 @@ function RoleGuide({ me, productNames }: { me: Me; productNames: ReadonlyMap<str
           <p className="muted">Règle des quatre yeux : la validation doit venir d’une personne distincte de l’auteur. La publication suit les contrôles et les autorisations du circuit éditorial.</p>
         </>
       )}
+    </section>
+  );
+}
+
+// The list is saved on each change: there is nothing to lose by leaving the page.
+function FavoriteProducts({ me }: { me: Me }) {
+  const products = useProducts();
+  const favorites = useFavorites();
+  const replace = useReplaceFavorites();
+  const [saved, setSaved] = useState(false);
+
+  // /products lists every product; only those covered by a grant can be kept.
+  const global = me.grants.some((g) => g.productId === null);
+  const readable = (products.data ?? []).filter((p) => global || me.grants.some((g) => g.productId === p.id));
+  const pending = replace.isPending;
+  // The list being saved is shown at once; a refusal brings back the server's.
+  const ids = (pending ? replace.variables : favorites.data?.productIds) ?? [];
+  const starred = ids.flatMap((id) => readable.find((p) => p.id === id) ?? []);
+  const rows = [...starred, ...readable.filter((p) => !ids.includes(p.id))];
+
+  const send = (next: string[]) => {
+    // Buttons stay focusable while a save runs, so the keyboard user keeps their place.
+    if (pending) return;
+    setSaved(false);
+    replace.mutate(next, { onSuccess: () => setSaved(true) });
+  };
+  const move = (index: number, step: -1 | 1) => {
+    const next = starred.map((p) => p.id);
+    [next[index], next[index + step]] = [next[index + step]!, next[index]!];
+    send(next);
+  };
+
+  const failed = products.isError ? products : favorites.isError ? favorites : null;
+
+  return (
+    <section className="card set-favorites" aria-labelledby="set-favorites-title">
+      <h2 id="set-favorites-title">Produits favoris</h2>
+      <p className="muted">Ils apparaissent en tête du sélecteur de périmètre, sur tous vos appareils.</p>
+      {products.isPending || favorites.isPending ? <Loading label="Chargement de vos favoris…" /> : null}
+      {failed ? <ErrorState error={failed.error} retry={() => void failed.refetch()} /> : null}
+      {products.data && favorites.data ? (
+        rows.length === 0 ? (
+          <p className="muted">Aucun produit accessible avec vos droits actuels.</p>
+        ) : (
+          <ul className="set-fav-list">
+            {rows.map((p, index) => {
+              const checked = index < starred.length;
+              return (
+                <li key={p.id} className="set-fav-row">
+                  <label className="set-fav-name">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      aria-disabled={pending || undefined}
+                      onChange={() => send(checked ? starred.filter((s) => s.id !== p.id).map((s) => s.id) : [...starred.map((s) => s.id), p.id])}
+                    />
+                    <span>{p.name}</span>
+                  </label>
+                  {checked && starred.length > 1 ? (
+                    <span className="set-fav-order">
+                      <button type="button" className="btn btn-ghost btn-sm" aria-label={`Monter ${p.name}`} disabled={index === 0} aria-disabled={pending || undefined} onClick={() => move(index, -1)}>
+                        <span aria-hidden="true">↑</span>
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" aria-label={`Descendre ${p.name}`} disabled={index === starred.length - 1} aria-disabled={pending || undefined} onClick={() => move(index, 1)}>
+                        <span aria-hidden="true">↓</span>
+                      </button>
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )
+      ) : null}
+      <p className="set-status" role="status">{saved ? "Favoris enregistrés." : null}</p>
+      {replace.isError ? (
+        <p className="set-error" role="alert">
+          {replace.error.status === 422
+            ? "Le serveur a refusé un de ces produits : vos accès ont peut-être changé."
+            : replace.error.status === 401
+              ? "Votre session a expiré. Reconnectez-vous puis recommencez."
+              : `Enregistrement impossible (${replace.error.message}). Réessayez dans un instant.`}
+        </p>
+      ) : null}
     </section>
   );
 }

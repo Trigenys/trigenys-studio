@@ -1,6 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { decide, policies, type Action } from "../../../services/api/src/auth/rbac";
+import type { Role } from "../src/api/directory";
+import { accessOf, ACTION_DOMAINS } from "../src/api/role-matrix";
+import { accessPolicies } from "./access-fixtures";
 import { mockApi } from "./api-mock";
 import { mockDirectory } from "./directory-fixtures";
 import { mockGovernance } from "./governance-fixtures";
@@ -16,6 +20,34 @@ async function seriousViolations(page: Page) {
         `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`,
     );
 }
+
+// The API is mocked: this keeps the mock, and the French labels, equal to its policy table.
+test("the mocked rights and their labels match the API's policy table", () => {
+  const actions = Object.keys(policies).sort();
+  expect(accessPolicies.map((p) => p.action).sort()).toEqual(actions);
+  expect(ACTION_DOMAINS.flatMap((group) => Object.keys(group.actions)).sort()).toEqual(actions);
+
+  const can = (action: Action, role: Role, held: string | null, on: string | null, approved: boolean) =>
+    decide(
+      action,
+      { userId: "u", email: "u@trigenys.test", name: "U", grants: [{ role, productId: held }] },
+      { type: "task", productId: on, attributes: { approved } },
+    ).allowed;
+
+  for (const policy of accessPolicies) {
+    const id = policy.action as Action;
+    let needsApproval = false;
+    for (const role of ["admin", "operator", "reviewer"] as const) {
+      const organisation = can(id, role, null, null, true);
+      const product = can(id, role, null, "p", true);
+      const scoped = can(id, role, "p", "p", true);
+      const expected = !organisation && !product ? "no" : !organisation ? "product" : scoped ? "yes" : "global";
+      expect(accessOf(policy, role), `${id} · ${role}`).toBe(expected);
+      needsApproval ||= product && !can(id, role, null, "p", false);
+    }
+    expect(policy.requiresApproval, id).toBe(needsApproval);
+  }
+});
 
 const table = (page: Page) => page.getByRole("table");
 const rows = (page: Page) => table(page).locator("tbody tr");
@@ -222,10 +254,47 @@ test.describe("Administration · Audit & intégrations (screen 15)", () => {
     ).toHaveCount(0);
   });
 
-  test("both tabs have no serious accessibility violation", async ({
+  test("roles show who holds what, from the directory, and what each role may do", async ({
     page,
   }) => {
     await page.goto("/governance");
+    await page.getByRole("tab", { name: "Rôles & Permissions" }).click();
+    await expect(page).toHaveURL(/tab=roles/);
+
+    const tiffany = page
+      .locator(".gov-members > li")
+      .filter({ hasText: "Tiffany Ngo" });
+    await expect(tiffany.locator(".gov-grants li")).toHaveText([
+      /^Opérateur · /,
+      "Relecteur · Tous les produits",
+    ]);
+    await expect(
+      page.locator(".gov-members > li").filter({ hasText: "Nadia Eto" }),
+    ).toContainText("Aucun rôle");
+
+    await expect(table(page).locator("thead th")).toHaveText([
+      "Action",
+      "Administrateur",
+      "Opérateur",
+      "Relecteur",
+    ]);
+    await expect(
+      rows(page).filter({ hasText: "Relire et approuver" }).locator("td"),
+    ).toHaveText(["Oui", "Non", "Oui"]);
+    await expect(
+      rows(page).filter({ hasText: "Déposer et modifier" }).locator("td"),
+    ).toHaveText(["Oui", "Sur un produit", "Non"]);
+    await expect(rows(page).filter({ hasText: "Mettre en pause" }).locator("td")).toHaveText(["Portée globale", "Non", "Non"]);
+    await expect(rows(page).filter({ hasText: "Publier" })).toContainText("Après approbation");
+  });
+
+  test("every tab has no serious accessibility violation", async ({
+    page,
+  }) => {
+    await page.goto("/governance?tab=roles");
+    await expect(page.locator(".gov-members > li")).toHaveCount(4);
+    expect(await seriousViolations(page)).toEqual([]);
+    await page.getByRole("tab", { name: "Journal d'audit" }).click();
     await expect(rows(page)).toHaveCount(50);
     expect(await seriousViolations(page)).toEqual([]);
     await page.getByRole("tab", { name: /Intégrations/ }).click();

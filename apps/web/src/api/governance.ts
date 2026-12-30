@@ -152,3 +152,11 @@ export function auditCsv(events: readonly AuditEvent[]): string {
   ]);
   return [header, ...rows].map((r) => r.map(csvCell).join(";")).join("\r\n");
 }
+
+/** Readable by any signed-in role. */
+export function useAccessPolicies() {
+  return useQuery<components["schemas"]["AccessPolicy"][], ApiError>({
+    queryKey: ["access", "policies"],
+    queryFn: async () => unwrap(await api.GET("/access/policies")),
+  });
+}

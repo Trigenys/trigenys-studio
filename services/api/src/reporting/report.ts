@@ -51,8 +51,11 @@ const firstPublished = (db: Db) =>
     .groupBy(taskTransition.taskId)
     .as("first_published");
 
-export async function buildOperationalReport(db: Db, scope: ReportScope): Promise<OperationalReport> {
-  const { month, from, to } = monthRange(scope.month);
+export type WindowScope = { from: Date; to: Date; productIds: string[] | null; now: Date };
+
+// The counts of any window [from, to): a calendar month or the last N days.
+export async function operationalCounts(db: Db, scope: WindowScope): Promise<{ operational: OperationalCounts; sentDeliveryIds: string[]; publishedTaskIds: string[] }> {
+  const { from, to } = scope;
   const products = scope.productIds;
   const inScope = <T extends { productId: string }>(rows: T[]) => (products ? rows.filter((r) => products.includes(r.productId)) : rows);
   const productFilter = products ? inArray(task.productId, products.length ? products : ["-"]) : undefined;
@@ -147,6 +150,15 @@ export async function buildOperationalReport(db: Db, scope: ReportScope): Promis
       .where(and(eq(delivery.status, "sent"), gte(delivery.sentAt, from), lt(delivery.sentAt, to), productFilter))
   ).map((r) => r.id);
 
+  return { operational: { tasks, publishedArticles, campaigns }, sentDeliveryIds, publishedTaskIds: published.map((p) => p.taskId) };
+}
+
+export async function buildOperationalReport(db: Db, scope: ReportScope): Promise<OperationalReport> {
+  const { month, from, to } = monthRange(scope.month);
+  const products = scope.productIds;
+  const { operational, sentDeliveryIds, publishedTaskIds } = await operationalCounts(db, { from, to, productIds: products, now: scope.now });
+  const { tasks, publishedArticles, campaigns } = operational;
+
   // Objectives: every active objective of the scope against the same aggregates.
   const objectiveRows = await db
     .select()
@@ -168,9 +180,9 @@ export async function buildOperationalReport(db: Db, scope: ReportScope): Promis
     month,
     from,
     to,
-    operational: { tasks, publishedArticles, campaigns },
+    operational,
     objectives,
     sentDeliveryIds,
-    publishedTaskIds: published.map((p) => p.taskId),
+    publishedTaskIds,
   };
 }

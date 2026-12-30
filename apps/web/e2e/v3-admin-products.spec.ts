@@ -108,3 +108,75 @@ test.describe("Administration · Produits (screen 23)", () => {
     expect(await seriousViolations(page)).toEqual([]);
   });
 });
+
+test.describe("Administration · Identité légale", () => {
+  const card = (page: Page) => page.getByRole("region", { name: "Identité légale" });
+  const form = (page: Page) => page.getByRole("dialog", { name: "Identité légale" });
+  const patch = (page: Page) => page.waitForRequest((r) => r.method() === "PATCH" && /\/organisation$/.test(r.url()));
+
+  test("an identity never filled in says so, then keeps what was entered", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await page.goto("/organisation");
+    await expect(card(page)).toContainText("Jamais renseignée");
+    await expect(card(page)).toContainText("Non renseigné");
+
+    await card(page).getByRole("button", { name: "Modifier" }).click();
+    const save = form(page).getByRole("button", { name: "Enregistrer" });
+    await expect(save).toBeDisabled();
+    await form(page).getByLabel("Raison sociale").fill("Trigenys SARL");
+    await form(page).getByLabel("Pays (code à deux lettres)").fill("c");
+    await expect(form(page)).toContainText("Deux lettres attendues");
+    await expect(save).toBeDisabled();
+    await form(page).getByLabel("Pays (code à deux lettres)").fill("cm");
+    const sent = patch(page);
+    await save.click();
+    expect((await sent).postDataJSON()).toEqual({ legalName: "Trigenys SARL", country: "CM", version: 0 });
+    await expect(card(page).getByRole("status")).toHaveText("Fiche enregistrée.");
+    await expect(card(page)).toContainText("Trigenys SARL");
+    await expect(card(page)).toContainText("Cameroun");
+    await expect(card(page)).toContainText("Mise à jour le");
+
+    // A cleared field is sent as null, and nothing else travels with it.
+    await card(page).getByRole("button", { name: "Modifier" }).click();
+    await form(page).getByLabel("Raison sociale").fill("");
+    const cleared = patch(page);
+    await save.click();
+    expect((await cleared).postDataJSON()).toEqual({ legalName: null, version: 1 });
+  });
+
+  test("a version conflict keeps the input until the card is reloaded", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await page.goto("/organisation");
+    await card(page).getByRole("button", { name: "Modifier" }).click();
+    await form(page).getByLabel("Ville").fill("Douala");
+
+    // Someone else saves while this dialog is open.
+    const current = { legalName: "Trigenys SA", tradeName: null, legalForm: null, registrationNumber: null, taxId: null, address: null, city: null, country: null, contactEmail: null, contactPhone: null, version: 1, updatedAt: "2026-12-29T10:00:00.000Z" };
+    await page.route(/\/organisation$/, (route) => {
+      if (route.request().resourceType() === "document") return route.continue();
+      if (route.request().method() === "GET") return route.fulfill({ json: current });
+      const { version } = route.request().postDataJSON() as { version: number };
+      return version === 1
+        ? route.fulfill({ json: { ...current, city: "Douala", version: 2 } })
+        : route.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Version conflict", status: 409 }) });
+    });
+    await form(page).getByRole("button", { name: "Enregistrer" }).click();
+    await expect(form(page).getByRole("alert")).toContainText("a changé entre-temps");
+    await expect(form(page).getByLabel("Ville")).toHaveValue("Douala");
+    await form(page).getByRole("button", { name: "Recharger la fiche" }).click();
+    await expect(form(page).getByLabel("Raison sociale")).toHaveValue("Trigenys SA");
+    await expect(form(page).getByLabel("Ville")).toHaveValue("Douala");
+    const sent = patch(page);
+    await form(page).getByRole("button", { name: "Enregistrer" }).click();
+    expect((await sent).postDataJSON()).toEqual({ city: "Douala", version: 1 });
+    await expect(form(page)).toBeHidden();
+  });
+
+  test("the card and its form have no serious accessibility violation", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await page.goto("/organisation");
+    await card(page).getByRole("button", { name: "Modifier" }).click();
+    await expect(form(page)).toBeVisible();
+    expect(await seriousViolations(page)).toEqual([]);
+  });
+});

@@ -70,15 +70,16 @@ test("uploads a new version; identical content is a no-op", async ({ page }) => 
   await page.goto("/documents?doc=d0c00000-0000-4000-8000-000000000003");
   const panel = page.getByRole("dialog", { name: "Document" });
   const input = panel.getByLabel("Fichier (5 Mo maximum)");
+  const outcome = panel.getByRole("region", { name: "Déposer une nouvelle version" }).getByRole("status");
 
   await input.setInputFiles(file("spec-seo-monitor.txt", "Contrat SEO Monitor"));
   await panel.getByRole("button", { name: "Déposer la version" }).click();
-  await expect(panel.getByRole("status")).toHaveText(/Contenu identique à la version 1/);
+  await expect(outcome).toHaveText(/Contenu identique à la version 1/);
   await expect(panel.getByText("Historique · 1 version")).toBeVisible();
 
   await input.setInputFiles(file("spec-seo-monitor.txt", "Contrat SEO Monitor, révisé"));
   await panel.getByRole("button", { name: "Déposer la version" }).click();
-  await expect(panel.getByRole("status")).toHaveText("Version 2 ajoutée.");
+  await expect(outcome).toHaveText("Version 2 ajoutée.");
   await expect(panel.getByText("Version en cours · v2")).toBeVisible();
   expect(sent).toHaveLength(2);
   expect(sent[0]!.key).toBeTruthy();
@@ -119,6 +120,9 @@ test("an operator creates a product document; organisation scope is not offered"
   await expect(page.getByRole("dialog", { name: "Document" }).getByText("Version en cours · v1")).toBeVisible();
   expect(sent).toHaveLength(1);
   expect(sent[0]!.key).toBeTruthy();
+  // Nothing was stated, so nothing is sent: the API rejects null here.
+  expect(sent[0]!.body).not.toHaveProperty("status");
+  expect(sent[0]!.body).not.toHaveProperty("reference");
   expect(sent[0]!.body).toMatchObject({ productId: "insight", title: "Brief de lancement Insight", category: "specification", file: { filename: "brief_lancement-insight.md", mime: "text/markdown" } });
 });
 
@@ -156,4 +160,85 @@ test("reachable from the navigation, without accessibility violation", async ({ 
   await page.getByRole("link", { name: "Charte de gouvernance des données" }).click();
   await expect(page.getByRole("dialog", { name: "Document" }).getByText("Version en cours · v2")).toBeVisible();
   expect(await seriousViolations(page)).toEqual([]);
+});
+
+test("shows status and reference, filters by status and searches the reference", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/documents");
+  const table = page.getByRole("table", { name: "Documents" });
+  const charter = table.getByRole("row").filter({ hasText: "Charte de gouvernance des données" });
+  await expect(charter).toContainText("TRG-JUR-001");
+  await expect(charter).toContainText("Approuvé");
+  await expect(table.getByRole("row").filter({ hasText: "Fiche produit Trigenys Insight" })).toContainText("Non précisé");
+
+  const filtered = page.waitForRequest((r) => new URL(r.url()).searchParams.get("status") === "draft");
+  await page.getByLabel("Statut", { exact: true }).selectOption("draft");
+  await filtered;
+  await expect(page).toHaveURL(/status=draft/);
+  await expect(table.getByRole("link")).toHaveText(["Spécification connecteur SEO Monitor"]);
+
+  await page.getByLabel("Statut", { exact: true }).selectOption("");
+  await page.getByLabel("Rechercher").fill("trg-jur");
+  await expect(table.getByRole("link")).toHaveText(["Charte de gouvernance des données"]);
+});
+
+test("edits the record, sending only what changed, and clears a reference with null", async ({ page }) => {
+  await mockApi(page, { admin: true });
+  const sent: unknown[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PATCH") sent.push(r.postDataJSON());
+  });
+  await page.goto("/documents?doc=d0c00000-0000-4000-8000-000000000002");
+  const panel = page.getByRole("dialog", { name: "Document" });
+  await panel.getByRole("button", { name: "Modifier la fiche" }).click();
+  const save = panel.getByRole("button", { name: "Enregistrer" });
+  await expect(save).toBeDisabled();
+
+  // A reference naming another document is refused and the input is kept.
+  await panel.getByLabel("Statut", { exact: true }).selectOption("in_review");
+  await panel.getByLabel("Référence").fill("TRG-JUR-001");
+  await save.click();
+  await expect(panel.getByRole("alert")).toHaveText(/désigne déjà un autre document/);
+  await expect(panel.getByLabel("Référence")).toHaveAttribute("aria-invalid", "true");
+  await expect(panel.getByLabel("Référence")).toHaveValue("TRG-JUR-001");
+
+  await panel.getByLabel("Référence").fill("TRG-INS-002");
+  await save.click();
+  await expect(panel.getByText("Fiche enregistrée.")).toBeVisible();
+  await expect(panel.getByText("TRG-INS-002")).toBeVisible();
+  await expect(panel.getByText("En revue")).toBeVisible();
+
+  await panel.getByRole("button", { name: "Modifier la fiche" }).click();
+  await panel.getByLabel("Référence").fill("");
+  await save.click();
+  await expect(panel.getByText("Fiche enregistrée.")).toBeVisible();
+  await expect(panel.getByText("TRG-INS-002")).toHaveCount(0);
+
+  expect(sent).toEqual([{ status: "in_review", reference: "TRG-JUR-001" }, { status: "in_review", reference: "TRG-INS-002" }, { reference: null }]);
+});
+
+test("creates with a status and a reference; a taken reference is reported", async ({ page }) => {
+  await mockApi(page);
+  const sent = posts(page, /\/documents$/);
+  await page.goto("/documents");
+  await page.getByRole("button", { name: "Ajouter un document" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ajouter un document" });
+  await dialog.getByLabel("Fichier").setInputFiles(file("note.md", "# Note", "text/markdown"));
+  await dialog.getByLabel("Statut (facultatif)").selectOption("draft");
+  await dialog.getByLabel("Référence (facultative)").fill("TRG-JUR-001");
+  await dialog.getByRole("button", { name: "Ajouter" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(/désigne déjà un autre document/);
+
+  await dialog.getByLabel("Référence (facultative)").fill("TRG-INS-010");
+  await dialog.getByRole("button", { name: "Ajouter" }).click();
+  await expect(page.getByRole("dialog", { name: "Document" }).getByText("TRG-INS-010")).toBeVisible();
+  expect(sent.at(-1)!.body).toMatchObject({ status: "draft", reference: "TRG-INS-010" });
+});
+
+test("a member who cannot write the document gets no edit control", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/documents?doc=d0c00000-0000-4000-8000-000000000001");
+  const panel = page.getByRole("dialog", { name: "Document" });
+  await expect(panel.getByText("TRG-JUR-001")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Modifier la fiche" })).toHaveCount(0);
 });
