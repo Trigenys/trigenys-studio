@@ -14,6 +14,16 @@ export function useEditorialSeasons(productId: string, offset: number) {
     queryFn: async () => unwrap(await api.GET("/editorial-series/{productId}", { params: { path: { productId }, query: { offset, limit: 20 } } })),
   });
 }
+// The series of a product, one entry per key, for pickers.
+export function useSeriesOptions(productId: string) {
+  return useQuery({
+    queryKey: [...root, productId, "options"],
+    enabled: !!productId,
+    queryFn: async () => unwrap(await api.GET("/editorial-series/{productId}", { params: { path: { productId }, query: { offset: 0, limit: 100 } } })),
+    select: (seasons) => [...new Map(seasons.map((s) => [s.seriesKey, s.seriesTitle])).entries()].map(([key, title]) => ({ key, title })),
+    retry: false,
+  });
+}
 export function useEditorialSeason(scope: SeasonScope | null) {
   return useQuery({
     queryKey: [...root, scope?.productId, scope?.seriesKey, scope?.season],

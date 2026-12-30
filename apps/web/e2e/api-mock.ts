@@ -554,13 +554,18 @@ export async function mockApi(
     store.products.push(created);
     return json(route, 201, created);
   });
-  await page.route(/\/products\/[a-z0-9-]+\/assignees$/, (route) =>
+  await page.route(/\/products\/[a-z0-9-]+\/people$/, (route) =>
     json(route, 200, [
-      { id: "u-admin", name: "Admin", email: "admin@example.com", roles: ["admin"] },
-      { id: "u-operator", name: "Opératrice", email: "operatrice@example.com", roles: ["operator", "reviewer"] },
+      { id: "u-admin", name: "Admin", roles: ["admin"] },
+      { id: "u-operator", name: "Opératrice", roles: ["operator", "reviewer"] },
     ]),
   );
-
+  // Seasons of a product: the pickers only need one series with two seasons.
+  await page.route(/\/editorial-series\/[a-z0-9-]+(\?.*)?$/, (route) => {
+    const productId = new URL(route.request().url()).pathname.split("/").pop()!;
+    const head = { productId, seriesKey: "industry", seriesTitle: "Stratégies industrielles", timeZone: "Africa/Douala", version: 1, updatedAt: "2026-12-06T10:00:00Z" };
+    return json(route, 200, productId === "insight" ? [{ ...head, season: 2 }, { ...head, season: 1 }] : []);
+  });
 
   await page.route("**/tasks?**", (route) => {
     if (tasksStatus !== 200) return json(route, tasksStatus, problem(tasksStatus, "Service indisponible"));
@@ -580,6 +585,9 @@ export async function mockApi(
         priority: body.priority ?? 0,
         dueAt: body.dueAt ?? null,
         assigneeId: body.assigneeId ?? null,
+        seriesKey: body.seriesKey ?? null,
+        language: body.language ?? null,
+        reviewerId: body.reviewerId ?? null,
         state: "qualifying",
         createdBy: me.userId,
         createdAt: stamp(),
