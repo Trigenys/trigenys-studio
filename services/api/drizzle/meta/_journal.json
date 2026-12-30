@@ -176,6 +176,13 @@
       "when": 1798566286647,
       "tag": "0024_front_gaps",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798615981823,
+      "tag": "0025_rnd_owner_criterion",
+      "breakpoints": true
     }
   ]
 }

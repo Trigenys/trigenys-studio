@@ -8510,6 +8510,15 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
+                /** @description Owner is not a global administrator */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -8525,7 +8534,56 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** One R&D dossier */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dossier */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RndDossier"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Global administrator required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown dossier */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -8588,6 +8646,15 @@ export interface paths {
                 };
                 /** @description Version conflict */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Owner is not a global administrator */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -11589,6 +11656,14 @@ export interface components {
                 label: string;
                 result: string | null;
             }[];
+            /** @description Global administrator in charge; null when not assigned */
+            ownerId: string | null;
+            ownerName: string | null;
+            successCriterion: string | null;
+            architectureDecision: {
+                reference: string;
+                url: string | null;
+            } | null;
             /** @description Sent back on every change */
             version: number;
             createdAt: string;
@@ -11610,6 +11685,13 @@ export interface components {
                 label: string;
                 result: string | null;
             }[];
+            ownerId?: string | null;
+            successCriterion?: string | null;
+            architectureDecision?: {
+                reference: string;
+                /** Format: uri */
+                url: string | null;
+            } | null;
         };
         UpdateRndDossier: {
             version: number;
@@ -11623,6 +11705,13 @@ export interface components {
                 label: string;
                 result: string | null;
             }[];
+            ownerId?: string | null;
+            successCriterion?: string | null;
+            architectureDecision?: {
+                reference: string;
+                /** Format: uri */
+                url: string | null;
+            } | null;
         };
         Organisation: {
             legalName: string | null;
