@@ -380,3 +380,17 @@ Le garde ne bloque que sur une preuve positive, pour qu'une panne de production 
 **Prévention** — `apps/web/e2e/demo-session.spec.ts` ouvre chaque écran branché dans la session de démonstration ; en brancher un nouveau, c’est l’y ajouter.
 
 **Leçon généralisée** — Un mode qui n’est exécuté par aucun test se casse sans bruit.
+
+### LESSON-STUDIO-2026-026 — Une fixture e2e peut appeler une méthode que la session de démonstration n’a pas
+
+**Contexte** — 2026-12-30 : en enregistrant les mocks des automatisations dans la session de démonstration, une fixture lisait le corps de la requête avec `request.postData()`, absent de l’adaptateur navigateur. La mise en pause aurait échoué dans la démonstration alors que les tests e2e passaient.
+
+**Cause racine** — `apps/web/src/demo/browser-page.ts` n’implémente qu’une partie de l’interface `Request` de Playwright, et la conversion de type masque l’écart à la compilation.
+
+**Classification** — Contrat implicite entre fixtures et adaptateur (quasi-incident, mode de développement local).
+
+**Résolution** — La fixture utilise `request.postDataJSON()`, que l’adaptateur fournit.
+
+**Prévention** — `apps/web/e2e/demo-session.spec.ts` exécute une écriture avec corps (mise en pause d’une tâche) dans la session de démonstration, en plus d’ouvrir les écrans.
+
+**Leçon généralisée** — Ouvrir un écran ne prouve que ses lectures ; un adaptateur partiel se vérifie aussi sur une écriture.
