@@ -12,10 +12,18 @@ test("the screens wired to the API render in the local demo session", async ({ p
   await expect(page.locator(".rnd-card").first()).toBeVisible();
   // One dossier, then a change sent through the browser shim.
   await page.locator(".rnd-card h2 a").first().click();
-  await page.getByRole("button", { name: "Modifier la fiche" }).click();
+  await page.getByRole("button", { name: "Modifier le dossier" }).click();
   await page.getByRole("dialog").getByLabel("Critère de réussite").fill("Lecture sans correction.");
   await page.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(page.getByText("Fiche enregistrée.")).toBeVisible();
+  await expect(page.getByText("Dossier enregistré.")).toBeVisible();
+  await page.goto("/rnd");
+  await page.getByRole("button", { name: "Nouveau dossier" }).click();
+  const creation = page.getByRole("dialog", { name: "Nouveau dossier" });
+  await creation.getByLabel("Titre").fill("Dossier de démonstration");
+  await creation.getByLabel("Synthèse").fill("Ouvert depuis la session de démonstration.");
+  await creation.getByRole("checkbox").first().check();
+  await creation.getByRole("button", { name: "Créer le dossier" }).click();
+  await expect(page.getByText("Dossier créé.")).toBeVisible();
   // Pausing sends a body through the browser shim and the fixture answers it.
   await page.goto("/automations?job=publishing.dispatch");
   const job = page.getByRole("dialog", { name: "File de publication" });

@@ -36,7 +36,8 @@ export const rndDossiers: RndDossier[] = [
     ownerId: "u-admin",
     ownerName: "Admin",
     successCriterion: "95 % des montants lus sans correction sur 200 reçus.",
-    architectureDecision: { reference: "ADR 0021", url: "https://example.com/adr/0021" },
+    // Stored as jsonb: the keys do not come back in the order they were written.
+    architectureDecision: { url: "https://example.com/adr/0021", reference: "ADR 0021" },
   }),
   dossier(2, { title: "Synthèse vocale en langues locales", summary: "Évaluer des voix utilisables sur les annonces." }),
 ];
@@ -47,6 +48,14 @@ export async function mockRndDossiers(page: Page, dossiers: RndDossier[] = rndDo
   const problem = (status: number, title: string) => ({ status, json: { type: "about:blank", title, status } });
   await page.route(/\/rnd\/dossiers(\?.*)?$/, (route) => {
     if (route.request().resourceType() === "document") return route.continue();
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as components["schemas"]["CreateRndDossier"];
+      const now = new Date().toISOString();
+      const created = dossier(state.length + 10, { ...body, createdAt: now, updatedAt: now });
+      created.ownerName = members.find((m) => m.userId === created.ownerId)?.name ?? null;
+      state.push(created);
+      return route.fulfill({ status: 201, json: created });
+    }
     const query = new URL(route.request().url()).searchParams;
     const before = query.get("before");
     const beforeId = query.get("beforeId") ?? "";

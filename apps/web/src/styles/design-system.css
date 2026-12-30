@@ -3613,6 +3613,16 @@
 .rnd-card-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
 .rnd-card h2 { margin: 0; font-size: 1rem; }
 .rnd-criterion { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rnd-dialog { width: min(640px, calc(100vw - 32px)); }
+.rnd-dialog fieldset { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.rnd-dialog legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.rnd-scope { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.rnd-bench { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 8px; }
+@media (max-width: 560px) {
+  .rnd-bench { grid-template-columns: minmax(0, 1fr) auto; }
+  .rnd-bench input:first-child { grid-column: 1 / -1; }
+  .rnd-bench + .rnd-bench { margin-top: 8px; }
+}
 .rnd-card p { margin: 0; font-size: 0.875rem; color: var(--muted); }
 @media (max-width: 900px) {
   .demo-two, .demo-two[data-wide-first], .demo-two[data-narrow-first] { grid-template-columns: minmax(0, 1fr); }

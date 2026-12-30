@@ -7,6 +7,10 @@ import { nextCursor, type PageCursor } from "./cursor";
 
 export type RndDossier = components["schemas"]["RndDossier"];
 export type RndDossierChanges = components["schemas"]["UpdateRndDossier"];
+export type NewRndDossier = components["schemas"]["CreateRndDossier"];
+
+export const STAGE_ORDER = ["exploration", "prototype", "transfer"] as const;
+export const STAGE_LABEL: Record<RndDossier["stage"], string> = { exploration: "Exploration", prototype: "Prototype", transfer: "Transfert produit" };
 
 const dossierKey = (id: string) => ["rnd", "dossier", id] as const;
 
@@ -26,6 +30,18 @@ export function useRndDossier(id: string) {
   return useQuery<RndDossier, ApiError>({
     queryKey: dossierKey(id),
     queryFn: async ({ signal }) => unwrap(await api.GET("/rnd/dossiers/{id}", { params: { path: { id } }, signal })),
+  });
+}
+
+/** `key` is kept by the form for one attempt: sending it again does not open a second dossier. */
+export function useCreateRndDossier() {
+  const qc = useQueryClient();
+  return useMutation<RndDossier, ApiError, { body: NewRndDossier; key: string }>({
+    mutationFn: async ({ body, key }) => unwrap(await api.POST("/rnd/dossiers", { body, headers: { "idempotency-key": key } })),
+    onSuccess: (dossier) => {
+      qc.setQueryData(dossierKey(dossier.id), dossier);
+      void qc.invalidateQueries({ queryKey: ["rnd", "dossiers"] });
+    },
   });
 }
 
