@@ -333,6 +333,7 @@ export async function mockApi(
     sources: new Map<string, TaskSource[]>(),
     interactions: new Map<string, AiInteraction[]>(),
     products: products.map((p) => ({ ...p })),
+    favorites: [] as string[],
     objectives: [] as ContractObjective[],
     alerts: seedAlerts(),
     preferences: [] as NotificationPreference[],
@@ -456,6 +457,21 @@ export async function mockApi(
   await page.route(/\/automations\/runs(\?.*)?$/, (route) => (admin ? json(route, 200, []) : json(route, 403, problem(403, "Not a global administrator"))));
   // /me/preferences mirrors the server: defaults applied, null restores them,
   // unknown zones or currencies are refused with 400.
+  // /me/favorites mirrors the server: the list is replaced whole, and unknown
+  // or unreadable products and duplicates are refused.
+  await page.route("**/me/favorites", (route) => {
+    if (route.request().resourceType() === "document") return route.continue();
+    if (!signedIn) return json(route, 401, problem(401, "No valid session"));
+    const global = whoami.grants.some((g) => g.productId === null);
+    const canRead = (id: string) => store.products.some((p) => p.id === id) && (global || whoami.grants.some((g) => g.productId === id));
+    if (route.request().method() === "PUT") {
+      const { productIds } = route.request().postDataJSON() as { productIds: string[] };
+      if (productIds.length > 100 || new Set(productIds).size !== productIds.length) return json(route, 400, problem(400, "Invalid list"));
+      if (productIds.some((id) => !canRead(id))) return json(route, 422, problem(422, "Unknown product"));
+      store.favorites = productIds;
+    }
+    return json(route, 200, { productIds: store.favorites.filter(canRead) });
+  });
   await page.route("**/me/preferences", (route) => {
     if (!signedIn) return json(route, 401, problem(401, "No valid session"));
     const defaults = { timeZone: "Africa/Douala", currency: "XAF" };

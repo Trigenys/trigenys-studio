@@ -2955,6 +2955,16 @@
 .set-aside { display: grid; gap: 8px; justify-items: start; }
 .set-aside h2 { margin: 0; font-size: 15px; }
 .set-aside .muted { margin: 0; }
+.set-favorites { display: grid; gap: 8px; }
+.set-favorites h2 { margin: 0; font-size: 15px; }
+.set-favorites > .muted { margin: 0; }
+.set-fav-list { list-style: none; margin: 0; padding: 0; }
+.set-fav-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-top: 1px solid var(--line); }
+.set-fav-name { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.set-fav-name span { overflow-wrap: anywhere; }
+.set-fav-order { display: flex; gap: 4px; }
+.set-fav-order .btn { min-width: 44px; }
+.set-fav-row [aria-disabled="true"] { opacity: 0.55; cursor: progress; }
 .account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
 .set-field label { font-weight: 600; font-size: 14px; }
 [data-alert] { color: var(--danger); font-weight: 600; }
