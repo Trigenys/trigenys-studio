@@ -19,6 +19,17 @@ export const ROLES: readonly { id: Role; label: string; plural: string; scope: s
 
 export const roleLabel = (role: Role) => ROLES.find((r) => r.id === role)?.label ?? role;
 
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("") || "?";
+
+export const scopeName = (productId: string | null, products: readonly { id: string; name: string }[]) =>
+  productId === null ? "Tous les produits" : (products.find((p) => p.id === productId)?.name ?? productId);
+
 const directoryKey = ["directory", "members"] as const;
 
 export function useDirectoryMembers(enabled = true) {

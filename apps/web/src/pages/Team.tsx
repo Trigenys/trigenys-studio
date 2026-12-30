@@ -16,6 +16,8 @@ import {
   type DirectoryMember,
   type DirectoryReport,
   type Role,
+  initials,
+  scopeName,
 } from "../api/directory";
 import { useProducts } from "../api/queries";
 import { dayFmt } from "../components/dates";
@@ -30,16 +32,6 @@ type Filter = Role | "none" | "all";
 
 const ROLE_TONE: Record<Role, BadgeTone> = { admin: "accent", operator: "success", reviewer: "neutral" };
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("") || "?";
-
-const scopeName = (productId: string | null, products: Product[]) =>
-  productId === null ? "Tous les produits" : (products.find((p) => p.id === productId)?.name ?? productId);
 
 const grantLabel = (g: Pick<DirectoryGrant, "role" | "productId">, products: Product[]) => `${roleLabel(g.role)} · ${scopeName(g.productId, products)}`;
 
