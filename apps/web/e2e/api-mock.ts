@@ -1,3 +1,4 @@
+import { accessPolicies } from "./access-fixtures";
 import { createHash } from "node:crypto";
 import type { Page, Route } from "@playwright/test";
 import type {
@@ -422,6 +423,7 @@ export async function mockApi(
       recent: [],
     });
   });
+  await page.route("**/access/policies", (route) => (signedIn ? json(route, 200, accessPolicies) : json(route, 401, problem(401, "No valid session"))));
   await page.route(/\/automations$/, (route) => (admin ? json(route, 200, []) : json(route, 403, problem(403, "Not a global administrator"))));
   await page.route(/\/automations\/runs(\?.*)?$/, (route) => (admin ? json(route, 200, []) : json(route, 403, problem(403, "Not a global administrator"))));
   // /me/preferences mirrors the server: defaults applied, null restores them,

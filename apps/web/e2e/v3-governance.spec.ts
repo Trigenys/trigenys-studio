@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { decide, policies, type Action } from "../../../services/api/src/auth/rbac";
 import type { Role } from "../src/api/directory";
-import { ROLE_MATRIX } from "../src/api/role-matrix";
+import { accessOf, ACTION_DOMAINS } from "../src/api/role-matrix";
+import { accessPolicies } from "./access-fixtures";
 import { mockApi } from "./api-mock";
 import { mockDirectory } from "./directory-fixtures";
 import { mockGovernance } from "./governance-fixtures";
@@ -20,28 +21,31 @@ async function seriousViolations(page: Page) {
     );
 }
 
-// The matrix on screen is a copy: this is what keeps it equal to the API's policies.
-test("the role matrix matches the API's policy table", () => {
-  const actions = ROLE_MATRIX.flatMap((group) => group.actions);
-  expect(actions.map((a) => a.id).sort()).toEqual(Object.keys(policies).sort());
+// The API is mocked: this keeps the mock, and the French labels, equal to its policy table.
+test("the mocked rights and their labels match the API's policy table", () => {
+  const actions = Object.keys(policies).sort();
+  expect(accessPolicies.map((p) => p.action).sort()).toEqual(actions);
+  expect(ACTION_DOMAINS.flatMap((group) => Object.keys(group.actions)).sort()).toEqual(actions);
 
-  const can = (action: Action, role: Role, held: string | null, on: string | null) =>
+  const can = (action: Action, role: Role, held: string | null, on: string | null, approved: boolean) =>
     decide(
       action,
       { userId: "u", email: "u@trigenys.test", name: "U", grants: [{ role, productId: held }] },
-      { type: "task", productId: on, attributes: { approved: true } },
+      { type: "task", productId: on, attributes: { approved } },
     ).allowed;
 
-  for (const action of actions) {
-    for (const role of Object.keys(action.access) as Role[]) {
-      const id = action.id as Action;
-      const organisation = can(id, role, null, null);
-      const product = can(id, role, null, "p");
-      const scoped = can(id, role, "p", "p");
-      const expected =
-        !organisation && !product ? "no" : !organisation ? "product" : scoped ? "yes" : "global";
-      expect(action.access[role], `${action.id} · ${role}`).toBe(expected);
+  for (const policy of accessPolicies) {
+    const id = policy.action as Action;
+    let needsApproval = false;
+    for (const role of ["admin", "operator", "reviewer"] as const) {
+      const organisation = can(id, role, null, null, true);
+      const product = can(id, role, null, "p", true);
+      const scoped = can(id, role, "p", "p", true);
+      const expected = !organisation && !product ? "no" : !organisation ? "product" : scoped ? "yes" : "global";
+      expect(accessOf(policy, role), `${id} · ${role}`).toBe(expected);
+      needsApproval ||= product && !can(id, role, null, "p", false);
     }
+    expect(policy.requiresApproval, id).toBe(needsApproval);
   }
 });
 
@@ -280,6 +284,8 @@ test.describe("Administration · Audit & intégrations (screen 15)", () => {
     await expect(
       rows(page).filter({ hasText: "Déposer et modifier" }).locator("td"),
     ).toHaveText(["Oui", "Sur un produit", "Non"]);
+    await expect(rows(page).filter({ hasText: "Mettre en pause" }).locator("td")).toHaveText(["Portée globale", "Non", "Non"]);
+    await expect(rows(page).filter({ hasText: "Publier" })).toContainText("Après approbation");
   });
 
   test("every tab has no serious accessibility violation", async ({
