@@ -5,6 +5,7 @@ import type { ApiError } from "../api/client";
 import { useCreateProduct, useProducts } from "../api/queries";
 import { PRODUCT_TYPES, type ProductType, UNCLASSIFIED } from "../api/v3-queries";
 import { KpiGrid } from "../components/DemoKit";
+import { OrganisationIdentity } from "../components/OrganisationIdentity";
 import { ProductTypeSelect } from "../components/ProductTypeSelect";
 import { dayFmt } from "../components/dates";
 import { SettingsNav } from "../components/SettingsNav";
@@ -226,6 +227,7 @@ export function OrganisationPage({ me }: { me: Me }) {
           </div>
         )
       ) : null}
+      <OrganisationIdentity />
       {creating ? (
         <CreateProductDialog
           onClose={() => setCreating(false)}

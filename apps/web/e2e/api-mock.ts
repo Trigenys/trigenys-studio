@@ -8,6 +8,7 @@ import type {
   ContractObjective,
   EditorialReport,
   BrandKit,
+  components,
   CalendarEntry,
   Comment,
   ContentVersion,
@@ -336,6 +337,20 @@ export async function mockApi(
     alerts: seedAlerts(),
     preferences: [] as NotificationPreference[],
     display: { timeZone: displayZone ?? null, currency: null } as { timeZone: string | null; currency: string | null },
+    organisation: {
+      legalName: null,
+      tradeName: null,
+      legalForm: null,
+      registrationNumber: null,
+      taxId: null,
+      address: null,
+      city: null,
+      country: null,
+      contactEmail: null,
+      contactPhone: null,
+      version: 0,
+      updatedAt: null,
+    } as components["schemas"]["Organisation"],
   };
   const find = (id: string | undefined) => store.tasks.find((x) => x.id === id);
   const detail = (t: Task) => detailOf(t, store.versions.get(t.id));
@@ -422,6 +437,19 @@ export async function mockApi(
       byDay: [],
       recent: [],
     });
+  });
+  // Legal identity: a global admin writes it, one version at a time.
+  await page.route(/\/organisation$/, (route) => {
+    if (route.request().resourceType() === "document") return route.continue();
+    if (!signedIn) return json(route, 401, problem(401, "No valid session"));
+    if (route.request().method() === "PATCH") {
+      if (!admin) return json(route, 403, problem(403, "Not a global administrator"));
+      const { version, ...changes } = route.request().postDataJSON() as components["schemas"]["UpdateOrganisation"];
+      if (!Object.keys(changes).length) return json(route, 400, problem(400, "Nothing to change"));
+      if (version !== store.organisation.version) return json(route, 409, problem(409, "Version conflict"));
+      store.organisation = { ...store.organisation, ...changes, version: version + 1, updatedAt: stamp() };
+    }
+    return json(route, 200, store.organisation);
   });
   await page.route("**/access/policies", (route) => (signedIn ? json(route, 200, accessPolicies) : json(route, 401, problem(401, "No valid session"))));
   await page.route(/\/automations$/, (route) => (admin ? json(route, 200, []) : json(route, 403, problem(403, "Not a global administrator"))));

@@ -2576,6 +2576,10 @@
 .org-hint { color: var(--muted); }
 .org-error { color: var(--danger); }
 .org-form-actions { justify-content: flex-end; margin-top: 4px; }
+.org-identity { margin-top: var(--section-gap); }
+.org-identity .org-notice { margin-top: 0; }
+.org-identity-dialog { width: min(560px, calc(100vw - 32px)); }
+.org-problem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 [data-alert] { color: var(--danger); font-weight: 600; }
 .v3-page-lede { margin: -8px 0 var(--section-gap); }
 
