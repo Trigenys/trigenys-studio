@@ -7437,6 +7437,46 @@
               ]
             }
           },
+          "ownerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Global administrator in charge; null when not assigned"
+          },
+          "ownerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "successCriterion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "architectureDecision": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "reference": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "reference",
+              "url"
+            ]
+          },
           "version": {
             "type": "integer",
             "description": "Sent back on every change"
@@ -7456,6 +7496,10 @@
           "scope",
           "budgetXaf",
           "benchmarks",
+          "ownerId",
+          "ownerName",
+          "successCriterion",
+          "architectureDecision",
           "version",
           "createdAt",
           "updatedAt"
@@ -7527,6 +7571,46 @@
             },
             "maxItems": 50,
             "default": []
+          },
+          "ownerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "successCriterion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "architectureDecision": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "reference": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500,
+                "format": "uri"
+              }
+            },
+            "required": [
+              "reference",
+              "url"
+            ]
           }
         },
         "required": [
@@ -7603,6 +7687,46 @@
               ]
             },
             "maxItems": 50
+          },
+          "ownerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "successCriterion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "architectureDecision": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "reference": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500,
+                "format": "uri"
+              }
+            },
+            "required": [
+              "reference",
+              "url"
+            ]
           }
         },
         "required": [
@@ -19168,11 +19292,88 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Owner is not a global administrator",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
     },
     "/rnd/dossiers/{id}": {
+      "get": {
+        "tags": [
+          "rnd"
+        ],
+        "summary": "One R&D dossier",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dossier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RndDossier"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Global administrator required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown dossier",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": [
           "rnd"
@@ -19251,6 +19452,16 @@
           },
           "409": {
             "description": "Version conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Owner is not a global administrator",
             "content": {
               "application/problem+json": {
                 "schema": {

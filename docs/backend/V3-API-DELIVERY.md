@@ -102,6 +102,15 @@ Migration `0022` : tables `deliverable` et `deliverable_validation`, additive. �
 
 Migration `0024` : tables `organisation`, `member_profile`, `user_favorite`, `automation_pause`, colonnes sur `task` et `document`, reprise de la série des tâches déjà liées à un épisode. Additive. **À appliquer avant le code :** sans la table `automation_pause`, aucune tâche planifiée ne s'exécute.
 
+## Lot du 2026-12-30 : dossiers R&D, responsable et critère de réussite
+
+- `GET /rnd/dossiers/{id}` : un dossier ; 404 s’il n’existe pas. Même accès que la liste.
+- `ownerId` (et `ownerName` en lecture) : responsable, obligatoirement administrateur global, sinon 422. Vérifié seulement quand il change.
+- `successCriterion` : texte, 1000 caractères au plus.
+- `architectureDecision` : `{ reference, url }`, `url` en `https` ou `null`. Studio n’a pas de registre des décisions : c’est une référence saisie, pas une clé étrangère.
+- Les trois champs sont facultatifs à la création et à la modification ; `null` = non renseigné ou effacé.
+- Migration `0025` : trois colonnes sur `rnd_dossier`, additive. À appliquer avant le code qui les lit.
+
 ## Toujours absents (hors périmètre ou service externe)
 - GAP-03 registre d'agents autonomes et coupe-circuit : service transverse à qualifier (AppFactory / AI Gateway).
 - GAP-04 orchestrateur multi-workflows : AppFactory WorkflowBroker.
