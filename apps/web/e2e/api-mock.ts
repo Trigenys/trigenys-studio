@@ -1263,7 +1263,7 @@ export async function mockApi(
   });
   await page.route("**/directory/members", (route) => {
     if (!whoami.grants.some((g) => g.role === "admin" && g.productId === null)) return json(route, 403, problem(403, "Forbidden"));
-    const member = (userId: string, name: string) => ({ userId, name, email: `${userId}@example.com`, image: null, createdAt: "2026-01-01T00:00:00.000Z", grants: [] });
+    const member = (userId: string, name: string) => ({ userId, name, email: `${userId}@example.com`, image: null, createdAt: "2026-01-01T00:00:00.000Z", title: null, city: null, presence: null, grants: [] });
     return json(route, 200, [member("u-admin", "Admin"), member("u-editor", "Rédactrice Insight"), member("u-operator", "Opératrice")]);
   });
 
