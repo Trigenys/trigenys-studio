@@ -1138,11 +1138,11 @@ export async function mockApi(
   };
   const library: StoredDoc[] = documents
     ? [
-        { id: "d0c00000-0000-4000-8000-000000000001", productId: null, title: "Charte de gouvernance des données", category: "legal", status: null, reference: null, createdAt: "2026-10-02T08:00:00.000Z", updatedAt: "2026-11-20T09:30:00.000Z",
+        { id: "d0c00000-0000-4000-8000-000000000001", productId: null, title: "Charte de gouvernance des données", category: "legal", status: "approved", reference: "TRG-JUR-001", createdAt: "2026-10-02T08:00:00.000Z", updatedAt: "2026-11-20T09:30:00.000Z",
           versions: [version(1, "charte-donnees-v1.pdf", "application/pdf", "%PDF-1.4 charte v1", "u-admin", "2026-10-02T08:00:00.000Z"), version(2, "charte-donnees-v2.pdf", "application/pdf", "%PDF-1.4 charte v2", "u-admin", "2026-11-20T09:30:00.000Z")] },
         { id: "d0c00000-0000-4000-8000-000000000002", productId: "insight", title: "Fiche produit Trigenys Insight", category: "product_sheet", status: null, reference: null, createdAt: "2026-11-02T10:00:00.000Z", updatedAt: "2026-12-01T15:00:00.000Z",
           versions: [version(1, "fiche-insight.md", "text/markdown", "# Insight\nv1", "u-operator", "2026-11-02T10:00:00.000Z"), version(2, "fiche-insight.md", "text/markdown", "# Insight\nv2", "u-editor", "2026-11-18T10:00:00.000Z"), version(3, "fiche-insight.md", "text/markdown", "# Insight\nv3", "u-operator", "2026-12-01T15:00:00.000Z")] },
-        { id: "d0c00000-0000-4000-8000-000000000003", productId: "insight", title: "Spécification connecteur SEO Monitor", category: "specification", status: null, reference: null, createdAt: "2026-11-10T09:00:00.000Z", updatedAt: "2026-11-10T09:00:00.000Z",
+        { id: "d0c00000-0000-4000-8000-000000000003", productId: "insight", title: "Spécification connecteur SEO Monitor", category: "specification", status: "draft", reference: null, createdAt: "2026-11-10T09:00:00.000Z", updatedAt: "2026-11-10T09:00:00.000Z",
           versions: [version(1, "spec-seo-monitor.txt", "text/plain", "Contrat SEO Monitor", "u-editor", "2026-11-10T09:00:00.000Z")] },
         { id: "d0c00000-0000-4000-8000-000000000004", productId: "precis", title: "Grille tarifaire Précis 2027", category: "financial", status: null, reference: null, createdAt: "2026-11-25T11:00:00.000Z", updatedAt: "2026-11-25T11:00:00.000Z",
           versions: [version(1, "tarifs-precis-2027.csv", "text/csv", "offre;prix\nPro;25000", "u-admin", "2026-11-25T11:00:00.000Z")] },
@@ -1172,19 +1172,21 @@ export async function mockApi(
         .filter((d) => readable(d.productId))
         .filter((d) => (q.get("organisation") ? d.productId === null : q.get("productId") ? d.productId === q.get("productId") : true))
         .filter((d) => !q.get("category") || d.category === q.get("category"))
-        .filter((d) => !term || d.title.toLowerCase().includes(term) || d.versions.some((v) => v.filename.toLowerCase().includes(term)))
+        .filter((d) => !q.get("status") || d.status === q.get("status"))
+        .filter((d) => !term || d.title.toLowerCase().includes(term) || (d.reference ?? "").toLowerCase().includes(term) || d.versions.some((v) => v.filename.toLowerCase().includes(term)))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         .slice(0, Number(q.get("limit") ?? 50));
       return json(route, 200, rows.map(docSummary));
     }
     const key = req.headers()["idempotency-key"];
     if (key && docReplays.has(key)) return json(route, docReplays.get(key)!.status, docReplays.get(key)!.body);
-    const body = req.postDataJSON() as { productId: string | null; title: string; category?: StoredDoc["category"]; file: { filename: string; mime: string; base64: string } };
+    const body = req.postDataJSON() as { productId: string | null; title: string; category?: StoredDoc["category"]; status?: StoredDoc["status"]; reference?: string; file: { filename: string; mime: string; base64: string } };
     if (!writable(body.productId)) return json(route, 403, problem(403, "Forbidden"));
     if (body.productId && !store.products.some((p) => p.id === body.productId)) return json(route, 404, problem(404, "Unknown product"));
     if (tooBig(body.file.base64)) return json(route, 413, problem(413, "File too large"));
+    if (body.reference && library.some((d) => d.reference === body.reference)) return json(route, 409, problem(409, "Reference already used"));
     const now = stamp();
-    const doc: StoredDoc = { id: uuid(), productId: body.productId, title: body.title, category: body.category ?? "other", status: null, reference: null, createdAt: now, updatedAt: now,
+    const doc: StoredDoc = { id: uuid(), productId: body.productId, title: body.title, category: body.category ?? "other", status: body.status ?? null, reference: body.reference ?? null, createdAt: now, updatedAt: now,
       versions: [{ n: 1, filename: body.file.filename, mime: body.file.mime, bytes: fromB64(body.file.base64).length, sha256: sha(body.file.base64), uploadedBy: whoami.userId, createdAt: now, base64: body.file.base64 }] };
     library.push(doc);
     const result = { status: 201, body: docDetail(doc) };
@@ -1195,6 +1197,12 @@ export async function mockApi(
     const id = docRoute(route.request().url()).at(-1);
     const d = library.find((x) => x.id === id);
     if (!d || !readable(d.productId)) return json(route, 404, problem(404, "Unknown document"));
+    if (route.request().method() === "PATCH") {
+      if (!writable(d.productId)) return json(route, 403, problem(403, "Forbidden"));
+      const body = route.request().postDataJSON() as Partial<Pick<StoredDoc, "title" | "category" | "status" | "reference">>;
+      if (body.reference && library.some((x) => x.id !== d.id && x.reference === body.reference)) return json(route, 409, problem(409, "Reference already used"));
+      Object.assign(d, body, { updatedAt: stamp() });
+    }
     return json(route, 200, docDetail(d));
   });
   await page.route(/\/documents\/[0-9a-f-]{36}\/versions$/, (route) => {

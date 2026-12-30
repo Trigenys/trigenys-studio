@@ -2859,6 +2859,13 @@
 .doc-current { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
 .doc-current .doc-section-title { margin-bottom: 2px; }
 .doc-meta { margin: 0; font-size: 12.5px; }
+.doc-record { display: grid; gap: 8px; }
+.doc-record-facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
+.doc-record-facts div { display: grid; gap: 3px; }
+.doc-record-facts dt { font-size: 12px; color: var(--muted); }
+.doc-record-facts dd { margin: 0; font-size: 13.5px; }
+.doc-reference { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.doc-unstated { white-space: nowrap; }
 .doc-meta code { font-family: var(--font-mono); font-size: 12px; color: var(--text); }
 .doc-download { display: inline-grid; gap: 4px; justify-items: start; }
 .doc-upload { padding-top: 16px; border-top: 1px solid var(--line); }

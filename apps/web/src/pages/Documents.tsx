@@ -6,7 +6,9 @@ import {
   ACCEPTED_EXTENSIONS,
   DOCUMENT_CATEGORIES,
   DOCUMENT_PAGE,
+  DOCUMENT_STATUSES,
   MAX_DOCUMENT_BYTES,
+  MAX_REFERENCE,
   downloadDocumentVersion,
   formatLabel,
   mimeOf,
@@ -16,15 +18,18 @@ import {
   useDirectoryNames,
   useDocument,
   useDocuments,
+  useUpdateDocument,
   type DocumentCategory,
   type DocumentDetail,
   type DocumentFilters,
+  type DocumentStatus,
+  type DocumentUpdate,
   type DocumentVersion,
   type LibraryDocument,
 } from "../api/documents";
 import { useProducts } from "../api/queries";
 import { Empty, EmptyState, ErrorState, Loading } from "../components/States";
-import { DataTable, Dialog, Drawer, FilterBar, StatusBadge, Tabs, type DataColumn } from "../components/ui";
+import { DataTable, Dialog, Drawer, FilterBar, StatusBadge, Tabs, type BadgeTone, type DataColumn } from "../components/ui";
 
 // Screen 19: the organisation's reference documents, versioned by the API.
 // Organisation documents (productId null) are written by global admins only;
@@ -32,6 +37,15 @@ import { DataTable, Dialog, Drawer, FilterBar, StatusBadge, Tabs, type DataColum
 
 const CATEGORY_IDS = Object.keys(DOCUMENT_CATEGORIES) as DocumentCategory[];
 const isCategory = (v: string | null): v is DocumentCategory => v !== null && v in DOCUMENT_CATEGORIES;
+const STATUS_IDS = Object.keys(DOCUMENT_STATUSES) as DocumentStatus[];
+const isStatus = (v: string | null): v is DocumentStatus => v !== null && Object.hasOwn(DOCUMENT_STATUSES, v);
+const STATUS_TONES: Record<DocumentStatus, BadgeTone> = { draft: "neutral", in_review: "warn", approved: "success", obsolete: "danger" };
+
+/** A status the organisation never stated is said so, not guessed. */
+function DocumentStatusBadge({ status }: { status: DocumentStatus | null }) {
+  if (status === null) return <span className="muted doc-unstated">Non précisé</span>;
+  return <StatusBadge tone={STATUS_TONES[status]}>{DOCUMENT_STATUSES[status]}</StatusBadge>;
+}
 
 const bytesFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 export function formatBytes(n: number): string {
@@ -68,14 +82,17 @@ function useAuthorName(me: Me, enabled: boolean) {
   };
 }
 
-function problemMessage(error: ApiError, action: "create" | "version" | "download"): string {
+function problemMessage(error: ApiError, action: "create" | "version" | "download" | "update"): string {
   switch (error.status) {
     case 401:
       return "Votre session a expiré. Reconnectez-vous puis recommencez.";
     case 403:
+      if (action === "update") return "Vous ne pouvez pas modifier ce document.";
       return action === "download" ? "Vous n’avez plus accès à ce document." : "Vous ne pouvez pas déposer de document dans ce périmètre.";
     case 404:
       return action === "create" ? "Ce produit n’existe plus. Choisissez un autre périmètre." : "Ce document ou cette version n’existe plus.";
+    case 409:
+      return "Cette référence désigne déjà un autre document. Choisissez-en une autre.";
     case 413:
       return "Le fichier dépasse 5 Mo, la taille maximale acceptée.";
     case 422:
@@ -106,9 +123,10 @@ export function DocumentsPage({ me }: { me: Me }) {
   const scopeParam = params.get("scope");
   const scope: DocumentFilters["scope"] = scopeParam === "organisation" ? "organisation" : scopeParam ? { productId: scopeParam } : "all";
   const category = isCategory(params.get("category")) ? (params.get("category") as DocumentCategory) : "all";
+  const status = isStatus(params.get("status")) ? (params.get("status") as DocumentStatus) : null;
   const openId = params.get("doc");
 
-  const docs = useDocuments({ scope, q: q.length >= 2 ? q : "" });
+  const docs = useDocuments({ scope, q: q.length >= 2 ? q : "", status });
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -146,6 +164,7 @@ export function DocumentsPage({ me }: { me: Me }) {
       render: (d) => (
         <div className="doc-cell">
           <Link className="doc-title-link" to={docHref(d.id)}>{d.title}</Link>
+          {d.reference !== null ? <span className="doc-reference">{d.reference}</span> : null}
           <span className="doc-file">
             <span className="doc-format">{formatLabel(d.latest.mime)}</span>
             <span className="doc-filename">{d.latest.filename}</span>
@@ -160,13 +179,14 @@ export function DocumentsPage({ me }: { me: Me }) {
       sortValue: (d) => scopeLabel(d.productId),
       render: (d) => (d.productId === null ? <StatusBadge tone="accent">Organisation</StatusBadge> : scopeLabel(d.productId)),
     },
+    { id: "status", header: "Statut", sortValue: (d) => (d.status === null ? "" : DOCUMENT_STATUSES[d.status]), render: (d) => <DocumentStatusBadge status={d.status} /> },
     { id: "category", header: "Catégorie", sortValue: (d) => DOCUMENT_CATEGORIES[d.category], render: (d) => DOCUMENT_CATEGORIES[d.category] },
     { id: "version", header: "Version", numeric: true, sortValue: (d) => d.latest.n, render: (d) => <span className="doc-version">v{d.latest.n}</span> },
     { id: "updated", header: "Mis à jour", sortValue: (d) => d.updatedAt, render: (d) => <time dateTime={d.updatedAt}>{formatDate(d.updatedAt)}</time> },
     { id: "author", header: "Déposé par", render: (d) => authorName(d.latest.uploadedBy) },
   ];
 
-  const filtered = q.length >= 2 || scope !== "all";
+  const filtered = q.length >= 2 || scope !== "all" || status !== null;
   const table = (
     <DataTable
       ariaLabel="Documents"
@@ -207,7 +227,7 @@ export function DocumentsPage({ me }: { me: Me }) {
       <FilterBar ariaLabel="Filtrer les documents" className="doc-filters">
         <div className="stack doc-search">
           <label htmlFor="doc-q">Rechercher</label>
-          <input id="doc-q" type="search" placeholder="Titre ou nom de fichier" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} />
+          <input id="doc-q" type="search" placeholder="Titre, référence ou nom de fichier" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} />
         </div>
         <div className="stack">
           <label htmlFor="doc-scope">Périmètre</label>
@@ -215,6 +235,13 @@ export function DocumentsPage({ me }: { me: Me }) {
             <option value="">Tout mon périmètre</option>
             <option value="organisation">Organisation</option>
             {(products.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+        <div className="stack">
+          <label htmlFor="doc-status">Statut</label>
+          <select id="doc-status" value={status ?? ""} onChange={(e) => setParam("status", e.target.value || null)}>
+            <option value="">Tous les statuts</option>
+            {STATUS_IDS.map((s) => <option key={s} value={s}>{DOCUMENT_STATUSES[s]}</option>)}
           </select>
         </div>
       </FilterBar>
@@ -311,6 +338,8 @@ function DocumentPanel({
         </p>
       </div>
 
+      <DocumentRecord key={d.id} doc={d} editable={canWrite(d.productId)} />
+
       <section className="doc-current" aria-labelledby={`doc-current-${d.id}`}>
         <h4 id={`doc-current-${d.id}`} className="doc-section-title">Version en cours · v{d.latest.n}</h4>
         <p className="doc-file">
@@ -347,6 +376,121 @@ function DocumentPanel({
         </ol>
       </section>
     </div>
+  );
+}
+
+function DocumentRecord({ doc, editable }: { doc: DocumentDetail; editable: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  return (
+    <section className="doc-record" aria-label="Fiche du document">
+      {editing ? (
+        <DocumentRecordForm
+          doc={doc}
+          onClose={(done) => {
+            setEditing(false);
+            setSaved(done);
+          }}
+        />
+      ) : (
+        <>
+          <dl className="doc-record-facts">
+            <div>
+              <dt>Statut</dt>
+              <dd><DocumentStatusBadge status={doc.status} /></dd>
+            </div>
+            <div>
+              <dt>Référence</dt>
+              <dd>{doc.reference === null ? <span className="muted">Non précisé</span> : <span className="doc-reference">{doc.reference}</span>}</dd>
+            </div>
+          </dl>
+          {editable ? (
+            <div className="actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setSaved(false);
+                  setEditing(true);
+                }}
+              >
+                Modifier la fiche
+              </button>
+            </div>
+          ) : null}
+        </>
+      )}
+      <p className="doc-status" role="status">{saved ? "Fiche enregistrée." : null}</p>
+    </section>
+  );
+}
+
+function DocumentRecordForm({ doc, onClose }: { doc: DocumentDetail; onClose: (saved: boolean) => void }) {
+  const update = useUpdateDocument(doc.id);
+  const ids = { title: useId(), category: useId(), status: useId(), reference: useId(), referenceError: useId() };
+  const [title, setTitle] = useState(doc.title);
+  const [category, setCategory] = useState<DocumentCategory>(doc.category);
+  const [status, setStatus] = useState<DocumentStatus | "">(doc.status ?? "");
+  const [reference, setReference] = useState(doc.reference ?? "");
+
+  const changes: DocumentUpdate = {};
+  if (title.trim() !== doc.title) changes.title = title.trim();
+  if (category !== doc.category) changes.category = category;
+  if ((status || null) !== doc.status) changes.status = status || null;
+  if ((reference.trim() || null) !== doc.reference) changes.reference = reference.trim() || null;
+  const ready = title.trim().length > 0 && Object.keys(changes).length > 0;
+  const taken = update.error?.status === 409;
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!ready) return;
+    update.mutate(changes, { onSuccess: () => onClose(true) });
+  };
+
+  return (
+    <form className="doc-form" onSubmit={onSubmit} noValidate>
+      <div className="stack">
+        <label htmlFor={ids.title}>Titre</label>
+        <input id={ids.title} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+      </div>
+      <div className="form-row">
+        <div className="stack">
+          <label htmlFor={ids.category}>Catégorie</label>
+          <select id={ids.category} value={category} onChange={(e) => setCategory(e.target.value as DocumentCategory)}>
+            {CATEGORY_IDS.map((c) => <option key={c} value={c}>{DOCUMENT_CATEGORIES[c]}</option>)}
+          </select>
+        </div>
+        <div className="stack">
+          <label htmlFor={ids.status}>Statut</label>
+          <select id={ids.status} value={status} onChange={(e) => setStatus(e.target.value as DocumentStatus | "")}>
+            <option value="">Non précisé</option>
+            {STATUS_IDS.map((s) => <option key={s} value={s}>{DOCUMENT_STATUSES[s]}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="stack">
+        <label htmlFor={ids.reference}>Référence</label>
+        <input
+          id={ids.reference}
+          value={reference}
+          maxLength={MAX_REFERENCE}
+          aria-invalid={taken ? true : undefined}
+          aria-describedby={taken ? ids.referenceError : undefined}
+          onChange={(e) => {
+            setReference(e.target.value);
+            update.reset();
+          }}
+        />
+        {taken ? <p id={ids.referenceError} className="doc-error" role="alert">{problemMessage(update.error!, "update")}</p> : null}
+      </div>
+      {update.isError && !taken ? <p className="doc-error" role="alert">{problemMessage(update.error, "update")}</p> : null}
+      <div className="actions doc-form-actions">
+        <button type="button" className="btn btn-sm" onClick={() => onClose(false)}>Annuler</button>
+        <button type="submit" className="btn btn-primary btn-sm" disabled={!ready || update.isPending}>
+          {update.isPending ? "Enregistrement…" : "Enregistrer"}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -425,12 +569,14 @@ function CreateDocumentDialog({
   onCreated: (doc: DocumentDetail) => void;
 }) {
   const create = useCreateDocument();
-  const ids = { scope: useId(), title: useId(), category: useId(), file: useId(), fileError: useId() };
+  const ids = { scope: useId(), title: useId(), category: useId(), status: useId(), reference: useId(), file: useId(), fileError: useId() };
   const targets = [...(globalAdmin ? [{ id: "", name: "Organisation (tous les produits)" }] : []), ...products.filter((p) => canWrite(p.id))];
   const initialScope = defaultScope === null ? (globalAdmin ? "" : targets[0]?.id) : defaultScope && canWrite(defaultScope) ? defaultScope : targets[0]?.id;
   const [scope, setScope] = useState(initialScope ?? "");
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<DocumentCategory>("other");
+  const [status, setStatus] = useState<DocumentStatus | "">("");
+  const [reference, setReference] = useState("");
   const [file, setFile] = useState<File | null>(null);
   // One key per distinct payload: a retried submit replays, an edited form is a new request.
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -446,7 +592,17 @@ function CreateDocumentDialog({
     e.preventDefault();
     if (!ready || !file) return;
     create.mutate(
-      { body: { productId: scope === "" ? null : scope, title: title.trim(), category, file: await toUploadFile(file) }, key },
+      {
+        body: {
+          productId: scope === "" ? null : scope,
+          title: title.trim(),
+          category,
+          ...(status ? { status } : {}),
+          ...(reference.trim() ? { reference: reference.trim() } : {}),
+          file: await toUploadFile(file),
+        },
+        key,
+      },
       { onSuccess: onCreated },
     );
   };
@@ -490,6 +646,19 @@ function CreateDocumentDialog({
             <select id={ids.category} value={category} onChange={(e) => edited(setCategory)(e.target.value as DocumentCategory)}>
               {CATEGORY_IDS.map((c) => <option key={c} value={c}>{DOCUMENT_CATEGORIES[c]}</option>)}
             </select>
+          </div>
+        </div>
+        <div className="form-row">
+          <div className="stack">
+            <label htmlFor={ids.status}>Statut (facultatif)</label>
+            <select id={ids.status} value={status} onChange={(e) => edited(setStatus)(e.target.value as DocumentStatus | "")}>
+              <option value="">Non précisé</option>
+              {STATUS_IDS.map((s) => <option key={s} value={s}>{DOCUMENT_STATUSES[s]}</option>)}
+            </select>
+          </div>
+          <div className="stack">
+            <label htmlFor={ids.reference}>Référence (facultative)</label>
+            <input id={ids.reference} value={reference} maxLength={MAX_REFERENCE} aria-invalid={create.error?.status === 409 ? true : undefined} onChange={(e) => edited(setReference)(e.target.value)} />
           </div>
         </div>
         {!globalAdmin ? <p className="doc-hint">Les documents d’organisation sont déposés par l’administration.</p> : null}
