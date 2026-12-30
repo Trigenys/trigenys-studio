@@ -200,7 +200,7 @@ export async function mockAutomations(page: Page, jobs: Automation[] = automatio
   await page.route(/\/automations\/[^/]+\/(pause|resume|run)$/, (route) => {
     const request = route.request();
     const [, key, action] = /\/automations\/([^/]+)\/(pause|resume|run)$/.exec(new URL(request.url()).pathname)!;
-    const body = request.postData() ? (request.postDataJSON() as { reason?: string }) : null;
+    const body = request.postDataJSON() as { reason?: string } | null;
     calls.push({ key: key!, action: action!, body, idempotencyKey: request.headers()["idempotency-key"] });
     const job = state.find((j) => j.key === key);
     if (!job) return problem(route, 404, "Unknown automation");
