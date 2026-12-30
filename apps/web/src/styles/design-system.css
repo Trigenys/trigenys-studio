@@ -2246,6 +2246,8 @@
    day, time-sorted cards, tone on border and title only. */
 .cal-period { color: var(--muted); font-weight: 500; }
 .cal-nav { display: inline-flex; gap: 4px; }
+/* The default label « Tous les responsables » is wider than the topbar scope selector. */
+.cal-assignee .product-scope-select { max-width: 232px; }
 .cal-week {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
