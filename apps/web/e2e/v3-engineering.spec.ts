@@ -104,7 +104,7 @@ test.describe("Tickets d'ingénierie et dossiers R&D sur l'API (maquettes 04 et 
   test("a member keeps the deliverables tab and never reads the roadmaps or the dossiers", async ({ page }) => {
     const reads: string[] = [];
     page.on("request", (r) => {
-      if (r.resourceType() !== "document" && /\/(roadmaps|rnd\/dossiers)(\?|$)/.test(r.url())) reads.push(r.url());
+      if (r.resourceType() !== "document" && /\/(roadmaps|rnd\/dossiers)([/?]|$)/.test(r.url())) reads.push(r.url());
     });
     await mockApi(page);
     await mockDeliverables(page);

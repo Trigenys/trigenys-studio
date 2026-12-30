@@ -1,10 +1,11 @@
 import type { Me } from "@trigenys/studio-contracts";
-import { useEffect, useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { formatXaf } from "../api/demo";
 import { useProductName } from "../api/queries";
-import { type RndDossier, useRndDossiers } from "../api/rnd";
+import { type RndDossier, useRndDossier, useRndDossiers } from "../api/rnd";
 import { formatDay, orMissing, UrlTabs } from "../components/DemoKit";
+import { RndFileDialog } from "../components/RndFileDialog";
 import { getPermissions } from "../components/shell/nav-config";
 import { StageSteps } from "../components/StageSteps";
 import { type BadgeTone, type DataColumn, DataTable, EmptyState, ErrorState, KeyValueList, PageHeader, Panel, SkeletonStack, StatusBadge } from "../components/ui";
@@ -73,6 +74,7 @@ function Board() {
                         <KeyValueList
                           items={[
                             { label: "Périmètre", value: d.scope.map(productName).join(" · ") },
+                            { label: "Responsable", value: d.ownerName },
                             { label: "Budget R&D", value: formatXaf(d.budgetXaf) },
                           ]}
                         />
@@ -105,45 +107,80 @@ function Board() {
   );
 }
 
+// Stored links are https only; anything else is shown as text.
+const decision = (d: RndDossier["architectureDecision"]) =>
+  d?.url?.startsWith("https://") ? (
+    <a href={d.url} target="_blank" rel="noreferrer">
+      {d.reference}
+    </a>
+  ) : (
+    d?.reference
+  );
+
 function Dossier() {
-  const { id } = useParams();
-  const list = useRndDossiers();
+  const { id = "" } = useParams();
+  const query = useRndDossier(id);
   const productName = useProductName();
-  const d = list.data?.pages.flat().find((x) => x.id === id);
-  const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = list;
-  // No route reads one dossier: walk the pages of the list until it shows up.
-  useEffect(() => {
-    if (!d && hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage();
-  }, [d, hasNextPage, isFetchingNextPage, isError, fetchNextPage]);
+  const [editing, setEditing] = useState(false);
+  const [notice, setNotice] = useState("");
+  const d = query.data;
 
   if (!d) {
-    if (list.isError) return <ErrorState error={list.error} retry={() => void (list.data ? list.fetchNextPage() : list.refetch())} />;
-    if (list.isPending || hasNextPage) return <SkeletonStack rows={4} label="Chargement du dossier" />;
+    if (query.isPending) return <SkeletonStack rows={4} label="Chargement du dossier" />;
+    // 400: the address does not hold an identifier.
+    if (query.error && query.error.status !== 404 && query.error.status !== 400) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
     return <EmptyState title="Dossier introuvable" description="Vérifiez la référence du dossier." action={<Link to="/rnd">Retour aux dossiers R&D</Link>} />;
   }
   return (
     <>
-      <PageHeader meta={<Link to="/rnd">Dossiers R&D</Link>} title={d.title} lede={d.summary} />
+      <PageHeader
+        meta={<Link to="/rnd">Dossiers R&D</Link>}
+        title={d.title}
+        lede={d.summary}
+        actions={
+          <button type="button" className="btn" onClick={() => setEditing(true)}>
+            Modifier la fiche
+          </button>
+        }
+      />
+      <p role="status" className="muted">
+        {notice}
+      </p>
       <StageSteps label="Avancement du dossier" stages={STAGES} current={d.stage} />
       <div className="demo-two" data-wide-first>
-        <Panel title="Preuves & benchmarks" meta={d.benchmarks.length}>
-          {d.benchmarks.length ? (
-            <KeyValueList items={d.benchmarks.map((b) => ({ label: b.label, value: b.result }))} />
-          ) : (
-            <p className="muted">Aucune mesure saisie.</p>
-          )}
-        </Panel>
+        <div className="stack">
+          <Panel title="Critère de réussite">{d.successCriterion ? <p className="rnd-criterion">{d.successCriterion}</p> : <p className="muted">Aucun critère saisi.</p>}</Panel>
+          <Panel title="Preuves & benchmarks" meta={d.benchmarks.length}>
+            {d.benchmarks.length ? (
+              <KeyValueList items={d.benchmarks.map((b) => ({ label: b.label, value: b.result }))} />
+            ) : (
+              <p className="muted">Aucune mesure saisie.</p>
+            )}
+          </Panel>
+        </div>
         <Panel title="Fiche">
           <KeyValueList
             items={[
               { label: "Périmètre", value: d.scope.map(productName).join(" · ") },
+              { label: "Responsable", value: d.ownerName },
               { label: "Budget R&D", value: formatXaf(d.budgetXaf) },
+              { label: "Décision d'architecture", value: decision(d.architectureDecision) },
               { label: "Ouvert le", value: formatDay(d.createdAt) },
               { label: "Mis à jour le", value: formatDay(d.updatedAt) },
             ]}
           />
         </Panel>
       </div>
+      {editing ? (
+        <RndFileDialog
+          dossier={d}
+          onClose={() => setEditing(false)}
+          onDone={(message) => {
+            setEditing(false);
+            setNotice(message);
+          }}
+        />
+      ) : null}
     </>
   );
 }

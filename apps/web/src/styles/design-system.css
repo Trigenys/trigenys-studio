@@ -3612,6 +3612,7 @@
 .rnd-card { display: grid; gap: 8px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .rnd-card-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
 .rnd-card h2 { margin: 0; font-size: 1rem; }
+.rnd-criterion { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rnd-card p { margin: 0; font-size: 0.875rem; color: var(--muted); }
 @media (max-width: 900px) {
   .demo-two, .demo-two[data-wide-first], .demo-two[data-narrow-first] { grid-template-columns: minmax(0, 1fr); }

@@ -10,6 +10,12 @@ test("the screens wired to the API render in the local demo session", async ({ p
   await expect(page.getByRole("table", { name: "Livrables" })).toBeVisible();
   await page.goto("/rnd");
   await expect(page.locator(".rnd-card").first()).toBeVisible();
+  // One dossier, then a change sent through the browser shim.
+  await page.locator(".rnd-card h2 a").first().click();
+  await page.getByRole("button", { name: "Modifier la fiche" }).click();
+  await page.getByRole("dialog").getByLabel("Critère de réussite").fill("Lecture sans correction.");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByText("Fiche enregistrée.")).toBeVisible();
   // Pausing sends a body through the browser shim and the fixture answers it.
   await page.goto("/automations?job=publishing.dispatch");
   const job = page.getByRole("dialog", { name: "File de publication" });
