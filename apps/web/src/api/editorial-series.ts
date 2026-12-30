@@ -54,6 +54,17 @@ export function useMaterializeEditorialSeason(scope: SeasonScope) {
   });
 }
 
+export function useAddEditorialEpisode(scope: SeasonScope) {
+  const qc = useQueryClient();
+  const reload = () => void qc.invalidateQueries({ queryKey: root });
+  return useMutation({
+    mutationFn: async (body: components["schemas"]["EditorialEpisodeAddition"]) =>
+      unwrap(await api.POST("/editorial-series/{productId}/{seriesKey}/{season}/episodes", { params: { path: scope }, body })),
+    onSuccess: reload,
+    onError: reload,
+  });
+}
+
 export type EpisodeDecision =
   | { kind: "reschedule"; episodeKey: string; body: components["schemas"]["EditorialRescheduleInput"] }
   | { kind: "cancel"; episodeKey: string; body: components["schemas"]["EditorialCancelInput"] }

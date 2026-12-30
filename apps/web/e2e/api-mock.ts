@@ -960,6 +960,7 @@ export async function mockApi(
     Object.assign(d, { version: d.version + 1, updatedAt: stamp() });
     return json(route, 200, d);
   });
+  const assigneeName = (id: string | null) => (!id ? null : id === me.userId ? me.name : ({ "u-admin": "Admin", "u-operator": "Opératrice" }[id] ?? null));
   await page.route(/\/calendar\?.*$/, (route) => {
     const q = new URL(route.request().url()).searchParams;
     const from = new Date(q.get("from")!);
@@ -982,12 +983,12 @@ export async function mockApi(
           lastError: d.lastError,
           permalink: d.permalink,
           assigneeId: t.assigneeId,
-          assigneeName: t.assigneeId === me.userId ? me.name : null,
+          assigneeName: assigneeName(t.assigneeId),
         };
       });
     const dueTasks = store.tasks
       .filter((t) => t.dueAt && inWindow(t.dueAt) && (!productId || t.productId === productId))
-      .map((t) => ({ id: t.id, title: t.title, productId: t.productId, state: t.state, dueAt: t.dueAt!, assigneeId: t.assigneeId, assigneeName: t.assigneeId === me.userId ? me.name : null }));
+      .map((t) => ({ id: t.id, title: t.title, productId: t.productId, state: t.state, dueAt: t.dueAt!, assigneeId: t.assigneeId, assigneeName: assigneeName(t.assigneeId) }));
     return json(route, 200, { from: from.toISOString(), to: to.toISOString(), deliveries: entries, dueTasks });
   });
 
