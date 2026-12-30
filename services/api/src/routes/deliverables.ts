@@ -119,6 +119,15 @@ const ValidateDeliverableSchema = z
   .refine((b) => b.decision === "approved" || b.comment, { path: ["comment"], message: "A rejection needs a comment" })
   .openapi("ValidateDeliverable");
 
+const RequestChangesSchema = z
+  .object({
+    version: z.number().int().openapi({ description: "The evidence revision that was reviewed" }),
+    step: z.string().trim().min(1).max(120).optional().openapi({ description: "Default: the first pending step" }),
+    comment: z.string().trim().min(1).max(2_000).openapi({ description: "What must be corrected" }),
+  })
+  .strict()
+  .openapi("RequestDeliverableChanges");
+
 const load = async (db: Db | Tx, id: string): Promise<Row | undefined> =>
   (await db.select().from(deliverable).where(eq(deliverable.id, id)))[0];
 
@@ -284,6 +293,96 @@ const validateRoute = createRoute({
   },
 });
 
+const requestChangesRoute = createRoute({
+  method: "post",
+  path: "/deliverables/{id}/request-changes",
+  tags: ["deliverables"],
+  summary: "Ask for corrections on a step (audited, Idempotency-Key)",
+  description:
+    "Same decision as a rejection through `validate`: the deliverable becomes `rejected` with the comment, and returns to review when its evidence changes.",
+  security,
+  middleware: [authorize("content.review", deliverableResource)] as const,
+  request: { params: idParam, body: jsonBody(RequestChangesSchema), headers: idempotencyHeader },
+  responses: {
+    200: one("Corrections requested"),
+    ...errors,
+    404: problemResponse("Unknown deliverable"),
+    409: problemResponse("Version conflict, step already decided, or not in review"),
+    422: problemResponse("Unknown step, or Idempotency-Key reused"),
+  },
+});
+
+// Records one decision on a step. `payload` is what the Idempotency-Key covers.
+async function decide(c: Context<AppEnv>, id: string, body: z.infer<typeof ValidateDeliverableSchema>, payload: unknown) {
+  const db = c.var.db;
+  const me = c.var.principal!;
+  return idempotent(c, payload, async () => {
+    const before = await load(db, id);
+    if (!before) throw new ProblemError(404, "Unknown deliverable");
+    const resource: Resource = { type: "deliverable", id, productId: before.productId };
+    // Four-eyes rule, as for content. The denial is audited outside the
+    // transaction it would abort.
+    if (before.updatedBy === me.userId) {
+      await recordAudit(db, {
+        actor: me,
+        action: "content.review",
+        resource,
+        outcome: "denied",
+        requestId: c.var.requestId,
+        details: { reason: "self-approval" },
+      });
+      throw new ProblemError(403, "Self-approval is not allowed", {
+        detail: "Whoever last changed the evidence cannot decide on it",
+      });
+    }
+    // A green read earlier may be outdated: approve on the current state. Read
+    // before the transaction, so no lock is held during the network calls.
+    if (body.decision === "approved" && before.status === "in_review" && before.version === body.version) await refreshCi(c.env, db, id);
+    await audited(
+      db,
+      {
+        actor: me,
+        action: body.decision === "approved" ? "deliverable.approve" : "deliverable.reject",
+        resource,
+        requestId: c.var.requestId,
+        details: { version: body.version, step: body.step ?? null, comment: body.comment ?? null },
+      },
+      async (tx) => {
+        // The lock serialises decisions, so the last step always sees the others.
+        const [row] = await tx.select().from(deliverable).where(eq(deliverable.id, id)).for("update");
+        if (!row || row.version !== body.version || row.updatedBy === me.userId) {
+          throw new ProblemError(409, "Version conflict", { detail: "The evidence changed, review it again" });
+        }
+        if (row.status !== "in_review") throw new ProblemError(409, "Not in review", { detail: `The deliverable is ${row.status}` });
+        const signed = await tx
+          .select({ step: deliverableValidation.step })
+          .from(deliverableValidation)
+          .where(and(eq(deliverableValidation.deliverableId, id), eq(deliverableValidation.version, row.version)));
+        const pending = row.steps.filter((s) => !signed.some((x) => x.step === s));
+        const step = body.step ?? pending[0]!;
+        if (!row.steps.includes(step)) throw new ProblemError(422, "Unknown step");
+        if (!pending.includes(step)) throw new ProblemError(409, "Step already decided");
+        if (body.decision === "approved" && !isReady(row)) {
+          throw new ProblemError(409, "Evidence incomplete", {
+            detail: "Every criterion needs a proof and every pull request a green CI",
+          });
+        }
+        await tx.insert(deliverableValidation).values({
+          deliverableId: id,
+          version: row.version,
+          step,
+          decision: body.decision,
+          comment: body.comment,
+          actorId: me.userId,
+        });
+        const status = body.decision === "rejected" ? "rejected" : pending.length === 1 ? "accepted" : null;
+        if (status) await tx.update(deliverable).set({ status, updatedAt: new Date() }).where(eq(deliverable.id, id));
+      },
+    );
+    return { status: 200 as const, body: await detail(db, id) };
+  });
+}
+
 export const deliverableRoutes = new OpenAPIHono<AppEnv>()
   .openapi(listRoute, async (c) => {
     const { productId, status, before, beforeId, limit } = c.req.valid("query");
@@ -386,72 +485,12 @@ export const deliverableRoutes = new OpenAPIHono<AppEnv>()
   .openapi(validateRoute, async (c) => {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
-    const db = c.var.db;
-    const me = c.var.principal!;
-    const result = await idempotent(c, { id, ...body }, async () => {
-      const before = await load(db, id);
-      if (!before) throw new ProblemError(404, "Unknown deliverable");
-      const resource: Resource = { type: "deliverable", id, productId: before.productId };
-      // Four-eyes rule, as for content. The denial is audited outside the
-      // transaction it would abort.
-      if (before.updatedBy === me.userId) {
-        await recordAudit(db, {
-          actor: me,
-          action: "content.review",
-          resource,
-          outcome: "denied",
-          requestId: c.var.requestId,
-          details: { reason: "self-approval" },
-        });
-        throw new ProblemError(403, "Self-approval is not allowed", {
-          detail: "Whoever last changed the evidence cannot decide on it",
-        });
-      }
-      // A green read earlier may be outdated: approve on the current state. Read
-      // before the transaction, so no lock is held during the network calls.
-      if (body.decision === "approved" && before.status === "in_review" && before.version === body.version) await refreshCi(c.env, db, id);
-      await audited(
-        db,
-        {
-          actor: me,
-          action: body.decision === "approved" ? "deliverable.approve" : "deliverable.reject",
-          resource,
-          requestId: c.var.requestId,
-          details: { version: body.version, step: body.step ?? null, comment: body.comment ?? null },
-        },
-        async (tx) => {
-          // The lock serialises decisions, so the last step always sees the others.
-          const [row] = await tx.select().from(deliverable).where(eq(deliverable.id, id)).for("update");
-          if (!row || row.version !== body.version || row.updatedBy === me.userId) {
-            throw new ProblemError(409, "Version conflict", { detail: "The evidence changed, review it again" });
-          }
-          if (row.status !== "in_review") throw new ProblemError(409, "Not in review", { detail: `The deliverable is ${row.status}` });
-          const signed = await tx
-            .select({ step: deliverableValidation.step })
-            .from(deliverableValidation)
-            .where(and(eq(deliverableValidation.deliverableId, id), eq(deliverableValidation.version, row.version)));
-          const pending = row.steps.filter((s) => !signed.some((x) => x.step === s));
-          const step = body.step ?? pending[0]!;
-          if (!row.steps.includes(step)) throw new ProblemError(422, "Unknown step");
-          if (!pending.includes(step)) throw new ProblemError(409, "Step already decided");
-          if (body.decision === "approved" && !isReady(row)) {
-            throw new ProblemError(409, "Evidence incomplete", {
-              detail: "Every criterion needs a proof and every pull request a green CI",
-            });
-          }
-          await tx.insert(deliverableValidation).values({
-            deliverableId: id,
-            version: row.version,
-            step,
-            decision: body.decision,
-            comment: body.comment,
-            actorId: me.userId,
-          });
-          const status = body.decision === "rejected" ? "rejected" : pending.length === 1 ? "accepted" : null;
-          if (status) await tx.update(deliverable).set({ status, updatedAt: new Date() }).where(eq(deliverable.id, id));
-        },
-      );
-      return { status: 200 as const, body: await detail(db, id) };
-    });
+    const result = await decide(c, id, body, { id, ...body });
+    return c.json(result.body, result.status);
+  })
+  .openapi(requestChangesRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const result = await decide(c, id, { ...body, decision: "rejected" }, { id, requestChanges: true, ...body });
     return c.json(result.body, result.status);
   });

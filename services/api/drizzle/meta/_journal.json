@@ -169,6 +169,13 @@
       "when": 1798560948455,
       "tag": "0023_rnd_dossiers",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798566286647,
+      "tag": "0024_front_gaps",
+      "breakpoints": true
     }
   ]
 }

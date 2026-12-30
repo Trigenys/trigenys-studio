@@ -1,7 +1,10 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { and, desc, eq, gte, inArray, lt, lte, or, type SQL } from "drizzle-orm";
-import { authorize } from "../auth/middleware.ts";
-import { AUDIT_OUTCOMES, auditEvent, ROLE_SOURCES, ROLES, roleAssignment, user } from "../db/schema.ts";
+import { audited } from "../auth/audit.ts";
+import { authorize, requireSession } from "../auth/middleware.ts";
+import { type Action, decide, policies, type Principal } from "../auth/rbac.ts";
+import type { Db } from "../db/client.ts";
+import { AUDIT_OUTCOMES, auditEvent, memberProfile, PRESENCES, ROLE_SOURCES, ROLES, roleAssignment, user } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { integrationStatus } from "../integrations/registry.ts";
 import { ProblemError, ProblemSchema } from "../problem.ts";
@@ -92,6 +95,9 @@ const MemberSchema = z
     email: z.string(),
     image: z.string().nullable(),
     createdAt: z.iso.datetime(),
+    title: z.string().nullable(),
+    city: z.string().nullable(),
+    presence: z.enum(PRESENCES).nullable().openapi({ description: "Declared by the person; null: never declared" }),
     grants: z.array(
       z.object({
         id: z.uuid(),
@@ -116,6 +122,106 @@ const membersRoute = createRoute({
     403: problemResponse("Not an admin"),
   },
 });
+
+const UpdateMemberSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120).nullable().optional().openapi({ description: "Job title; global admin only" }),
+    city: z.string().trim().min(1).max(120).nullable().optional(),
+    presence: z.enum(PRESENCES).nullable().optional(),
+  })
+  .strict()
+  .refine((b) => Object.values(b).some((v) => v !== undefined), "Nothing to change")
+  .openapi("UpdateDirectoryMember");
+
+const updateMemberRoute = createRoute({
+  method: "patch",
+  path: "/directory/members/{userId}",
+  tags: ["identity"],
+  summary: "Change a member's title (global admin), city or presence (the person or a global admin)",
+  security,
+  middleware: [requireSession] as const,
+  request: {
+    params: z.object({ userId: z.string().min(1) }),
+    body: { content: { "application/json": { schema: UpdateMemberSchema } }, required: true },
+  },
+  responses: {
+    200: { description: "Member", content: { "application/json": { schema: MemberSchema } } },
+    400: problemResponse("Invalid request"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not this person, or a title change without global administration"),
+    404: problemResponse("Unknown member"),
+  },
+});
+
+async function listMembers(db: Db, userId?: string) {
+  const users = await db
+    .select({ u: user, p: memberProfile })
+    .from(user)
+    .leftJoin(memberProfile, eq(memberProfile.userId, user.id))
+    .where(userId ? eq(user.id, userId) : undefined)
+    .orderBy(user.name);
+  const grants = users.length
+    ? await db.select().from(roleAssignment).where(inArray(roleAssignment.userId, users.map(({ u }) => u.id)))
+    : [];
+  return users.map(({ u, p }) => ({
+    userId: u.id,
+    name: u.name,
+    email: u.email,
+    image: u.image ?? null,
+    createdAt: u.createdAt.toISOString(),
+    title: p?.title ?? null,
+    city: p?.city ?? null,
+    presence: p?.presence ?? null,
+    grants: grants
+      .filter((g) => g.userId === u.id)
+      .map((g) => ({ id: g.id, role: g.role, productId: g.productId, source: g.source })),
+  }));
+}
+
+// ----------------------------------------------------------- rights matrix
+
+const SCOPES = ["organisation", "product"] as const;
+
+const AccessPolicySchema = z
+  .object({
+    action: z.string(),
+    allowed: z.array(
+      z.object({
+        role: z.enum(ROLES),
+        grantScope: z.enum(SCOPES).openapi({ description: "Where the role is held: everywhere, or on one product" }),
+        targetScope: z.enum(SCOPES).openapi({ description: "What is acted on: the organisation, or an item of that product" }),
+      }),
+    ),
+    requiresApproval: z.boolean().openapi({ description: "The item must also be approved" }),
+  })
+  .openapi("AccessPolicy");
+
+const policiesRoute = createRoute({
+  method: "get",
+  path: "/access/policies",
+  tags: ["identity"],
+  summary: "Rights matrix computed from the policies the API enforces",
+  security,
+  middleware: [requireSession] as const,
+  responses: {
+    200: { description: "One entry per action", content: { "application/json": { schema: z.array(AccessPolicySchema) } } },
+    401: problemResponse("No valid session"),
+  },
+});
+
+// Asks the enforced policies themselves, so the published matrix cannot drift from them.
+export function accessMatrix() {
+  const probe = "probe";
+  return (Object.keys(policies) as Action[]).map((action) => {
+    const ask = (role: (typeof ROLES)[number], grant: (typeof SCOPES)[number], target: (typeof SCOPES)[number], approved: boolean) => {
+      const principal: Principal = { userId: probe, email: "", name: "", grants: [{ role, productId: grant === "product" ? probe : null }] };
+      return decide(action, principal, { type: probe, productId: target === "product" ? probe : null, attributes: { approved } }).allowed;
+    };
+    const cells = ROLES.flatMap((role) => SCOPES.flatMap((grantScope) => SCOPES.map((targetScope) => ({ role, grantScope, targetScope }))));
+    const allowed = cells.filter((x) => ask(x.role, x.grantScope, x.targetScope, true));
+    return { action, allowed, requiresApproval: allowed.some((x) => !ask(x.role, x.grantScope, x.targetScope, false)) };
+  });
+}
 
 // ------------------------------------------------------------ integrations
 
@@ -194,26 +300,33 @@ export const governanceRoutes = new OpenAPIHono<AppEnv>()
       200,
     );
   })
-  .openapi(membersRoute, async (c) => {
-    const users = await c.var.db.select().from(user).orderBy(user.name);
-    const grants = users.length
-      ? await c.var.db
-          .select()
-          .from(roleAssignment)
-          .where(inArray(roleAssignment.userId, users.map((u) => u.id)))
-      : [];
-    return c.json(
-      users.map((u) => ({
-        userId: u.id,
-        name: u.name,
-        email: u.email,
-        image: u.image ?? null,
-        createdAt: u.createdAt.toISOString(),
-        grants: grants
-          .filter((g) => g.userId === u.id)
-          .map((g) => ({ id: g.id, role: g.role, productId: g.productId, source: g.source })),
-      })),
-      200,
-    );
+  .openapi(membersRoute, async (c) => c.json(await listMembers(c.var.db), 200))
+  .openapi(updateMemberRoute, async (c) => {
+    const { userId } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const principal = c.var.principal!;
+    const db = c.var.db;
+    const admin = decide("role.grant", principal, { type: "user", id: userId }).allowed;
+    if (!admin && principal.userId !== userId) throw new ProblemError(403, "Forbidden", { detail: "Only the person or a global administrator changes this profile" });
+    if (!admin && body.title !== undefined) throw new ProblemError(403, "Forbidden", { detail: "Changing a title requires a global administrator" });
+    const [current] = await listMembers(db, userId);
+    if (!current) throw new ProblemError(404, "Unknown member");
+    const changes = (["title", "city", "presence"] as const)
+      .filter((k) => body[k] !== undefined && body[k] !== current[k])
+      .map((k) => ({ field: k, from: current[k], to: body[k] ?? null }));
+    if (changes.length > 0) {
+      await audited(
+        db,
+        { actor: principal, action: "member.update", resource: { type: "user", id: userId }, requestId: c.var.requestId, details: { changes } },
+        async (tx) => {
+          await tx
+            .insert(memberProfile)
+            .values({ userId, ...body })
+            .onConflictDoUpdate({ target: memberProfile.userId, set: { ...body, updatedAt: new Date() } });
+        },
+      );
+    }
+    return c.json((await listMembers(db, userId))[0]!, 200);
   })
+  .openapi(policiesRoute, (c) => c.json(accessMatrix(), 200))
   .openapi(integrationsRoute, (c) => c.json(integrationStatus(c.env), 200));

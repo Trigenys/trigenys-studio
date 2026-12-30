@@ -51,6 +51,9 @@ const base = {
   brief: "",
   priority: 0,
   assigneeId: null,
+  seriesKey: null,
+  language: null,
+  reviewerId: null,
   version: 1,
   createdBy: "u-admin",
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -495,6 +498,9 @@ export async function mockApi(
         priority: 0,
         dueAt: null,
         assigneeId: me.userId,
+        seriesKey: null,
+        language: null,
+        reviewerId: null,
         createdBy: me.userId,
         version: 1,
         createdAt: stamp(),
@@ -937,11 +943,13 @@ export async function mockApi(
           status: d.status,
           lastError: d.lastError,
           permalink: d.permalink,
+          assigneeId: t.assigneeId,
+          assigneeName: t.assigneeId === me.userId ? me.name : null,
         };
       });
     const dueTasks = store.tasks
       .filter((t) => t.dueAt && inWindow(t.dueAt) && (!productId || t.productId === productId))
-      .map((t) => ({ id: t.id, title: t.title, productId: t.productId, state: t.state, dueAt: t.dueAt! }));
+      .map((t) => ({ id: t.id, title: t.title, productId: t.productId, state: t.state, dueAt: t.dueAt!, assigneeId: t.assigneeId, assigneeName: t.assigneeId === me.userId ? me.name : null }));
     return json(route, 200, { from: from.toISOString(), to: to.toISOString(), deliveries: entries, dueTasks });
   });
 
@@ -1128,13 +1136,13 @@ export async function mockApi(
   };
   const library: StoredDoc[] = documents
     ? [
-        { id: "d0c00000-0000-4000-8000-000000000001", productId: null, title: "Charte de gouvernance des données", category: "legal", createdAt: "2026-10-02T08:00:00.000Z", updatedAt: "2026-11-20T09:30:00.000Z",
+        { id: "d0c00000-0000-4000-8000-000000000001", productId: null, title: "Charte de gouvernance des données", category: "legal", status: null, reference: null, createdAt: "2026-10-02T08:00:00.000Z", updatedAt: "2026-11-20T09:30:00.000Z",
           versions: [version(1, "charte-donnees-v1.pdf", "application/pdf", "%PDF-1.4 charte v1", "u-admin", "2026-10-02T08:00:00.000Z"), version(2, "charte-donnees-v2.pdf", "application/pdf", "%PDF-1.4 charte v2", "u-admin", "2026-11-20T09:30:00.000Z")] },
-        { id: "d0c00000-0000-4000-8000-000000000002", productId: "insight", title: "Fiche produit Trigenys Insight", category: "product_sheet", createdAt: "2026-11-02T10:00:00.000Z", updatedAt: "2026-12-01T15:00:00.000Z",
+        { id: "d0c00000-0000-4000-8000-000000000002", productId: "insight", title: "Fiche produit Trigenys Insight", category: "product_sheet", status: null, reference: null, createdAt: "2026-11-02T10:00:00.000Z", updatedAt: "2026-12-01T15:00:00.000Z",
           versions: [version(1, "fiche-insight.md", "text/markdown", "# Insight\nv1", "u-operator", "2026-11-02T10:00:00.000Z"), version(2, "fiche-insight.md", "text/markdown", "# Insight\nv2", "u-editor", "2026-11-18T10:00:00.000Z"), version(3, "fiche-insight.md", "text/markdown", "# Insight\nv3", "u-operator", "2026-12-01T15:00:00.000Z")] },
-        { id: "d0c00000-0000-4000-8000-000000000003", productId: "insight", title: "Spécification connecteur SEO Monitor", category: "specification", createdAt: "2026-11-10T09:00:00.000Z", updatedAt: "2026-11-10T09:00:00.000Z",
+        { id: "d0c00000-0000-4000-8000-000000000003", productId: "insight", title: "Spécification connecteur SEO Monitor", category: "specification", status: null, reference: null, createdAt: "2026-11-10T09:00:00.000Z", updatedAt: "2026-11-10T09:00:00.000Z",
           versions: [version(1, "spec-seo-monitor.txt", "text/plain", "Contrat SEO Monitor", "u-editor", "2026-11-10T09:00:00.000Z")] },
-        { id: "d0c00000-0000-4000-8000-000000000004", productId: "precis", title: "Grille tarifaire Précis 2027", category: "financial", createdAt: "2026-11-25T11:00:00.000Z", updatedAt: "2026-11-25T11:00:00.000Z",
+        { id: "d0c00000-0000-4000-8000-000000000004", productId: "precis", title: "Grille tarifaire Précis 2027", category: "financial", status: null, reference: null, createdAt: "2026-11-25T11:00:00.000Z", updatedAt: "2026-11-25T11:00:00.000Z",
           versions: [version(1, "tarifs-precis-2027.csv", "text/csv", "offre;prix\nPro;25000", "u-admin", "2026-11-25T11:00:00.000Z")] },
       ]
     : [];
@@ -1174,7 +1182,7 @@ export async function mockApi(
     if (body.productId && !store.products.some((p) => p.id === body.productId)) return json(route, 404, problem(404, "Unknown product"));
     if (tooBig(body.file.base64)) return json(route, 413, problem(413, "File too large"));
     const now = stamp();
-    const doc: StoredDoc = { id: uuid(), productId: body.productId, title: body.title, category: body.category ?? "other", createdAt: now, updatedAt: now,
+    const doc: StoredDoc = { id: uuid(), productId: body.productId, title: body.title, category: body.category ?? "other", status: null, reference: null, createdAt: now, updatedAt: now,
       versions: [{ n: 1, filename: body.file.filename, mime: body.file.mime, bytes: fromB64(body.file.base64).length, sha256: sha(body.file.base64), uploadedBy: whoami.userId, createdAt: now, base64: body.file.base64 }] };
     library.push(doc);
     const result = { status: 201, body: docDetail(doc) };

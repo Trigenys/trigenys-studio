@@ -142,13 +142,13 @@ export function aiOperations(days: number): AiOperations {
 
 /** The Worker's seven jobs, in the states a partly configured deployment reports. */
 export const automations: Automation[] = [
-  { key: "publishing.dispatch", label: "Publishing queue", schedule: "every 5 minutes", state: "active", mode: "mock", lastActivityAt: ago(6 * MIN) },
-  { key: "alerts.reconcile", label: "Alerts reconcile", schedule: "every 5 minutes", state: "active", mode: null, lastActivityAt: ago(2 * MIN) },
-  { key: "metrics.refresh", label: "Verified metrics", schedule: "every 5 minutes (batched)", state: "active", mode: "live", lastActivityAt: ago(40 * MIN) },
-  { key: "directory.sync", label: "Directory sync", schedule: "hourly", state: "disabled", mode: null, lastActivityAt: null },
-  { key: "roadmaps.refresh", label: "Roadmaps refresh", schedule: "hourly", state: "active", mode: null, lastActivityAt: ago(25 * MIN) },
-  { key: "roadmaps.reconcile", label: "GitHub reconcile", schedule: "hourly", state: "active", mode: null, lastActivityAt: ago(DAY) },
-  { key: "workflows.probe", label: "Workflows preflight", schedule: "hourly", state: "probe", mode: null, lastActivityAt: null },
+  { key: "publishing.dispatch", label: "Publishing queue", schedule: "every 5 minutes", state: "active", mode: "mock", lastActivityAt: ago(6 * MIN), paused: null, runnable: true },
+  { key: "alerts.reconcile", label: "Alerts reconcile", schedule: "every 5 minutes", state: "active", mode: null, lastActivityAt: ago(2 * MIN), paused: null, runnable: true },
+  { key: "metrics.refresh", label: "Verified metrics", schedule: "every 5 minutes (batched)", state: "active", mode: "live", lastActivityAt: ago(40 * MIN), paused: null, runnable: false },
+  { key: "directory.sync", label: "Directory sync", schedule: "hourly", state: "disabled", mode: null, lastActivityAt: null, paused: null, runnable: false },
+  { key: "roadmaps.refresh", label: "Roadmaps refresh", schedule: "hourly", state: "active", mode: null, lastActivityAt: ago(25 * MIN), paused: null, runnable: false },
+  { key: "roadmaps.reconcile", label: "GitHub reconcile", schedule: "hourly", state: "active", mode: null, lastActivityAt: ago(DAY), paused: null, runnable: false },
+  { key: "workflows.probe", label: "Workflows preflight", schedule: "hourly", state: "probe", mode: null, lastActivityAt: null, paused: null, runnable: false },
 ];
 
 export async function mockAiOps(page: Page, { status = 200, empty = false }: { status?: 200 | 503; empty?: boolean } = {}) {
