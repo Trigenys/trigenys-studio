@@ -1100,6 +1100,36 @@ export async function mockApi(
     return json(route, 200, body);
   });
 
+  // Rolling periods: registered after the monthly route so it takes this path.
+  await page.route("**/reports/editorial/rolling**", (route) => {
+    const url = new URL(route.request().url());
+    const days = Number(url.searchParams.get("days") ?? "30");
+    const productId = url.searchParams.get("productId");
+    if (![7, 30, 90].includes(days)) return json(route, 400, problem(400, "Unsupported period"));
+    if (productId && !store.products.some((p) => p.id === productId)) return json(route, 404, problem(404, "Unknown product"));
+    const scoped = store.products.filter((p) => !productId || p.id === productId);
+    const to = new Date();
+    const from = new Date(to.getTime() - days * 86_400_000);
+    const inWindow = (iso: string | null) => iso !== null && new Date(iso) >= from && new Date(iso) <= to;
+    const counts = new Map<string, EditorialReport["operational"]["tasks"][number]>();
+    for (const t of store.tasks.filter((t) => scoped.some((p) => p.id === t.productId) && inWindow(t.dueAt))) {
+      const key = `${t.productId}/${t.type}`;
+      const row = counts.get(key) ?? { productId: t.productId, type: t.type, due: 0, done: 0, late: 0 };
+      row.due += 1;
+      if (DONE.includes(t.state)) row.done += 1;
+      else if (t.state !== "rejected") row.late += 1;
+      counts.set(key, row);
+    }
+    const tasks = [...counts.values()];
+    const sum = (k: "due" | "done" | "late") => tasks.reduce((n, r) => n + r[k], 0);
+    return json(route, 200, {
+      window: { from: from.toISOString(), to: to.toISOString(), days },
+      totals: { due: sum("due"), done: sum("done"), late: sum("late"), articlesPublished: 0, sent: 0, failed: 0 },
+      operational: { tasks, publishedArticles: [], campaigns: [] },
+      products: scoped.map((p) => ({ id: p.id, name: p.name, seoMonitorUrl: p.seoMonitorUrl })),
+    });
+  });
+
   await page.route("**/reports/metrics/refresh", (route) => {
     if (!isAdmin()) return json(route, 403, problem(403, "Admins only"));
     if (!metricsConnected) {

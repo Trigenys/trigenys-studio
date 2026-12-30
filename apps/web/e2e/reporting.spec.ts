@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { mockApi } from "./api-mock";
 
@@ -128,4 +129,55 @@ test("operator sees observed sent failure without retry authority", async ({ pag
   await expect(section.getByText("Ne pas relancer.",{exact:false})).toBeVisible();
   await expect(section.getByText("Aucun droit de relance ou de publication",{exact:false})).toBeVisible();
   await expect(section.getByRole("button")).toHaveCount(0);
+});
+
+test("rolling periods show the counts of the last days and keep the period in the address", async ({ page }) => {
+  await mockApi(page);
+  const urls: string[] = [];
+  await page.route("**/reports/editorial/rolling**", (route) => {
+    const url = new URL(route.request().url());
+    urls.push(url.search);
+    const days = Number(url.searchParams.get("days"));
+    return route.fulfill({
+      json: {
+        window: { from: "2026-12-01T00:00:00.000Z", to: "2026-12-30T00:00:00.000Z", days },
+        totals: { due: 9, done: 6, late: 2, articlesPublished: 1, sent: 4, failed: 3 },
+        operational: {
+          tasks: [{ productId: "insight", type: "post", due: 9, done: 6, late: 2 }],
+          publishedArticles: [],
+          campaigns: [{ productId: "insight", channel: "linkedin", scheduled: 0, handedOff: 0, sent: 4, failed: 3, cancelled: 0 }],
+        },
+        products: [{ id: "insight", name: "Trigenys Insight", seoMonitorUrl: null }],
+      },
+    });
+  });
+  await page.goto("/reports");
+  const period = page.getByRole("group", { name: "Période" });
+  await expect(period.getByRole("button", { name: "Par mois" })).toHaveAttribute("aria-pressed", "true");
+  await period.getByRole("button", { name: "30 jours" }).click();
+  await expect(page).toHaveURL(/\?days=30$/);
+  await expect(page.getByText("Les objectifs contractuels restent mensuels.")).toBeVisible();
+  for (const [key, value] of Object.entries({ due: "9", done: "6", late: "2", articlesPublished: "1", sent: "4", failed: "3" })) {
+    await expect(page.getByTestId(`rolling-${key}`).locator("strong")).toHaveText(value);
+  }
+  await expect(page.getByRole("table", { name: "Synthèse opérationnelle par produit" }).getByRole("row").filter({ hasText: "Trigenys Insight" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mois précédent" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Objectifs" })).toHaveCount(0);
+  expect(urls).toContain("?days=30");
+  await page.getByRole("button", { name: "Trigenys Insight" }).click();
+  await expect.poll(() => urls).toContain("?days=30&productId=insight");
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.reload();
+  await expect(period.getByRole("button", { name: "30 jours" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Voir le rapport mensuel" }).click();
+  await expect(page).toHaveURL(/\/reports$/);
+  await expect(page.getByText("calculé depuis Studio")).toBeVisible();
+});
+
+test("an unsupported period falls back to the monthly report", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/reports?days=12");
+  await expect(page.getByText("calculé depuis Studio")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Par mois" })).toHaveAttribute("aria-pressed", "true");
 });

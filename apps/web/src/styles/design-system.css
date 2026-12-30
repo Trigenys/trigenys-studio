@@ -1693,6 +1693,9 @@
   gap: 10px;
   margin-bottom: var(--section-gap);
 }
+/* Six figures: three or two per row, never five and a lone one. */
+.v3-kpi-grid.v3-kpi-six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 900px) { .v3-kpi-grid.v3-kpi-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 .v3-kpi-card {
   padding: 12px 14px;

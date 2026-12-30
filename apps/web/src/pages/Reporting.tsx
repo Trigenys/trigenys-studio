@@ -1,9 +1,9 @@
 import { BrandLogo } from "../components/BrandLogo";
-import type { ChannelCampaign, ContractObjective, EditorialReport, Me, MetricSnapshot, ObjectiveProgress, VerifiedMetrics } from "@trigenys/studio-contracts";
+import type { ChannelCampaign, components, ContractObjective, EditorialReport, Me, MetricSnapshot, ObjectiveProgress, VerifiedMetrics } from "@trigenys/studio-contracts";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { usePreferredTimeZone } from "../api/me-preferences";
-import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useSocialAccounts, useUpdateObjective, useUpdateProduct } from "../api/queries";
+import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useRollingReport, useSocialAccounts, useUpdateObjective, useUpdateProduct } from "../api/queries";
 import { dateFmt } from "../components/dates";
 import { AlertTriangleIcon, CalendarIcon, CheckCircleIcon, DocumentIcon, InboxIcon, MailIcon, SearchIcon } from "../components/icons";
 import { BarChart, ColumnChart, DonutChart, Heatmap, NetworkLogo, ProductBadge } from "../components/ReportVisuals";
@@ -25,6 +25,16 @@ const METRIC_LABELS: Record<ContractObjective["metric"], string> = {
   deliveries_sent: "Publications envoyées",
 };
 const MEASURE_LABELS: Record<string, string> = { impressions: "Impressions", clicks: "Clics", sessions: "Sessions", ctr: "CTR" };
+
+const ROLLING_DAYS = ["7", "30", "90"] as const;
+const ROLLING_KPIS = [
+  { key: "due", label: "Tâches échues", tone: "", Icon: CalendarIcon, sub: "Comptage interne" },
+  { key: "done", label: "Tâches terminées", tone: " k-ok", Icon: CheckCircleIcon, sub: "Sur la période" },
+  { key: "late", label: "En retard", tone: " k-bad", Icon: AlertTriangleIcon, sub: "Échéance dépassée" },
+  { key: "articlesPublished", label: "Articles publiés", tone: " k-warn", Icon: DocumentIcon, sub: "Enregistrés dans Studio" },
+  { key: "sent", label: "Diffusions envoyées", tone: " k-ok", Icon: MailIcon, sub: "Réseaux sociaux reliés" },
+  { key: "failed", label: "Diffusions échouées", tone: " k-bad", Icon: AlertTriangleIcon, sub: "Sur la période" },
+] as const;
 
 const monthKey = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 const monthDate = (key: string) => new Date(`${key}-01T00:00:00Z`);
@@ -136,8 +146,22 @@ export function ReportingPage({ me }: { me: Me }) {
   const products = useProducts();
   const [productId, setProductId] = useState<string | null>(null);
   const [month, setMonth] = useState(() => monthKey(new Date()));
-  const report = useEditorialReport(month, productId);
+  const [params, setParams] = useSearchParams();
+  const days = ROLLING_DAYS.find((d) => d === params.get("days")) ?? null;
+  const report = useEditorialReport(month, productId, days === null);
+  const rolling = useRollingReport(days, productId);
+  const shown = days === null ? report : rolling;
   const admin = isAdmin(me);
+  const selectDays = (next: string | null) =>
+    setParams(
+      (current) => {
+        const p = new URLSearchParams(current);
+        if (next) p.set("days", next);
+        else p.delete("days");
+        return p;
+      },
+      { replace: true },
+    );
 
   return (
     <article aria-labelledby="report-title">
@@ -150,7 +174,19 @@ export function ReportingPage({ me }: { me: Me }) {
         <h1 id="report-title" className="page-title">
           Rapport éditorial
         </h1>
-        <MonthPicker month={month} onChange={setMonth} />
+        <div className="actions">
+          <div className="seg" role="group" aria-label="Période">
+            <button type="button" aria-pressed={days === null} onClick={() => selectDays(null)}>
+              Par mois
+            </button>
+            {ROLLING_DAYS.map((d) => (
+              <button key={d} type="button" aria-pressed={days === d} onClick={() => selectDays(d)}>
+                {d} jours
+              </button>
+            ))}
+          </div>
+          {days === null ? <MonthPicker month={month} onChange={setMonth} /> : null}
+        </div>
       </div>
       {products.data ? (
         <nav className="product-filter seg" aria-label="Produit">
@@ -164,16 +200,56 @@ export function ReportingPage({ me }: { me: Me }) {
           ))}
         </nav>
       ) : null}
-      {report.isPending ? <Loading label="Calcul du rapport…" /> : null}
-      {report.isError ? <ErrorState error={report.error} retry={() => void report.refetch()} /> : null}
-      {report.data ? <Report report={report.data} admin={admin} productId={productId} /> : null}
+      {shown.isPending ? <Loading label="Calcul du rapport…" /> : null}
+      {shown.isError ? <ErrorState error={shown.error} retry={() => void shown.refetch()} /> : null}
+      {days === null && report.data ? <Report report={report.data} admin={admin} productId={productId} /> : null}
+      {days !== null && rolling.data ? <RollingView report={rolling.data} onMonthly={() => selectDays(null)} /> : null}
     </article>
   );
 }
 
+function tasksByProduct(tasks: EditorialReport["operational"]["tasks"]) {
+  const out = new Map<string, Record<string, number>>();
+  for (const t of tasks) {
+    const a = out.get(t.productId) ?? { due: 0, done: 0, late: 0 };
+    a.due += t.due; a.done += t.done; a.late += t.late;
+    out.set(t.productId, a);
+  }
+  return out;
+}
+
+/** Last 7, 30 or 90 days: Studio's own counts only. Objectives, audience measures and weekly follow-up stay monthly. */
+function RollingView({ report, onMonthly }: { report: components["schemas"]["RollingReport"]; onMonthly: () => void }) {
+  const names = new Map(report.products.map((p) => [p.id, p.name]));
+  const nameOf = (id: string) => names.get(id) ?? id;
+  const { tasks, campaigns, publishedArticles } = report.operational;
+  const empty = tasks.length === 0 && campaigns.length === 0 && publishedArticles.length === 0;
+  return (
+    <div className="stack report-body">
+      <p className="muted">
+        {report.window.days} derniers jours, du {dateFmt.format(new Date(report.window.from))} au {dateFmt.format(new Date(report.window.to))}. Les objectifs contractuels restent mensuels.{" "}
+        <button type="button" className="btn btn-sm" onClick={onMonthly}>
+          Voir le rapport mensuel
+        </button>
+      </p>
+      <div className="v3-kpi-grid v3-kpi-six">
+        {ROLLING_KPIS.map(({ key, label, tone, Icon, sub }) => (
+          <div className={`v3-kpi-card${tone}`} key={key} data-testid={`rolling-${key}`}>
+            <span className="kpi-ico"><Icon size={16} /></span>
+            <span className="v3-kpi-label">{label}</span>
+            <strong className="v3-kpi-value">{report.totals[key]}</strong>
+            <span className="v3-kpi-sub">{sub}</span>
+          </div>
+        ))}
+      </div>
+      {empty ? <Empty>Aucune activité enregistrée sur cette période.</Empty> : <ProductSummary operational={report.operational} nameOf={nameOf} taskAgg={tasksByProduct(tasks)} />}
+    </div>
+  );
+}
+
 /** One row per product: tasks, articles and sent posts Studio counted itself. */
-function ProductSummary({ report, nameOf, taskAgg }: { report: EditorialReport; nameOf: (id: string) => string; taskAgg: ReadonlyMap<string, Record<string, number>> }) {
-  const { campaigns, publishedArticles } = report.operational;
+function ProductSummary({ operational, nameOf, taskAgg }: { operational: EditorialReport["operational"]; nameOf: (id: string) => string; taskAgg: ReadonlyMap<string, Record<string, number>> }) {
+  const { campaigns, publishedArticles } = operational;
   const ids = [...new Set([...taskAgg.keys(), ...campaigns.map((c) => c.productId), ...publishedArticles.map((a) => a.productId)])].sort((a, b) => nameOf(a).localeCompare(nameOf(b), "fr"));
   if (ids.length === 0) return null;
   return (
@@ -226,12 +302,7 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
   const totalLate = report.operational.tasks.reduce((s, r) => s + r.late, 0);
   const totalSent = report.operational.campaigns.reduce((s, c) => s + c.sent, 0);
 
-  const taskAgg = new Map<string, Record<string, number>>();
-  for (const t of report.operational.tasks) {
-    const a = taskAgg.get(t.productId) ?? { due: 0, done: 0, late: 0 };
-    a.due += t.due; a.done += t.done; a.late += t.late;
-    taskAgg.set(t.productId, a);
-  }
+  const taskAgg = tasksByProduct(report.operational.tasks);
   const taskRows = [...taskAgg].map(([id, values]) => ({ label: nameOf(id), icon: <ProductBadge id={id} name={nameOf(id)} size={18} />, values }));
   const netAgg = new Map<string, Record<string, number>>();
   for (const c of report.operational.campaigns) {
@@ -332,7 +403,7 @@ function Report({ report, admin, productId }: { report: EditorialReport; admin: 
           />
         </section>
       </div>
-      <ProductSummary report={report} nameOf={nameOf} taskAgg={taskAgg} />
+      <ProductSummary operational={report.operational} nameOf={nameOf} taskAgg={taskAgg} />
       <section className="card" aria-labelledby="ops-title">
         <h2 id="ops-title">
           Comptages opérationnels <span className="chip">calculé depuis Studio</span>

@@ -583,11 +583,24 @@ export const reportKeys = {
   objectives: (productId: string) => ["objectives", productId] as const,
 };
 
-export function useEditorialReport(month: string, productId: string | null) {
+export function useEditorialReport(month: string, productId: string | null, enabled = true) {
   return useQuery<EditorialReport, ApiError>({
     queryKey: reportKeys.editorial(month, productId),
     queryFn: async () => unwrap(await api.GET("/reports/editorial", { params: { query: { month, ...(productId ? { productId } : {}) } } })),
     staleTime: 30_000,
+    enabled,
+  });
+}
+
+export type RollingDays = "7" | "30" | "90";
+
+/** Operational counts of the last 7, 30 or 90 days; null while the monthly report is shown. */
+export function useRollingReport(days: RollingDays | null, productId: string | null) {
+  return useQuery<components["schemas"]["RollingReport"], ApiError>({
+    queryKey: ["report", "rolling", days, productId ?? "all"],
+    queryFn: async () => unwrap(await api.GET("/reports/editorial/rolling", { params: { query: { days: days!, ...(productId ? { productId } : {}) } } })),
+    staleTime: 30_000,
+    enabled: days !== null,
   });
 }
 
