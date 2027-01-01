@@ -6,7 +6,7 @@ Statut : **plan**, aucune action exécutée. Source : `docs/staging-qualificatio
 
 - Staging : Worker `trigenys-studio-staging-api` **réservé et vide** (2026-12-06), Neon, Hyperdrive et R2 isolés qualifiés, 15 migrations vérifiées. Pas d'ingress public, pas d'origine d'authentification staging, pas de cron, intégrations en mock.
 - Hors staging : migrations `0016`, `0017` et `0018` (documents) ne sont pas encore qualifiées sur la base staging.
-- Production : Worker `trigenys-studio-api` existant, cron toutes les 5 minutes, Better Auth conservé. L'état réel de son journal de migrations n'est pas relu ici : à constater en P0.
+- Production : Worker `trigenys-studio-api` existant, cron toutes les 30 minutes, Better Auth conservé. L'état réel de son journal de migrations n'est pas relu ici : à constater en P0.
 - Livré côté code (main) : API V3 des lots 1 à 4 (#144, #145, #147, #149). Frontend V3 : PR #150 en cours, hors de ce plan.
 - Contrat de déploiement : `release.yml` ne fait que Release Please (versions et notes), il ne déploie pas.
 

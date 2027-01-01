@@ -14,5 +14,18 @@ describe("Worker configuration", () => {
       const text = readFileSync(fileURLToPath(new URL(`../${file}`, import.meta.url).href), "utf8");
       expect(text).toMatch(/"compatibility_flags":\s*\[[^\]]*"global_fetch_strictly_public"/);
     });
+
+    // The shared Neon database sleeps after 5 idle minutes. A tick shorter than
+    // that keeps it awake all month and exhausts its compute quota.
+    it(`${file} lets the database sleep between ticks and still publishes on time`, () => {
+      const text = readFileSync(fileURLToPath(new URL(`../${file}`, import.meta.url).href), "utf8");
+      const crons = [...(/"crons":\s*\[([^\]]*)\]/.exec(text)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+      expect(crons).toHaveLength(1);
+      const interval = Number(/^\*\/(\d+) \* \* \* \*$/.exec(crons[0] ?? "")?.[1]);
+      expect(interval).toBeGreaterThanOrEqual(15);
+      expect(60 % interval).toBe(0); // evenly spaced, with the hourly jobs' tick at minute 0
+      const lead = Number(/"PUBLISH_LEAD_MINUTES":\s*"(\d+)"/.exec(text)?.[1]);
+      expect(lead).toBeGreaterThan(interval);
+    });
   }
 });
