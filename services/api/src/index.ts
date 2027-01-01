@@ -31,7 +31,7 @@ export default {
       recorded(env, "directory.sync", () => runScheduledDirectory(env)),
     ];
     if (new Date(event.scheduledTime).getUTCMinutes() === 0) jobs.push(pruneRuns(env));
-    // Reuse the existing five-minute cron; one roadmap refresh per UTC hour.
+    // Reuse the existing cron; one roadmap refresh per UTC hour.
     if (env.ROADMAP_SYNC_ENABLED === "probe") {
       jobs.push(probeRoadmaps(env).then(report => console.log("roadmap_rpc_preflight", JSON.stringify(report)))
         .catch(() => console.error("roadmap_rpc_preflight failed")));

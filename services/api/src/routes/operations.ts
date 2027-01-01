@@ -196,10 +196,10 @@ const flag = (value: string | undefined): "active" | "probe" | "disabled" =>
 function automationCatalogue(env: Bindings) {
   const modes = integrationModes(env);
   return [
-    { key: "publishing.dispatch", label: "Publishing outbox", schedule: "every 5 minutes", state: "active" as const, mode: modes.publisher },
-    { key: "alerts.reconcile", label: "Alert reconciliation", schedule: "every 5 minutes", state: "active" as const, mode: null },
-    { key: "metrics.refresh", label: "Verified metrics refresh", schedule: "every 5 minutes (batched)", state: "active" as const, mode: modes.metrics },
-    { key: "directory.sync", label: "Trigenys Auth directory sync", schedule: "every 5 minutes", state: directoryConfigFromEnv(env) ? ("active" as const) : ("disabled" as const), mode: null },
+    { key: "publishing.dispatch", label: "Publishing outbox", schedule: "every 30 minutes", state: "active" as const, mode: modes.publisher },
+    { key: "alerts.reconcile", label: "Alert reconciliation", schedule: "every 30 minutes", state: "active" as const, mode: null },
+    { key: "metrics.refresh", label: "Verified metrics refresh", schedule: "every 30 minutes (batched)", state: "active" as const, mode: modes.metrics },
+    { key: "directory.sync", label: "Trigenys Auth directory sync", schedule: "every 30 minutes", state: directoryConfigFromEnv(env) ? ("active" as const) : ("disabled" as const), mode: null },
     {
       key: "roadmaps.refresh",
       label: "AppFactory roadmaps refresh",
