@@ -10,7 +10,10 @@
   // account; without it a plain fetch to it gets 404 (Cloudflare error 1042).
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "upload_source_maps": true,
-  "triggers": { "crons": ["*/5 * * * *"] },
+  // Neon suspends the shared database after 5 idle minutes: a shorter interval
+  // keeps it awake and burns the monthly compute quota (LESSON-STUDIO-2026-024).
+  // Must keep a tick at minute 0 (hourly jobs) and stay below PUBLISH_LEAD_MINUTES.
+  "triggers": { "crons": ["*/30 * * * *"] },
   "observability": { "enabled": true },
   // The web app (apps/web, built by `npm run check`) is served by this Worker,
   // same origin as the API (ADR 0016). Hashed files are served directly; every
@@ -38,7 +41,7 @@
     "RECONCILIATION_SYNC_ENABLED": "true",
     "INTEGRATION_PUBLISHER_MODE": "mock",
     "BUFFER_BASE_URL": "https://api.buffer.com",
-    "PUBLISH_LEAD_MINUTES": "10",
+    "PUBLISH_LEAD_MINUTES": "45",
     // Read-only inventory; the dedicated Worker secret cannot publish or edit Insight.
     "INTEGRATION_CMS_MODE": "live",
     "INSIGHT_BASE_URL": "https://insight.trigenys.com",
