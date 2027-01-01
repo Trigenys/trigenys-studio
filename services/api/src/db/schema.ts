@@ -1071,3 +1071,68 @@ export const documentVersion = pgTable(
     check("document_version_bytes_chk", sql`${t.bytes} > 0`),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Product deliverables: what is owed, the proof of each acceptance criterion
+// and the sign-offs. Not to be confused with a "deliverable" metric target,
+// which is a published post.
+// ---------------------------------------------------------------------------
+
+export const DELIVERABLE_STATUSES = ["in_review", "accepted", "rejected"] as const;
+export type DeliverableStatus = (typeof DELIVERABLE_STATUSES)[number];
+export const CI_STATES = ["success", "failure", "pending"] as const;
+
+// A criterion is met when it carries a proof: there is no separate flag to contradict it.
+export type DeliverableCriterion = { label: string; proof: string | null };
+// `ci` is never accepted from a client: it stays "pending" until a verified source sets it.
+export type DeliverablePullRequest = { repository: string; number: number; title: string; ci: (typeof CI_STATES)[number] };
+export type DeliverableMetadata = {
+  version: string | null;
+  commit: string | null;
+  e2eScenarios: number | null;
+  p95LatencyMs: number | null;
+};
+
+export const deliverable = pgTable(
+  "deliverable",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id, { onDelete: "restrict" }),
+    title: text("title").notNull(),
+    status: text("status", { enum: DELIVERABLE_STATUSES }).notNull().default("in_review"),
+    // Always read and replaced as a whole, under `version`.
+    criteria: jsonb("criteria").$type<DeliverableCriterion[]>().notNull(),
+    pullRequests: jsonb("pull_requests").$type<DeliverablePullRequest[]>().notNull().default([]),
+    metadata: jsonb("metadata").$type<DeliverableMetadata>().notNull(),
+    // Sign-offs required, in display order.
+    steps: jsonb("steps").$type<string[]>().notNull(),
+    // Evidence revision: bumped by every edit, never by a sign-off. A sign-off
+    // only counts for the revision it was given on.
+    version: integer("version").notNull().default(1),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("deliverable_product_created_idx").on(t.productId, t.createdAt)],
+);
+
+export const deliverableValidation = pgTable(
+  "deliverable_validation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    deliverableId: uuid("deliverable_id")
+      .notNull()
+      .references(() => deliverable.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    step: text("step").notNull(),
+    decision: text("decision", { enum: APPROVAL_DECISIONS }).notNull(),
+    comment: text("comment"),
+    actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  // One decision per step and revision, whatever the concurrency.
+  (t) => [uniqueIndex("deliverable_validation_step_idx").on(t.deliverableId, t.version, t.step)],
+);

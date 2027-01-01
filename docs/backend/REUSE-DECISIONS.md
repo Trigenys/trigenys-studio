@@ -13,6 +13,7 @@
 | SSO web (écran 24) | Trigenys Auth | **Adapt** (BE-01.1) | Better Auth reste actif jusqu'à l'équivalence démontrée | Passkeys côté Auth ; décision sur la révocation (TTL court ou introspection) |
 | E-mail et WhatsApp | Trigenys Notify | **Adopt** | Contrat v1 idempotent, déjà en `live` | Endpoint de statut des reçus (pour la boîte de réception, BE-04) |
 | Roadmaps, issues, jalons | AppFactory `RoadmapBroker` | **Adopt** | Qualifié en production ; ne pas recréer de lecteur GitHub | Statut GitHub Project V2 si besoin (écrans 04 et 05) |
+| CI des PR d'un livrable | AppFactory `RoadmapBroker` | **Adapt** | Même identité GitHub, même liaison ; un lecteur ou un jeton propre à Studio est écarté | Méthode `readPullRequestCi` à livrer côté AppFactory |
 | Agents et workflows | AppFactory `WorkflowBroker` | **Adapt** (BE-07) | Dispatch désactivé côté service | Liste blanche et approbations |
 | Publication CMS, inventaire | Trigenys Insight | **Adopt** | Déjà intégré ; **Build-not** pour un CMS | Qualification du permis de série |
 | Statistiques d'articles | Insight `article-views`, `top-articles` | **Adapt** | Exposer via le contrat `/v1/metrics` (ADR 0010) | Endpoint `/v1/metrics` |
