@@ -352,3 +352,19 @@ Le garde ne bloque que sur une preuve positive, pour qu'une panne de production 
 **Prévention** — Après chaque fusion, lister les PR ouvertes dont la base est la branche fusionnée (`gh pr list --base <branche>`) et les recibler sur `main`. Avant d'annoncer un écran livré, vérifier qu'il est dans `main`, pas seulement dans une PR verte.
 
 **Leçon généralisée** — « PR verte » n'est pas « livré ». Une livraison se prouve sur la branche déployée.
+
+### LESSON-STUDIO-2026-024 — Un cron plus court que la mise en veille de la base épuise son quota
+
+**Contexte** — 2026-12-29 : la base de production ne répondait plus (`/health/ready` 503) alors que `/health` répondait 200.
+
+**Failure / near miss** — Base suspendue le 18 décembre, constatée onze jours plus tard, pendant la vérification qui précédait une fusion avec migration.
+
+**Cause racine** — Très probable, le message de quota du fournisseur n'ayant pas été lu : 110,5 CU-h consommées pour 100 incluses par mois dans le projet Neon partagé. Le cron `*/5` interroge la base à chaque passage, et Neon ne la suspend qu'après 5 minutes d'inactivité : elle est restée active 388 heures d'affilée. La part des autres produits du projet Neon n'est pas mesurée.
+
+**Classification** — Configuration et exploitation (coût, disponibilité).
+
+**Résolution** — Cron à 30 minutes, `PUBLISH_LEAD_MINUTES` à 45 pour que toute livraison planifiée assez tôt soit remise avant son heure.
+
+**Prévention** — `services/api/test/worker-config.test.ts` refuse un intervalle inférieur à 15 minutes, un cron sans passage à la minute 0, ou une avance qui ne dépasse pas l'intervalle. Vérifier la production avec `/health/ready`, jamais avec `/health` seul.
+
+**Leçon généralisée** — Sur une base qui se met en veille, l'intervalle des tâches planifiées est un paramètre de coût : il doit dépasser nettement le délai de mise en veille.
