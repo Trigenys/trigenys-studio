@@ -1160,6 +1160,7 @@ export const deliverableValidation = pgTable(
 
 export const RND_STAGES = ["exploration", "prototype", "transfer"] as const;
 export type RndBenchmark = { label: string; result: string | null };
+export type RndDecision = { reference: string; url: string | null };
 
 export const rndDossier = pgTable(
   "rnd_dossier",
@@ -1173,6 +1174,10 @@ export const rndDossier = pgTable(
     benchmarks: jsonb("benchmarks").$type<RndBenchmark[]>().notNull().default([]),
     // null = not stated, which is not the same as zero.
     budgetXaf: bigint("budget_xaf", { mode: "number" }),
+    ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+    successCriterion: text("success_criterion"),
+    // No decision register yet: a reference such as "ADR 0016", with its link.
+    architectureDecision: jsonb("architecture_decision").$type<RndDecision>(),
     version: integer("version").notNull().default(1),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
