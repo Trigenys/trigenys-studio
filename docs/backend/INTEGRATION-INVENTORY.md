@@ -27,7 +27,7 @@
 
 | Flux | Déclencheur | Garanties |
 |---|---|---|
-| Outbox de publication | cron `*/5` et `POST /deliveries/dispatch` | Tentatives tracées, reprise, contrôle version et approbation avant envoi, réconciliation `unknown` |
+| Outbox de publication | cron `*/30` et `POST /deliveries/dispatch` | Tentatives tracées, reprise, contrôle version et approbation avant envoi, réconciliation `unknown` |
 | Alertes | cron | Réconciliation idempotente par type |
 | Notifications d'assignation | écriture de tâche | `notification_dispatch` avec les statuts `pending`, `sending`, `sent`, `failed`, `skipped` |
 | Annuaire | cron | Synchronisation des rôles `idp` |
