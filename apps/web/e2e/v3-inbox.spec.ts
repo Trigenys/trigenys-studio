@@ -25,6 +25,24 @@ test.describe("Réception · Boîte de réception & cloche (screen 18)", () => {
     await expect(bell(page).locator(".topbar-badge")).not.toHaveAttribute("data-calm", "");
   });
 
+  test("an open tab lets the database sleep: no inbox call for 10 minutes, one on return", async ({ page }) => {
+    await page.clock.install();
+    await mockApi(page);
+    const requests = await mockInbox(page);
+    await page.goto("/today");
+    await expect(bell(page).locator(".topbar-badge")).toHaveText("5");
+    const initial = requests.length;
+
+    await page.clock.runFor("10:00");
+    expect(requests.length).toBe(initial);
+
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await expect.poll(() => requests.length).toBe(initial + 1);
+
+    await page.clock.runFor("16:00");
+    await expect.poll(() => requests.length).toBe(initial + 2);
+  });
+
   test("the bell peeks at the most urgent items and closes on Escape or outside", async ({ page }) => {
     await mockApi(page);
     await mockInbox(page);

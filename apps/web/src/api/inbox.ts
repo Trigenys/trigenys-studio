@@ -11,13 +11,17 @@ export type InboxKind = InboxItem["kind"];
 
 export const INBOX_KEY = ["inbox"] as const;
 
+const INBOX_REFRESH_MS = 15 * 60_000;
+
 export function useInbox(enabled = true) {
   return useQuery<Inbox, ApiError>({
     queryKey: INBOX_KEY,
     enabled,
-    // The bell lives in the shell: keep it fresh without hammering the Worker.
+    // The bell lives in the shell, on every page. The interval must stay well above the
+    // database's 5-minute idle suspend: a shorter one keeps it awake as long as a tab is visible.
+    // Coming back to the tab refreshes at once.
     staleTime: 30_000,
-    refetchInterval: 120_000,
+    refetchInterval: INBOX_REFRESH_MS,
     refetchOnWindowFocus: true,
     queryFn: async () => unwrap(await api.GET("/inbox", { params: { query: { limit: 200 } } })),
   });
