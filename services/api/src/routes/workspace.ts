@@ -7,6 +7,7 @@ import {
   ALERT_PRIORITIES,
   comment,
   delivery,
+  inboxRead,
   product,
   task,
   TASK_STATES,
@@ -15,8 +16,9 @@ import {
   watchAction,
   type TaskState,
 } from "../db/schema.ts";
+import type { Db } from "../db/client.ts";
 import type { AppEnv } from "../env.ts";
-import { ProblemSchema } from "../problem.ts";
+import { ProblemError, ProblemSchema } from "../problem.ts";
 
 const problemResponse = (description: string) => ({
   description,
@@ -38,7 +40,7 @@ const inScope = (column: Parameters<typeof inArray>[0], scope: string[] | null):
   scope === null ? undefined : scope.length ? inArray(column, scope) : sql`false`;
 
 // Products where the principal may decide an approval (admin or reviewer).
-function reviewableProducts(p: Principal): string[] | null {
+export function reviewableProducts(p: Principal): string[] | null {
   const grants = p.grants.filter((g) => g.role === "admin" || g.role === "reviewer");
   if (grants.some((g) => g.productId === null)) return null;
   return [...new Set(grants.map((g) => g.productId!))];
@@ -125,6 +127,8 @@ const InboxItemSchema = z
     productId: z.string(),
     taskId: z.uuid(),
     at: z.iso.datetime(),
+    read: z.boolean().openapi({ description: "Read by the caller since the item last changed" }),
+    readAt: z.iso.datetime().nullable(),
   })
   .openapi("InboxItem");
 
@@ -146,7 +150,49 @@ const inboxRoute = createRoute({
   responses: {
     200: {
       description: "Items, most urgent first",
-      content: { "application/json": { schema: z.object({ items: z.array(InboxItemSchema), counts: z.record(z.enum(INBOX_KINDS), z.number().int()) }).openapi("Inbox") } },
+      content: { "application/json": { schema: z.object({ items: z.array(InboxItemSchema), counts: z.record(z.enum(INBOX_KINDS), z.number().int()), unread: z.number().int().openapi({ description: "Unread items among those counted" }) }).openapi("Inbox") } },
+    },
+    401: problemResponse("No valid session"),
+    403: problemResponse("No product role"),
+  },
+});
+
+const markReadRoute = createRoute({
+  method: "post",
+  path: "/inbox/{id}/read",
+  tags: ["workspace"],
+  summary: "Mark one inbox item as read for the caller (idempotent)",
+  security,
+  middleware: [anyMember] as const,
+  request: {
+    params: z.object({
+      id: z
+        .string()
+        .regex(new RegExp(`^(${INBOX_KINDS.join("|")}):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`))
+        .openapi({ description: "Inbox item id", example: "alert:6f1c1f6e-4b0f-4a53-9f0e-0d9f5a4f7c11" }),
+    }),
+  },
+  responses: {
+    200: { description: "The item, read", content: { "application/json": { schema: InboxItemSchema } } },
+    400: problemResponse("Malformed item id"),
+    401: problemResponse("No valid session"),
+    403: problemResponse("No product role"),
+    404: problemResponse("Not in the caller's inbox"),
+  },
+});
+
+const markAllReadRoute = createRoute({
+  method: "post",
+  path: "/inbox/read-all",
+  tags: ["workspace"],
+  summary: "Mark the caller's whole inbox, or one kind, as read (idempotent)",
+  security,
+  middleware: [anyMember] as const,
+  request: { query: z.object({ kind: z.enum(INBOX_KINDS).optional() }) },
+  responses: {
+    200: {
+      description: "How many items changed from unread to read",
+      content: { "application/json": { schema: z.object({ marked: z.number().int() }).openapi("InboxReadAll") } },
     },
     401: problemResponse("No valid session"),
     403: problemResponse("No product role"),
@@ -207,6 +253,144 @@ function snippet(text: string, q: string, width = 160): string {
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+type InboxKind = (typeof INBOX_KINDS)[number];
+type InboxItem = z.infer<typeof InboxItemSchema>;
+type LoadedItem = Omit<InboxItem, "read" | "readAt"> & { changedAt: Date };
+
+// The caller's inbox, most urgent first, with what they already read. `limit`
+// applies per kind; `sourceId` narrows to one item.
+async function loadInbox(db: Db, me: Principal, { kind, limit, sourceId }: { kind?: InboxKind; limit: number; sourceId?: string }): Promise<InboxItem[]> {
+  const scope = readableProducts(me);
+  const reviewScope = reviewableProducts(me);
+  const only = (column: Parameters<typeof eq>[0]) => (sourceId ? eq(column, sourceId) : undefined);
+  const want = (k: InboxKind) => !kind || kind === k;
+  const now = new Date();
+  const liveTask = and(isNull(task.archivedAt), inScope(task.productId, scope));
+
+  const [alerts, approvals, assignments, comments] = await Promise.all([
+    want("alert")
+      ? db
+          .select()
+          .from(alert)
+          .where(and(eq(alert.state, "open"), inScope(alert.productId, scope), only(alert.id)))
+          .orderBy(asc(alert.priority), desc(alert.firstSeenAt))
+          .limit(limit)
+      : [],
+    want("approval") && (reviewScope === null || reviewScope.length)
+      ? db
+          .select()
+          .from(task)
+          .where(and(liveTask, eq(task.state, "awaiting_approval"), inScope(task.productId, reviewScope), only(task.id)))
+          .orderBy(asc(task.dueAt), asc(task.updatedAt))
+          .limit(limit)
+      : [],
+    want("assignment")
+      ? db
+          .select()
+          .from(task)
+          .where(and(liveTask, eq(task.assigneeId, me.userId), notInArray(task.state, CLOSED_STATES), only(task.id)))
+          .orderBy(asc(task.dueAt), desc(task.priority))
+          .limit(limit)
+      : [],
+    want("comment")
+      ? db
+          .select({ comment, title: task.title, productId: task.productId, author: user.name })
+          .from(comment)
+          .innerJoin(task, eq(task.id, comment.taskId))
+          .leftJoin(user, eq(user.id, comment.authorId))
+          .where(
+            and(
+              liveTask,
+              or(eq(task.assigneeId, me.userId), eq(task.createdBy, me.userId)),
+              or(isNull(comment.authorId), ne(comment.authorId, me.userId)),
+              gte(comment.createdAt, new Date(now.getTime() - 14 * DAY)),
+              only(comment.id),
+            ),
+          )
+          .orderBy(desc(comment.createdAt))
+          .limit(limit)
+      : [],
+  ]);
+
+  const lateness = (due: Date | null): InboxItem["priority"] => (due && due < now ? "p1" : due && due.getTime() - now.getTime() < 2 * DAY ? "p2" : "p3");
+  const items: LoadedItem[] = [
+    ...alerts.map((a) => ({
+      id: `alert:${a.id}`,
+      kind: "alert" as const,
+      priority: a.priority,
+      title: a.title,
+      detail: a.detail,
+      productId: a.productId,
+      taskId: a.taskId,
+      at: a.firstSeenAt.toISOString(),
+      changedAt: a.firstSeenAt,
+    })),
+    ...approvals.map((t) => ({
+      id: `approval:${t.id}`,
+      kind: "approval" as const,
+      priority: lateness(t.dueAt),
+      title: t.title,
+      detail: "Awaiting your approval",
+      productId: t.productId,
+      taskId: t.id,
+      at: t.updatedAt.toISOString(),
+      // Sent back and resubmitted, or edited meanwhile: unread again.
+      changedAt: t.updatedAt,
+    })),
+    ...assignments.map((t) => ({
+      id: `assignment:${t.id}`,
+      kind: "assignment" as const,
+      priority: lateness(t.dueAt),
+      title: t.title,
+      detail: `State: ${t.state}`,
+      productId: t.productId,
+      taskId: t.id,
+      at: (t.dueAt ?? t.updatedAt).toISOString(),
+      changedAt: t.createdAt,
+    })),
+    ...comments.map(({ comment: m, title, productId, author }) => ({
+      id: `comment:${m.id}`,
+      kind: "comment" as const,
+      priority: "p3" as const,
+      title,
+      detail: `${author ?? "Someone"}: ${snippet(m.body, "", 140)}`,
+      productId,
+      taskId: m.taskId,
+      at: m.createdAt.toISOString(),
+      changedAt: m.createdAt,
+    })),
+  ];
+  items.sort((a, b) => a.priority.localeCompare(b.priority) || b.at.localeCompare(a.at));
+  if (!items.length) return [];
+
+  const marks = await db
+    .select({ itemId: inboxRead.itemId, readAt: inboxRead.readAt })
+    .from(inboxRead)
+    .where(and(eq(inboxRead.userId, me.userId), inArray(inboxRead.itemId, items.map((i) => i.id))));
+  const readAt = new Map(marks.map((m) => [m.itemId, m.readAt]));
+  return items.map(({ changedAt, ...item }) => {
+    const at = readAt.get(item.id);
+    const read = at !== undefined && at >= changedAt;
+    return { ...item, read, readAt: read ? at.toISOString() : null };
+  });
+}
+
+// Writes only for unread items, so a second call converges to no write.
+async function markRead(db: Db, me: Principal, items: InboxItem[]): Promise<Date> {
+  const readAt = new Date();
+  const unread = items.filter((i) => !i.read);
+  if (unread.length) {
+    await db
+      .insert(inboxRead)
+      .values(unread.map((i) => ({ userId: me.userId, itemId: i.id, readAt })))
+      .onConflictDoUpdate({ target: [inboxRead.userId, inboxRead.itemId], set: { readAt } });
+  }
+  return readAt;
+}
+
+// Bounds one read-all; per kind, far above a person's real backlog.
+const READ_ALL_LIMIT = 1000;
 
 export const workspaceRoutes = new OpenAPIHono<AppEnv>()
   .openapi(commandCenterRoute, async (c) => {
@@ -283,109 +467,23 @@ export const workspaceRoutes = new OpenAPIHono<AppEnv>()
     );
   })
   .openapi(inboxRoute, async (c) => {
-    const db = c.var.db;
-    const me = c.var.principal!;
-    const scope = readableProducts(me);
-    const reviewScope = reviewableProducts(me);
     const { kind, limit } = c.req.valid("query");
-    const want = (k: (typeof INBOX_KINDS)[number]) => !kind || kind === k;
-    const now = new Date();
-    const liveTask = and(isNull(task.archivedAt), inScope(task.productId, scope));
-    type Item = z.infer<typeof InboxItemSchema>;
-
-    const [alerts, approvals, assignments, comments] = await Promise.all([
-      want("alert")
-        ? db
-            .select()
-            .from(alert)
-            .where(and(eq(alert.state, "open"), inScope(alert.productId, scope)))
-            .orderBy(asc(alert.priority), desc(alert.firstSeenAt))
-            .limit(limit)
-        : [],
-      want("approval") && (reviewScope === null || reviewScope.length)
-        ? db
-            .select()
-            .from(task)
-            .where(and(liveTask, eq(task.state, "awaiting_approval"), inScope(task.productId, reviewScope)))
-            .orderBy(asc(task.dueAt), asc(task.updatedAt))
-            .limit(limit)
-        : [],
-      want("assignment")
-        ? db
-            .select()
-            .from(task)
-            .where(and(liveTask, eq(task.assigneeId, me.userId), notInArray(task.state, CLOSED_STATES)))
-            .orderBy(asc(task.dueAt), desc(task.priority))
-            .limit(limit)
-        : [],
-      want("comment")
-        ? db
-            .select({ comment, title: task.title, productId: task.productId, author: user.name })
-            .from(comment)
-            .innerJoin(task, eq(task.id, comment.taskId))
-            .leftJoin(user, eq(user.id, comment.authorId))
-            .where(
-              and(
-                liveTask,
-                or(eq(task.assigneeId, me.userId), eq(task.createdBy, me.userId)),
-                or(isNull(comment.authorId), ne(comment.authorId, me.userId)),
-                gte(comment.createdAt, new Date(now.getTime() - 14 * DAY)),
-              ),
-            )
-            .orderBy(desc(comment.createdAt))
-            .limit(limit)
-        : [],
-    ]);
-
-    const lateness = (due: Date | null): Item["priority"] => (due && due < now ? "p1" : due && due.getTime() - now.getTime() < 2 * DAY ? "p2" : "p3");
-    const items: Item[] = [
-      ...alerts.map((a) => ({
-        id: `alert:${a.id}`,
-        kind: "alert" as const,
-        priority: a.priority,
-        title: a.title,
-        detail: a.detail,
-        productId: a.productId,
-        taskId: a.taskId,
-        at: a.firstSeenAt.toISOString(),
-      })),
-      ...approvals.map((t) => ({
-        id: `approval:${t.id}`,
-        kind: "approval" as const,
-        priority: lateness(t.dueAt),
-        title: t.title,
-        detail: "Awaiting your approval",
-        productId: t.productId,
-        taskId: t.id,
-        at: t.updatedAt.toISOString(),
-      })),
-      ...assignments.map((t) => ({
-        id: `assignment:${t.id}`,
-        kind: "assignment" as const,
-        priority: lateness(t.dueAt),
-        title: t.title,
-        detail: `State: ${t.state}`,
-        productId: t.productId,
-        taskId: t.id,
-        at: (t.dueAt ?? t.updatedAt).toISOString(),
-      })),
-      ...comments.map(({ comment: m, title, productId, author }) => ({
-        id: `comment:${m.id}`,
-        kind: "comment" as const,
-        priority: "p3" as const,
-        title,
-        detail: `${author ?? "Someone"}: ${snippet(m.body, "", 140)}`,
-        productId,
-        taskId: m.taskId,
-        at: m.createdAt.toISOString(),
-      })),
-    ];
-    items.sort((a, b) => a.priority.localeCompare(b.priority) || b.at.localeCompare(a.at));
-    const counts = Object.fromEntries(INBOX_KINDS.map((k) => [k, items.filter((i) => i.kind === k).length])) as Record<
-      (typeof INBOX_KINDS)[number],
-      number
-    >;
-    return c.json({ items: items.slice(0, limit), counts }, 200);
+    const items = await loadInbox(c.var.db, c.var.principal!, { kind, limit });
+    const counts = Object.fromEntries(INBOX_KINDS.map((k) => [k, items.filter((i) => i.kind === k).length])) as Record<InboxKind, number>;
+    return c.json({ items: items.slice(0, limit), counts, unread: items.filter((i) => !i.read).length }, 200);
+  })
+  .openapi(markAllReadRoute, async (c) => {
+    const { kind } = c.req.valid("query");
+    const items = await loadInbox(c.var.db, c.var.principal!, { kind, limit: READ_ALL_LIMIT });
+    await markRead(c.var.db, c.var.principal!, items);
+    return c.json({ marked: items.filter((i) => !i.read).length }, 200);
+  })
+  .openapi(markReadRoute, async (c) => {
+    const [kind, sourceId] = c.req.valid("param").id.split(":") as [InboxKind, string];
+    const [item] = await loadInbox(c.var.db, c.var.principal!, { kind, limit: 1, sourceId });
+    if (!item) throw new ProblemError(404, "Not in your inbox");
+    const readAt = await markRead(c.var.db, c.var.principal!, [item]);
+    return c.json({ ...item, read: true, readAt: item.readAt ?? readAt.toISOString() }, 200);
   })
   .openapi(searchRoute, async (c) => {
     const db = c.var.db;
