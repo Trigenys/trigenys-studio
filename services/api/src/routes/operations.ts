@@ -1,6 +1,8 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { and, count, desc, eq, gte, inArray, isNull, lt, max, ne, notInArray, sql, sum, type SQL } from "drizzle-orm";
-import { RUN_RETENTION_DAYS } from "../automations/runs.ts";
+import { reconcileAlerts } from "../alerts/reconcile.ts";
+import { recordRun, RUN_RETENTION_DAYS } from "../automations/runs.ts";
+import { audited, recordAudit } from "../auth/audit.ts";
 import { directoryConfigFromEnv } from "../auth/directory.ts";
 import { authorize } from "../auth/middleware.ts";
 import { readableProducts } from "../auth/rbac.ts";
@@ -9,6 +11,7 @@ import {
   aiInteraction,
   alert,
   AUTOMATION_OUTCOMES,
+  automationPause,
   automationRun,
   contractObjective,
   delivery,
@@ -21,10 +24,15 @@ import {
   user,
   type TaskState,
 } from "../db/schema.ts";
+import type { Db } from "../db/client.ts";
 import type { AppEnv, Bindings } from "../env.ts";
+import { idempotent } from "../idempotency.ts";
 import { integrationModes } from "../integrations/registry.ts";
 import { newestFirst, olderThan } from "../pagination.ts";
-import { ProblemSchema } from "../problem.ts";
+import { ProblemError, ProblemSchema } from "../problem.ts";
+import { dispatch } from "../publishing/dispatch.ts";
+import { alertTuning, dispatchTuning } from "../publishing/scheduled.ts";
+import { idempotencyHeader, jsonBody } from "./tasks.ts";
 
 const problemResponse = (description: string) => ({
   description,
@@ -134,6 +142,11 @@ const AutomationSchema = z
     state: z.enum(["active", "probe", "disabled"]),
     mode: z.enum(["mock", "live"]).nullable().openapi({ description: "Connector mode the job relies on, if any" }),
     lastActivityAt: z.iso.datetime().nullable().openapi({ description: "Latest effect recorded in the database; null when not traceable" }),
+    paused: z
+      .object({ at: z.iso.datetime(), by: z.object({ id: z.string(), name: z.string() }).nullable(), reason: z.string().nullable() })
+      .nullable()
+      .openapi({ description: "Set while an administrator paused the job; `state` stays the configured one" }),
+    runnable: z.boolean().openapi({ description: "Can be run on demand now: no real external service involved, and not paused" }),
   })
   .openapi("Automation");
 
@@ -148,6 +161,72 @@ const automationsRoute = createRoute({
     200: { description: "Jobs", content: { "application/json": { schema: z.array(AutomationSchema) } } },
     401: problemResponse("No valid session"),
     403: problemResponse("Not a global administrator"),
+  },
+});
+
+const keyParam = z.object({ key: z.string().min(1).openapi({ example: "alerts.reconcile" }) });
+const automationResource = (c: { req: { param(name: "key"): string | undefined } }) => ({ type: "automation", id: c.req.param("key") });
+const automationErrors = {
+  401: problemResponse("No valid session"),
+  403: problemResponse("Not a global administrator"),
+  404: problemResponse("Unknown automation"),
+};
+
+const pauseRoute = createRoute({
+  method: "post",
+  path: "/automations/{key}/pause",
+  tags: ["workflows"],
+  summary: "Pause a scheduled job from its next run (global admin, audited)",
+  description: "A run already started finishes. Pausing a paused job changes nothing. Only the schedule is paused, not the manual routes doing similar work.",
+  security,
+  middleware: [authorize("automation.manage", automationResource)] as const,
+  request: {
+    params: keyParam,
+    body: jsonBody(z.object({ reason: z.string().trim().min(1).max(500).optional() }).strict().openapi("PauseAutomation")),
+  },
+  responses: {
+    200: { description: "Current state", content: { "application/json": { schema: AutomationSchema } } },
+    400: problemResponse("Invalid request"),
+    ...automationErrors,
+  },
+});
+
+const resumeRoute = createRoute({
+  method: "post",
+  path: "/automations/{key}/resume",
+  tags: ["workflows"],
+  summary: "Resume a paused job (global admin, audited); no effect when it is not paused",
+  security,
+  middleware: [authorize("automation.manage", automationResource)] as const,
+  request: { params: keyParam },
+  responses: {
+    200: { description: "Current state", content: { "application/json": { schema: AutomationSchema } } },
+    ...automationErrors,
+  },
+});
+
+const runRoute = createRoute({
+  method: "post",
+  path: "/automations/{key}/run",
+  tags: ["workflows"],
+  summary: "Run a job now, without any real external service (global admin, audited, Idempotency-Key)",
+  description:
+    "publishing.dispatch runs with the mock publisher only. alerts.reconcile updates the alerts and sends nothing itself. Any other job, and publishing in live mode, is refused with 422.",
+  security,
+  middleware: [authorize("automation.manage", automationResource)] as const,
+  request: { params: keyParam, headers: idempotencyHeader },
+  responses: {
+    200: {
+      description: "Finished run",
+      content: {
+        "application/json": {
+          schema: z.object({ key: z.string(), report: z.record(z.string(), z.unknown()) }).openapi("AutomationRunResult"),
+        },
+      },
+    },
+    ...automationErrors,
+    409: problemResponse("The job is paused"),
+    422: problemResponse("The job needs a real external service, or Idempotency-Key reused"),
   },
 });
 
@@ -210,6 +289,43 @@ function automationCatalogue(env: Bindings) {
     { key: "roadmaps.reconcile", label: "GitHub reconciliation refresh", schedule: "hourly", state: flag(env.RECONCILIATION_SYNC_ENABLED), mode: null },
     { key: "workflows.probe", label: "Workflow broker preflight", schedule: "hourly", state: env.WORKFLOW_DISPATCH_ENABLED === "probe" ? ("probe" as const) : ("disabled" as const), mode: null },
   ];
+}
+
+type Job = ReturnType<typeof automationCatalogue>[number];
+
+function knownJob(env: Bindings, key: string): Job {
+  const job = automationCatalogue(env).find((j) => j.key === key);
+  if (!job) throw new ProblemError(404, "Unknown automation");
+  return job;
+}
+
+// On demand, only jobs that stay inside the database or use a mock connector.
+const runsLocally = (job: Job) => job.key === "alerts.reconcile" || (job.key === "publishing.dispatch" && job.mode === "mock");
+
+async function describeJobs(db: Db, jobs: Job[]): Promise<z.infer<typeof AutomationSchema>[]> {
+  const [[dispatched], [alerts], [metrics], pauses] = await Promise.all([
+    db.select({ at: max(deliveryAttempt.startedAt) }).from(deliveryAttempt),
+    db.select({ at: max(alert.firstSeenAt) }).from(alert),
+    db.select({ at: max(metricSnapshot.fetchedAt) }).from(metricSnapshot),
+    db
+      .select({ key: automationPause.key, reason: automationPause.reason, at: automationPause.pausedAt, byId: user.id, byName: user.name })
+      .from(automationPause)
+      .leftJoin(user, eq(user.id, automationPause.pausedBy)),
+  ]);
+  const last: Record<string, string | null> = {
+    "publishing.dispatch": iso(dispatched?.at),
+    "alerts.reconcile": iso(alerts?.at),
+    "metrics.refresh": iso(metrics?.at),
+  };
+  return jobs.map((job) => {
+    const p = pauses.find((x) => x.key === job.key);
+    return {
+      ...job,
+      lastActivityAt: last[job.key] ?? null,
+      paused: p ? { at: p.at.toISOString(), by: p.byId ? { id: p.byId, name: p.byName ?? "" } : null, reason: p.reason } : null,
+      runnable: !p && runsLocally(job),
+    };
+  });
 }
 
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
@@ -411,20 +527,57 @@ export const operationsRoutes = new OpenAPIHono<AppEnv>()
       200,
     );
   })
-  .openapi(automationsRoute, async (c) => {
+  .openapi(automationsRoute, async (c) => c.json(await describeJobs(c.var.db, automationCatalogue(c.env)), 200))
+  .openapi(pauseRoute, async (c) => {
+    const job = knownJob(c.env, c.req.valid("param").key);
+    const reason = c.req.valid("json").reason ?? null;
     const db = c.var.db;
-    const [[dispatch], [alerts], [metrics]] = await Promise.all([
-      db.select({ at: max(deliveryAttempt.startedAt) }).from(deliveryAttempt),
-      db.select({ at: max(alert.firstSeenAt) }).from(alert),
-      db.select({ at: max(metricSnapshot.fetchedAt) }).from(metricSnapshot),
-    ]);
-    const last: Record<string, string | null> = {
-      "publishing.dispatch": iso(dispatch?.at),
-      "alerts.reconcile": iso(alerts?.at),
-      "metrics.refresh": iso(metrics?.at),
-    };
-    return c.json(
-      automationCatalogue(c.env).map((job) => ({ ...job, lastActivityAt: last[job.key] ?? null })),
-      200,
-    );
+    const me = c.var.principal!;
+    const isPaused = async () => (await db.select({ key: automationPause.key }).from(automationPause).where(eq(automationPause.key, job.key))).length > 0;
+    if (!(await isPaused())) {
+      await audited(
+        db,
+        { actor: me, action: "automation.pause", resource: { type: "automation", id: job.key }, requestId: c.var.requestId, details: { reason } },
+        (tx) => tx.insert(automationPause).values({ key: job.key, reason, pausedBy: me.userId }).onConflictDoNothing(),
+      );
+    }
+    return c.json((await describeJobs(db, [job]))[0]!, 200);
+  })
+  .openapi(resumeRoute, async (c) => {
+    const job = knownJob(c.env, c.req.valid("param").key);
+    const db = c.var.db;
+    const [paused] = await db.select({ key: automationPause.key }).from(automationPause).where(eq(automationPause.key, job.key));
+    if (paused) {
+      await audited(
+        db,
+        { actor: c.var.principal!, action: "automation.resume", resource: { type: "automation", id: job.key }, requestId: c.var.requestId },
+        (tx) => tx.delete(automationPause).where(eq(automationPause.key, job.key)),
+      );
+    }
+    return c.json((await describeJobs(db, [job]))[0]!, 200);
+  })
+  .openapi(runRoute, async (c) => {
+    const job = knownJob(c.env, c.req.valid("param").key);
+    const db = c.var.db;
+    const result = await idempotent(c, { key: job.key }, async () => {
+      if (!runsLocally(job)) {
+        throw new ProblemError(422, "Not runnable on demand", { detail: "This job calls a real external service; it only runs on its schedule" });
+      }
+      const [paused] = await db.select({ key: automationPause.key }).from(automationPause).where(eq(automationPause.key, job.key));
+      if (paused) throw new ProblemError(409, "Automation paused", { detail: "Resume it before running it" });
+      await recordAudit(db, {
+        actor: c.var.principal!,
+        action: "automation.run",
+        resource: { type: "automation", id: job.key },
+        outcome: "allowed",
+        requestId: c.var.requestId,
+      });
+      const report = await recordRun<Record<string, unknown>>(() => db, job.key, async () =>
+        job.key === "alerts.reconcile"
+          ? { ...(await reconcileAlerts({ db, tuning: alertTuning(c.env) })) }
+          : { ...(await dispatch({ db, publisher: c.var.integrations.publisher, trigger: "manual", ...dispatchTuning(c.env) })) },
+      );
+      return { status: 200 as const, body: { key: job.key, report } };
+    });
+    return c.json(result.body, result.status);
   });

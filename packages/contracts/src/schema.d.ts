@@ -673,6 +673,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/products/{id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Names and roles of the people working on this product, without contact details (any role on it) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description People, by name */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProductPerson"][];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed to read this product's content */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown product */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/products/{id}": {
         parameters: {
             query?: never;
@@ -765,6 +830,9 @@ export interface paths {
                     productId?: string;
                     state?: "qualifying" | "preparing" | "reviewing" | "visuals" | "awaiting_approval" | "approved" | "scheduled" | "published" | "measured" | "needs_fix" | "rejected" | "failed";
                     assigneeId?: string;
+                    reviewerId?: string;
+                    seriesKey?: string;
+                    language?: string;
                     dueBefore?: string;
                 };
                 header?: never;
@@ -4788,6 +4856,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/editorial/rolling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operational counts of the last 7, 30 or 90 days (contract objectives stay monthly) */
+        get: {
+            parameters: {
+                query?: {
+                    days?: "7" | "30" | "90";
+                    productId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RollingReport"];
+                    };
+                };
+                /** @description Unsupported period */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No role on the product */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown product */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/metrics/refresh": {
         parameters: {
             query?: never;
@@ -5921,6 +6064,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/editorial-series/{productId}/{seriesKey}/{season}/episodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append an episode to an existing season using its current version; replaying the same episode is a no-op */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productId: string;
+                    seriesKey: string;
+                    season: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EditorialEpisodeAddition"];
+                };
+            };
+            responses: {
+                /** @description Addition result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EditorialRescheduleResult"];
+                    };
+                };
+                /** @description Invalid episode or dates */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed on this product */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown editorial season */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Stale version, or the key is used by another episode */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/editorial-series/{productId}/{seriesKey}/{season}/materialize": {
         parameters: {
             query?: never;
@@ -7030,6 +7262,129 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/directory/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change a member's title (global admin), city or presence (the person or a global admin) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateDirectoryMember"];
+                };
+            };
+            responses: {
+                /** @description Member */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DirectoryMember"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not this person, or a title change without global administration */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown member */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/access/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rights matrix computed from the policies the API enforces */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One entry per action */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccessPolicy"][];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/status": {
         parameters: {
             query?: never;
@@ -7946,6 +8301,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deliverables/{id}/request-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for corrections on a step (audited, Idempotency-Key)
+         * @description Same decision as a rejection through `validate`: the deliverable becomes `rejected` with the comment, and returns to review when its evidence changes.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Replays an identical request */
+                    "idempotency-key"?: string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RequestDeliverableChanges"];
+                };
+            };
+            responses: {
+                /** @description Corrections requested */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Deliverable"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed on this product */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown deliverable */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Version conflict, step already decided, or not in review */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown step, or Idempotency-Key reused */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rnd/dossiers": {
         parameters: {
             query?: never;
@@ -8140,6 +8597,219 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/organisation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Legal identity of the organisation; a field is null until filled in */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Organisation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Organisation"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No role */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the legal identity (global admin, audited, optimistic version)
+         * @description null clears a field. Unchanged values write nothing.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateOrganisation"];
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Organisation"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not a global administrator */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Version conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/me/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Favourite products of the caller, limited to those they can still read */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Favourites */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Favorites"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /** Replace the caller's favourites as a whole (audited; an unchanged list writes nothing) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReplaceFavorites"];
+                };
+            };
+            responses: {
+                /** @description Favourites */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Favorites"];
+                    };
+                };
+                /** @description Invalid list */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown product, or one the caller cannot read */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/portfolio": {
@@ -8370,6 +9040,241 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/automations/{key}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a scheduled job from its next run (global admin, audited)
+         * @description A run already started finishes. Pausing a paused job changes nothing. Only the schedule is paused, not the manual routes doing similar work.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PauseAutomation"];
+                };
+            };
+            responses: {
+                /** @description Current state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Automation"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not a global administrator */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown automation */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/{key}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume a paused job (global admin, audited); no effect when it is not paused */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Automation"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not a global administrator */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown automation */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/{key}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a job now, without any real external service (global admin, audited, Idempotency-Key)
+         * @description publishing.dispatch runs with the mock publisher only. alerts.reconcile updates the alerts and sends nothing itself. Any other job, and publishing in live mode, is refused with 422.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Replays an identical request */
+                    "idempotency-key"?: string;
+                };
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Finished run */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AutomationRunResult"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not a global administrator */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown automation */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description The job is paused */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description The job needs a real external service, or Idempotency-Key reused */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/documents": {
         parameters: {
             query?: never;
@@ -8386,7 +9291,8 @@ export interface paths {
                     /** @description Only organisation-wide documents */
                     organisation?: "true";
                     category?: "product_sheet" | "specification" | "financial" | "legal" | "other";
-                    /** @description Matches title or any file name */
+                    status?: "draft" | "in_review" | "approved" | "obsolete";
+                    /** @description Matches title, reference or any file name */
                     q?: string;
                     limit?: number;
                 };
@@ -8448,6 +9354,9 @@ export interface paths {
                          * @enum {string}
                          */
                         category?: "product_sheet" | "specification" | "financial" | "legal" | "other";
+                        /** @enum {string} */
+                        status?: "draft" | "in_review" | "approved" | "obsolete";
+                        reference?: string;
                         file: {
                             filename: string;
                             /** @enum {string} */
@@ -8479,6 +9388,15 @@ export interface paths {
                 };
                 /** @description Unknown product */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Reference already used */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8574,7 +9492,78 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change the title, category, status or reference (unchanged values write nothing) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateDocument"];
+                };
+            };
+            responses: {
+                /** @description Document */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DocumentDetail"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No valid session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Not allowed to write here */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Unknown document */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Reference already used */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/documents/{id}/versions": {
@@ -8876,6 +9865,11 @@ export interface components {
             email: string;
             roles: ("admin" | "operator" | "reviewer")[];
         };
+        ProductPerson: {
+            id: string;
+            name: string;
+            roles: ("admin" | "operator" | "reviewer")[];
+        };
         UpdateProduct: {
             /** Format: uri */
             seoMonitorUrl?: string | null;
@@ -8898,6 +9892,9 @@ export interface components {
             /** Format: date-time */
             dueAt: string | null;
             assigneeId: string | null;
+            seriesKey: string | null;
+            language: string | null;
+            reviewerId: string | null;
             version: number;
             createdBy: string | null;
             /** Format: date-time */
@@ -8960,6 +9957,17 @@ export interface components {
             dueAt: string | null;
             /** @default null */
             assigneeId: string | null;
+            /**
+             * @description Key of an editorial series of the same product
+             * @example insight
+             */
+            seriesKey?: string | null;
+            /**
+             * @description BCP 47 tag of the content: language, optional region
+             * @example fr
+             */
+            language?: string | null;
+            reviewerId?: string | null;
         };
         UpdateTask: {
             version: number;
@@ -8970,6 +9978,17 @@ export interface components {
             /** Format: date-time */
             dueAt?: string | null;
             assigneeId?: string | null;
+            /**
+             * @description Key of an editorial series of the same product
+             * @example insight
+             */
+            seriesKey?: string | null;
+            /**
+             * @description BCP 47 tag of the content: language, optional region
+             * @example fr
+             */
+            language?: string | null;
+            reviewerId?: string | null;
             archiveReason?: string;
         };
         CreateContentVersion: {
@@ -9580,6 +10599,9 @@ export interface components {
             status: "draft" | "scheduled" | "sending" | "handed_off" | "sent" | "failed" | "cancelled";
             lastError: string | null;
             permalink: string | null;
+            assigneeId: string | null;
+            /** @description null when nobody is assigned */
+            assigneeName: string | null;
         };
         CalendarDueTask: {
             /** Format: uuid */
@@ -9590,6 +10612,9 @@ export interface components {
             state: "qualifying" | "preparing" | "reviewing" | "visuals" | "awaiting_approval" | "approved" | "scheduled" | "published" | "measured" | "needs_fix" | "rejected" | "failed";
             /** Format: date-time */
             dueAt: string;
+            assigneeId: string | null;
+            /** @description null when nobody is assigned */
+            assigneeName: string | null;
         };
         EditorialReport: {
             month: string;
@@ -9750,6 +10775,29 @@ export interface components {
             id: string;
             name: string;
             seoMonitorUrl: string | null;
+        };
+        RollingReport: {
+            window: {
+                /** Format: date-time */
+                from: string;
+                /** Format: date-time */
+                to: string;
+                days: number;
+            };
+            totals: {
+                due: number;
+                done: number;
+                late: number;
+                articlesPublished: number;
+                sent: number;
+                failed: number;
+            };
+            operational: {
+                tasks: components["schemas"]["TaskCounts"][];
+                publishedArticles: components["schemas"]["PublishedArticle"][];
+                campaigns: components["schemas"]["ChannelCampaign"][];
+            };
+            products: components["schemas"]["ReportProduct"][];
         };
         MetricsRefreshReport: {
             provider: string;
@@ -10062,15 +11110,19 @@ export interface components {
             /** Format: date-time */
             publishAt: string;
         };
+        EditorialRescheduleResult: {
+            changed: boolean;
+            version: number;
+        };
+        EditorialEpisodeAddition: components["schemas"]["EditorialEpisodeInput"] & {
+            /** @description Season version read before adding */
+            version: number;
+        };
         EditorialMaterializeResult: {
             version: number;
             createdTaskIds: string[];
             linkedTaskIds: string[];
             expiredEpisodeKeys: string[];
-        };
-        EditorialRescheduleResult: {
-            changed: boolean;
-            version: number;
         };
         EditorialRescheduleInput: {
             version: number;
@@ -10213,6 +11265,13 @@ export interface components {
             image: string | null;
             /** Format: date-time */
             createdAt: string;
+            title: string | null;
+            city: string | null;
+            /**
+             * @description Declared by the person; null: never declared
+             * @enum {string|null}
+             */
+            presence: "available" | "busy" | "away" | null;
             grants: {
                 /** Format: uuid */
                 id: string;
@@ -10222,6 +11281,32 @@ export interface components {
                 /** @enum {string} */
                 source: "local" | "idp";
             }[];
+        };
+        UpdateDirectoryMember: {
+            /** @description Job title; global admin only */
+            title?: string | null;
+            city?: string | null;
+            /** @enum {string|null} */
+            presence?: "available" | "busy" | "away" | null;
+        };
+        AccessPolicy: {
+            action: string;
+            allowed: {
+                /** @enum {string} */
+                role: "admin" | "operator" | "reviewer";
+                /**
+                 * @description Where the role is held: everywhere, or on one product
+                 * @enum {string}
+                 */
+                grantScope: "organisation" | "product";
+                /**
+                 * @description What is acted on: the organisation, or an item of that product
+                 * @enum {string}
+                 */
+                targetScope: "organisation" | "product";
+            }[];
+            /** @description The item must also be approved */
+            requiresApproval: boolean;
         };
         IntegrationStatus: {
             kind: string;
@@ -10481,6 +11566,14 @@ export interface components {
             /** @description Required to reject */
             comment?: string;
         };
+        RequestDeliverableChanges: {
+            /** @description The evidence revision that was reviewed */
+            version: number;
+            /** @description Default: the first pending step */
+            step?: string;
+            /** @description What must be corrected */
+            comment: string;
+        };
         RndDossier: {
             /** Format: uuid */
             id: string;
@@ -10530,6 +11623,59 @@ export interface components {
                 label: string;
                 result: string | null;
             }[];
+        };
+        Organisation: {
+            legalName: string | null;
+            tradeName: string | null;
+            /** @example SARL */
+            legalForm: string | null;
+            /** @description Trade register number */
+            registrationNumber: string | null;
+            /** @description Tax identification number */
+            taxId: string | null;
+            address: string | null;
+            city: string | null;
+            /**
+             * @description ISO 3166-1 alpha-2
+             * @example CM
+             */
+            country: string | null;
+            /** Format: email */
+            contactEmail: string | null;
+            contactPhone: string | null;
+            /** @description 0 until the organisation is first filled in */
+            version: number;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        UpdateOrganisation: {
+            legalName?: string | null;
+            tradeName?: string | null;
+            /** @example SARL */
+            legalForm?: string | null;
+            /** @description Trade register number */
+            registrationNumber?: string | null;
+            /** @description Tax identification number */
+            taxId?: string | null;
+            address?: string | null;
+            city?: string | null;
+            /**
+             * @description ISO 3166-1 alpha-2
+             * @example CM
+             */
+            country?: string | null;
+            /** Format: email */
+            contactEmail?: string | null;
+            contactPhone?: string | null;
+            /** @description Version read before editing */
+            version: number;
+        };
+        Favorites: {
+            /** @description Favourite products, in the caller's order */
+            productIds: string[];
+        };
+        ReplaceFavorites: {
+            productIds: string[];
         };
         PortfolioEntry: {
             id: string;
@@ -10655,6 +11801,27 @@ export interface components {
              * @description Latest effect recorded in the database; null when not traceable
              */
             lastActivityAt: string | null;
+            /** @description Set while an administrator paused the job; `state` stays the configured one */
+            paused: {
+                /** Format: date-time */
+                at: string;
+                by: {
+                    id: string;
+                    name: string;
+                } | null;
+                reason: string | null;
+            } | null;
+            /** @description Can be run on demand now: no real external service involved, and not paused */
+            runnable: boolean;
+        };
+        PauseAutomation: {
+            reason?: string;
+        };
+        AutomationRunResult: {
+            key: string;
+            report: {
+                [key: string]: unknown;
+            };
         };
         Document: {
             /** Format: uuid */
@@ -10664,6 +11831,13 @@ export interface components {
             title: string;
             /** @enum {string} */
             category: "product_sheet" | "specification" | "financial" | "legal" | "other";
+            /**
+             * @description null: never stated (documents created before this field)
+             * @enum {string|null}
+             */
+            status: "draft" | "in_review" | "approved" | "obsolete" | null;
+            /** @description Reference chosen by the organisation, unique in the library */
+            reference: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -10682,6 +11856,15 @@ export interface components {
         };
         DocumentDetail: components["schemas"]["Document"] & {
             versions: components["schemas"]["DocumentVersion"][];
+        };
+        UpdateDocument: {
+            title?: string;
+            /** @enum {string} */
+            category?: "product_sheet" | "specification" | "financial" | "legal" | "other";
+            /** @enum {string|null} */
+            status?: "draft" | "in_review" | "approved" | "obsolete" | null;
+            /** @description null removes the reference */
+            reference?: string | null;
         };
     };
     responses: never;

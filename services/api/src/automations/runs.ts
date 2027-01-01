@@ -2,6 +2,7 @@ import { lt } from "drizzle-orm";
 import { createDb, type Db } from "../db/client.ts";
 import { automationRun, type AutomationOutcome } from "../db/schema.ts";
 import type { Bindings } from "../env.ts";
+import { unlessPaused } from "./pause.ts";
 
 export const RUN_RETENTION_DAYS = 14;
 const DAY = 24 * 60 * 60 * 1000;
@@ -41,7 +42,12 @@ const dbOf = (env: Bindings): Db => {
   return createDb(env.HYPERDRIVE.connectionString);
 };
 
-export const recorded = <T>(env: Bindings, key: string, job: () => Promise<T>) => recordRun(() => dbOf(env), key, job);
+// A scheduled job: skipped while an administrator paused it, recorded otherwise.
+export const recorded = <T>(env: Bindings, key: string, job: () => Promise<T>) =>
+  recordRun(() => dbOf(env), key, () => unlessPaused(() => dbOf(env), key, job));
+
+// The same pause for the hourly probes, which are logged and not recorded.
+export const pausable = <T>(env: Bindings, key: string, job: () => Promise<T>) => unlessPaused(() => dbOf(env), key, job);
 
 export async function deleteOldRuns(db: Db, now = new Date()): Promise<void> {
   await db.delete(automationRun).where(lt(automationRun.startedAt, new Date(now.getTime() - RUN_RETENTION_DAYS * DAY)));

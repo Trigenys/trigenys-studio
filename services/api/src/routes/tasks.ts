@@ -1,6 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { and, asc, desc, eq, inArray, isNull, lte, type SQL } from "drizzle-orm";
-import { assertAssignable, notificationChannels, queueAssignmentNotice } from "../alerts/assignment.ts";
+import { assertAssignable, assertReviewer, notificationChannels, queueAssignmentNotice } from "../alerts/assignment.ts";
 import { reconcileTaskAlerts } from "../alerts/reconcile.ts";
 import { audited, recordAudit } from "../auth/audit.ts";
 import { authorize, requireSession } from "../auth/middleware.ts";
@@ -13,6 +13,8 @@ import {
   comment,
   contentVersion,
   delivery,
+  editorialEpisode,
+  editorialSeries,
   product,
   task,
   taskTransition,
@@ -55,6 +57,9 @@ export const TaskSchema = z
     priority: z.number().int(),
     dueAt: iso.nullable(),
     assigneeId: z.string().nullable(),
+    seriesKey: z.string().nullable(),
+    language: z.string().nullable(),
+    reviewerId: z.string().nullable(),
     version: z.number().int(),
     createdBy: z.string().nullable(),
     createdAt: iso,
@@ -123,6 +128,9 @@ export const TaskDetailSchema = TaskSchema.extend({
   allowedTransitions: z.array(z.enum(TASK_STATES)),
 }).openapi("TaskDetail");
 
+const SeriesKey = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/).openapi({ description: "Key of an editorial series of the same product", example: "insight" });
+const Language = z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/).openapi({ description: "BCP 47 tag of the content: language, optional region", example: "fr" });
+
 const CreateTaskSchema = z
   .object({
     productId: z.string().min(1),
@@ -132,6 +140,10 @@ const CreateTaskSchema = z
     priority: z.number().int().min(0).max(3).default(0),
     dueAt: iso.nullable().default(null),
     assigneeId: z.string().nullable().default(null),
+    // Optional without a default: a default would make them required in the generated client types.
+    seriesKey: SeriesKey.nullable().optional(),
+    language: Language.nullable().optional(),
+    reviewerId: z.string().nullable().optional(),
   })
   .openapi("CreateTask");
 
@@ -145,6 +157,9 @@ const UpdateTaskSchema = z
     priority: z.number().int().min(0).max(3).optional(),
     dueAt: iso.nullable().optional(),
     assigneeId: z.string().nullable().optional(),
+    seriesKey: SeriesKey.nullable().optional(),
+    language: Language.nullable().optional(),
+    reviewerId: z.string().nullable().optional(),
     archiveReason: z.string().trim().min(1).max(2000).optional(),
   })
   .openapi("UpdateTask");
@@ -182,6 +197,10 @@ const ListTasksQuery = z.object({
   state: z.enum(TASK_STATES).optional(),
   // "me" selects the caller's tasks.
   assigneeId: z.string().optional(),
+  // "me" selects the tasks the caller is expected to review.
+  reviewerId: z.string().optional(),
+  seriesKey: z.string().optional(),
+  language: z.string().optional(),
   dueBefore: iso.optional(),
 });
 
@@ -226,6 +245,14 @@ async function detail(s: TaskSnapshot, principal: Principal) {
     currentAssetSetHash: await assetSetHashOf(s),
     allowedTransitions: await allowedTransitions(s, principal),
   };
+}
+
+async function assertSeries(tx: Tx, productId: string, seriesKey: string): Promise<void> {
+  const [row] = await tx
+    .select({ seriesKey: editorialSeries.seriesKey })
+    .from(editorialSeries)
+    .where(and(eq(editorialSeries.productId, productId), eq(editorialSeries.seriesKey, seriesKey)));
+  if (!row) throw new ProblemError(422, "Unknown editorial series", { detail: `No series "${seriesKey}" on product "${productId}"` });
 }
 
 // Resource loader for the task routes: 404 for unknown ids, policy input otherwise.
@@ -525,6 +552,9 @@ export const taskRoutes = new OpenAPIHono<AppEnv>()
     if (q.productId) where.push(eq(task.productId, q.productId));
     if (q.state) where.push(eq(task.state, q.state));
     if (q.assigneeId) where.push(eq(task.assigneeId, q.assigneeId === "me" ? principal.userId : q.assigneeId));
+    if (q.reviewerId) where.push(eq(task.reviewerId, q.reviewerId === "me" ? principal.userId : q.reviewerId));
+    if (q.seriesKey) where.push(eq(task.seriesKey, q.seriesKey));
+    if (q.language) where.push(eq(task.language, q.language));
     if (q.dueBefore) where.push(lte(task.dueAt, new Date(q.dueBefore)));
     const rows = await c.var.db
       .select()
@@ -552,6 +582,8 @@ export const taskRoutes = new OpenAPIHono<AppEnv>()
         },
         async (tx) => {
           if (body.assigneeId) await assertAssignable(tx, body.productId, body.assigneeId);
+          if (body.reviewerId) await assertReviewer(tx, body.productId, body.reviewerId);
+          if (body.seriesKey) await assertSeries(tx, body.productId, body.seriesKey);
           const [row] = await tx
             .insert(task)
             .values({
@@ -623,6 +655,12 @@ export const taskRoutes = new OpenAPIHono<AppEnv>()
         const [before] = await tx.select({ productId: task.productId, assigneeId: task.assigneeId }).from(task).where(eq(task.id, id));
         if (!before) throw new ProblemError(404, "Unknown task", { detail: `No task "${id}"` });
         if (patch.assigneeId) await assertAssignable(tx, before.productId, patch.assigneeId);
+        if (patch.reviewerId) await assertReviewer(tx, before.productId, patch.reviewerId);
+        if (patch.seriesKey) await assertSeries(tx, before.productId, patch.seriesKey);
+        if (patch.seriesKey !== undefined) {
+          const [episode] = await tx.select({ seriesKey: editorialEpisode.seriesKey }).from(editorialEpisode).where(eq(editorialEpisode.taskId, id));
+          if (episode && episode.seriesKey !== patch.seriesKey) throw new ProblemError(409, "Task belongs to an episode of another series");
+        }
         const [row] = await tx
           .update(task)
           .set({

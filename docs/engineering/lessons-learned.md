@@ -368,3 +368,17 @@ Le garde ne bloque que sur une preuve positive, pour qu'une panne de production 
 **Prévention** — `services/api/test/worker-config.test.ts` refuse un intervalle inférieur à 15 minutes, un cron sans passage à la minute 0, ou une avance qui ne dépasse pas l'intervalle. Vérifier la production avec `/health/ready`, jamais avec `/health` seul.
 
 **Leçon généralisée** — Sur une base qui se met en veille, l'intervalle des tâches planifiées est un paramètre de coût : il doit dépasser nettement le délai de mise en veille.
+
+### LESSON-STUDIO-2026-027 — Un `default()` Zod rend le champ obligatoire dans le client généré
+
+**Contexte** — 2026-12-29 : trois champs ajoutés au corps de `POST /tasks` avec `.nullable().default(null)`. Les tests de l'API et son contrôle de types passaient ; le web ne compilait plus.
+
+**Cause racine** — Dans le contrat OpenAPI, un champ avec valeur par défaut est généré comme propriété requise du client TypeScript. L'ajout devenait une rupture pour les appelants existants.
+
+**Classification** — Rupture de contrat (quasi-incident, détectée avant commit).
+
+**Résolution** — Les champs ajoutés à un corps de requête existant sont déclarés `.nullable().optional()`.
+
+**Prévention** — Après tout changement de contrat, régénérer le client et lancer `npm run typecheck --workspace apps/web` : les tests de l'API seuls ne voient pas la rupture.
+
+**Leçon généralisée** — Ajouter un champ à une requête existante se vérifie chez le consommateur, pas seulement chez le fournisseur.

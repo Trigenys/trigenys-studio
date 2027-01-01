@@ -74,6 +74,34 @@ Migration `0022` : tables `deliverable` et `deliverable_validation`, additive. �
 - Migration `0023` : table `rnd_dossier`, additive. À appliquer avant le code qui la lit.
 - Pas de suppression. Tickets de l’écran Engineering : aucune route ajoutée, `GET /roadmaps` les renvoie déjà.
 
+## Lot du 2026-12-29 : champs et actions demandés par l'interface
+
+**Champs**
+
+| Écran | Route | Ajout |
+|---|---|---|
+| Tâches | `GET/POST /tasks`, `PATCH /tasks/{id}` | `seriesKey`, `language`, `reviewerId`, aussi en filtres (`reviewerId=me` accepté). Série inconnue ou relecteur sans rôle : 422 |
+| Organisation | `GET/PATCH /organisation` | `legalName`, `tradeName`, `legalForm`, `registrationNumber`, `taxId`, `address`, `city`, `country` (deux lettres ISO), `contactEmail`, `contactPhone`, `version` (0 = jamais remplie). Lecture : tout rôle. Écriture : administrateur global |
+| Équipe | `GET /directory/members`, `PATCH /directory/members/{userId}` | `title` (administrateur global), `city` et `presence` (`available`, `busy`, `away` ; la personne ou l'administrateur global) |
+| Équipe d'un produit | `GET /products/{id}/people` | `id`, `name`, `roles`, sans adresse e-mail |
+| Documents | `GET/POST /documents`, `PATCH /documents/{id}` | `status` (`draft`, `in_review`, `approved`, `obsolete`, filtrable), `reference` (unique, doublon : 409) |
+| Calendrier | `GET /calendar` | `assigneeId`, `assigneeName` sur `deliveries[]` et `dueTasks[]` |
+| Rapports | `GET /reports/editorial/rolling?days=7\|30\|90&productId=` | `window`, `totals`, `operational`, `products`. Le rapport mensuel ne change pas |
+| Favoris | `GET/PUT /me/favorites` | `{ productIds }`, liste ordonnée remplacée en entier, 100 au plus |
+
+**Actions**
+
+- `POST /editorial-series/{productId}/{seriesKey}/{season}/episodes` : épisode + `version` de la saison. L'épisode s'ajoute toujours en dernier ; rejouer le même ajout ne change rien.
+- `POST /deliverables/{id}/request-changes` : `{ version, step?, comment }`, commentaire obligatoire. Même décision qu'un rejet : le livrable passe à `rejected`, et son auteur ne peut pas la prendre.
+- `POST /automations/{key}/pause` (`{ reason? }`), `/resume`, `/run` (Idempotency-Key) : administrateur global. `GET /automations` ajoute `paused` et `runnable`.
+- `GET /access/policies` : matrice des droits calculée à partir des règles appliquées par l'API.
+
+**Exécution à la demande :** seulement `alerts.reconcile`, et `publishing.dispatch` avec le connecteur simulé. Tout le reste, dont la publication réelle, répond 422.
+
+**Limite de la pause :** elle arrête la planification, pas `POST /deliveries/dispatch` ni la réception des événements de roadmap.
+
+Migration `0024` : tables `organisation`, `member_profile`, `user_favorite`, `automation_pause`, colonnes sur `task` et `document`, reprise de la série des tâches déjà liées à un épisode. Additive. **À appliquer avant le code :** sans la table `automation_pause`, aucune tâche planifiée ne s'exécute.
+
 ## Toujours absents (hors périmètre ou service externe)
 - GAP-03 registre d'agents autonomes et coupe-circuit : service transverse à qualifier (AppFactory / AI Gateway).
 - GAP-04 orchestrateur multi-workflows : AppFactory WorkflowBroker.

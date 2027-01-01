@@ -5,7 +5,7 @@ import { audited, recordAudit } from "../auth/audit.ts";
 import { authorize } from "../auth/middleware.ts";
 import type { Principal, Resource } from "../auth/rbac.ts";
 import type { Db, Tx } from "../db/client.ts";
-import { ATTEMPT_OUTCOMES, ATTEMPT_TRIGGERS, DELIVERY_STATUSES, TASK_STATES, delivery, deliveryAttempt, socialAccount, task } from "../db/schema.ts";
+import { ATTEMPT_OUTCOMES, ATTEMPT_TRIGGERS, DELIVERY_STATUSES, TASK_STATES, delivery, deliveryAttempt, socialAccount, task, user } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { idempotent } from "../idempotency.ts";
 import { integrationModes } from "../integrations/registry.ts";
@@ -104,6 +104,12 @@ export const DispatchReportSchema = z
   })
   .openapi("DispatchReport");
 
+// Who answers for the task. A name and no email: every reader of the calendar sees it.
+const calendarOwner = {
+  assigneeId: z.string().nullable(),
+  assigneeName: z.string().nullable().openapi({ description: "null when nobody is assigned" }),
+};
+
 export const CalendarEntrySchema = z
   .object({
     id: z.uuid(),
@@ -116,11 +122,12 @@ export const CalendarEntrySchema = z
     status: z.enum(DELIVERY_STATUSES),
     lastError: z.string().nullable(),
     permalink: z.string().nullable(),
+    ...calendarOwner,
   })
   .openapi("CalendarEntry");
 
 export const CalendarDueTaskSchema = z
-  .object({ id: z.uuid(), title: z.string(), productId: z.string(), state: z.enum(TASK_STATES), dueAt: iso })
+  .object({ id: z.uuid(), title: z.string(), productId: z.string(), state: z.enum(TASK_STATES), dueAt: iso, ...calendarOwner })
   .openapi("CalendarDueTask");
 
 export const CalendarSchema = z
@@ -689,18 +696,20 @@ export const deliveryRoutes = new OpenAPIHono<AppEnv>()
       q.channel ? eq(socialAccount.channel, q.channel) : undefined,
     ].filter((x): x is NonNullable<typeof x> => x !== undefined);
     const rows = await db
-      .select({ d: delivery, a: socialAccount, t: { id: task.id, title: task.title, productId: task.productId } })
+      .select({ d: delivery, a: socialAccount, t: { id: task.id, title: task.title, productId: task.productId, assigneeId: task.assigneeId, assigneeName: user.name } })
       .from(delivery)
       .innerJoin(socialAccount, eq(socialAccount.id, delivery.socialAccountId))
       .innerJoin(task, eq(task.id, delivery.taskId))
+      .leftJoin(user, eq(user.id, task.assigneeId))
       .where(and(...deliveryWhere))
       .orderBy(asc(delivery.scheduledAt));
     const taskWhere = [isNull(task.archivedAt), gte(task.dueAt, from), lt(task.dueAt, to), scopeOf(task.productId), q.productId ? eq(task.productId, q.productId) : undefined].filter(
       (x): x is NonNullable<typeof x> => x !== undefined,
     );
     const due = await db
-      .select({ id: task.id, title: task.title, productId: task.productId, state: task.state, dueAt: task.dueAt })
+      .select({ id: task.id, title: task.title, productId: task.productId, state: task.state, dueAt: task.dueAt, assigneeId: task.assigneeId, assigneeName: user.name })
       .from(task)
+      .leftJoin(user, eq(user.id, task.assigneeId))
       .where(and(...taskWhere))
       .orderBy(asc(task.dueAt));
     return c.json(
@@ -718,6 +727,8 @@ export const deliveryRoutes = new OpenAPIHono<AppEnv>()
           status: r.d.status,
           lastError: r.d.lastError,
           permalink: r.d.permalink,
+          assigneeId: r.t.assigneeId,
+          assigneeName: r.t.assigneeName,
         })),
         dueTasks: due.map((t) => ({ ...t, dueAt: t.dueAt!.toISOString() })),
       },
