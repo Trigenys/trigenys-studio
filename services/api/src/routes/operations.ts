@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { and, count, desc, eq, gte, inArray, isNull, lt, max, ne, notInArray, sql, sum, type SQL } from "drizzle-orm";
+import { RUN_RETENTION_DAYS } from "../automations/runs.ts";
 import { directoryConfigFromEnv } from "../auth/directory.ts";
 import { authorize } from "../auth/middleware.ts";
 import { readableProducts } from "../auth/rbac.ts";
@@ -7,6 +8,8 @@ import {
   AI_INTERACTION_STATUSES,
   aiInteraction,
   alert,
+  AUTOMATION_OUTCOMES,
+  automationRun,
   contractObjective,
   delivery,
   deliveryAttempt,
@@ -20,6 +23,7 @@ import {
 } from "../db/schema.ts";
 import type { AppEnv, Bindings } from "../env.ts";
 import { integrationModes } from "../integrations/registry.ts";
+import { newestFirst, olderThan } from "../pagination.ts";
 import { ProblemSchema } from "../problem.ts";
 
 const problemResponse = (description: string) => ({
@@ -147,6 +151,43 @@ const automationsRoute = createRoute({
   },
 });
 
+const AutomationRunSchema = z
+  .object({
+    id: z.uuid(),
+    key: z.string(),
+    label: z.string(),
+    startedAt: z.iso.datetime(),
+    finishedAt: z.iso.datetime(),
+    durationMs: z.number().int(),
+    outcome: z.enum(AUTOMATION_OUTCOMES),
+    error: z.string().nullable(),
+  })
+  .openapi("AutomationRun");
+
+const automationRunsRoute = createRoute({
+  method: "get",
+  path: "/automations/runs",
+  tags: ["workflows"],
+  summary: "Finished runs of the scheduled jobs, newest first (global admin)",
+  description: `Recorded since this route exists and kept ${RUN_RETENTION_DAYS} days. A run skipped by configuration is not recorded. Page with \`before\` and \`beforeId\` = the \`startedAt\` and \`id\` of the last run received.`,
+  security,
+  middleware: [authorize("workflow.read", () => ({ type: "workflow" }))] as const,
+  request: {
+    query: z.object({
+      key: z.string().min(1).optional(),
+      outcome: z.enum(AUTOMATION_OUTCOMES).optional(),
+      before: z.iso.datetime({ offset: true }).optional(),
+      beforeId: z.uuid().optional().openapi({ description: "With before: keeps runs sharing that timestamp" }),
+      limit: z.coerce.number().int().min(1).max(200).default(50),
+    }),
+  },
+  responses: {
+    200: { description: "Runs", content: { "application/json": { schema: z.array(AutomationRunSchema) } } },
+    401: problemResponse("No valid session"),
+    403: problemResponse("Not a global administrator"),
+  },
+});
+
 const flag = (value: string | undefined): "active" | "probe" | "disabled" =>
   value === "probe" ? "probe" : value === "true" ? "active" : "disabled";
 
@@ -155,10 +196,10 @@ const flag = (value: string | undefined): "active" | "probe" | "disabled" =>
 function automationCatalogue(env: Bindings) {
   const modes = integrationModes(env);
   return [
-    { key: "publishing.dispatch", label: "Publishing outbox", schedule: "every 5 minutes", state: "active" as const, mode: modes.publisher },
-    { key: "alerts.reconcile", label: "Alert reconciliation", schedule: "every 5 minutes", state: "active" as const, mode: null },
-    { key: "metrics.refresh", label: "Verified metrics refresh", schedule: "every 5 minutes (batched)", state: "active" as const, mode: modes.metrics },
-    { key: "directory.sync", label: "Trigenys Auth directory sync", schedule: "every 5 minutes", state: directoryConfigFromEnv(env) ? ("active" as const) : ("disabled" as const), mode: null },
+    { key: "publishing.dispatch", label: "Publishing outbox", schedule: "every 30 minutes", state: "active" as const, mode: modes.publisher },
+    { key: "alerts.reconcile", label: "Alert reconciliation", schedule: "every 30 minutes", state: "active" as const, mode: null },
+    { key: "metrics.refresh", label: "Verified metrics refresh", schedule: "every 30 minutes (batched)", state: "active" as const, mode: modes.metrics },
+    { key: "directory.sync", label: "Trigenys Auth directory sync", schedule: "every 30 minutes", state: directoryConfigFromEnv(env) ? ("active" as const) : ("disabled" as const), mode: null },
     {
       key: "roadmaps.refresh",
       label: "AppFactory roadmaps refresh",
@@ -338,6 +379,35 @@ export const operationsRoutes = new OpenAPIHono<AppEnv>()
           createdAt: i.createdAt.toISOString(),
         })),
       },
+      200,
+    );
+  })
+  .openapi(automationRunsRoute, async (c) => {
+    const { key, outcome, before, beforeId, limit } = c.req.valid("query");
+    const labels = new Map(automationCatalogue(c.env).map((job) => [job.key, job.label]));
+    const rows = await c.var.db
+      .select()
+      .from(automationRun)
+      .where(
+        and(
+          key ? eq(automationRun.key, key) : undefined,
+          outcome ? eq(automationRun.outcome, outcome) : undefined,
+          olderThan(automationRun.startedAt, automationRun.id, before, beforeId),
+        ),
+      )
+      .orderBy(...newestFirst(automationRun.startedAt, automationRun.id))
+      .limit(limit);
+    return c.json(
+      rows.map((r) => ({
+        id: r.id,
+        key: r.key,
+        label: labels.get(r.key) ?? r.key,
+        startedAt: r.startedAt.toISOString(),
+        finishedAt: r.finishedAt.toISOString(),
+        durationMs: r.finishedAt.getTime() - r.startedAt.getTime(),
+        outcome: r.outcome,
+        error: r.error,
+      })),
       200,
     );
   })

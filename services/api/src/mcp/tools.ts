@@ -11,6 +11,7 @@ import {
   WATCH_ACTION_STATUSES,
 } from "../db/schema.ts";
 import { workflowContract } from "../routes/workflows.ts";
+import { APPROVAL_QUEUE_STATES } from "../routes/approvals.ts";
 import { INBOX_KINDS, SEARCH_TYPES } from "../routes/workspace.ts";
 import { WatchReportInputSchema } from "../watch/contract.ts";
 import { EditorialSeasonInputSchema, EditorialRescheduleInputSchema, EditorialCancelInputSchema, EditorialCmsLinkInputSchema, EditorialLeaseClaimInputSchema, EditorialLeaseRenewInputSchema, EditorialLeaseReleaseInputSchema, EditorialLeaseCompleteInputSchema } from "../routes/editorial-series.ts";
@@ -555,6 +556,25 @@ export const TOOLS: ReadonlyArray<ToolSpec> = [
     input: { kind: z.enum(INBOX_KINDS).optional(), limit: z.number().int().min(1).max(200).optional() },
     annotations: READ,
     toRequest: (a) => ({ method: "GET", path: "/inbox", query: a }),
+  }),
+  define({
+    name: "mark_inbox_item_read",
+    description: "Marque comme lu un élément de la boîte de réception de l'utilisateur ; sans effet s'il l'est déjà.",
+    input: { itemId: z.string().min(1).describe("Identifiant renvoyé par list_inbox, ex. alert:<uuid>") },
+    annotations: WRITE_IDEMPOTENT,
+    toRequest: ({ itemId }) => ({ method: "POST", path: `/inbox/${encodeURIComponent(itemId)}/read` }),
+  }),
+  define({
+    name: "list_approvals",
+    description: "Approbations tous produits confondus : celles que l'utilisateur peut décider (pending) ou celles déjà décidées (decided).",
+    input: {
+      state: z.enum(APPROVAL_QUEUE_STATES).optional().describe("pending par défaut"),
+      before: iso.optional().describe("Pagination de decided : dernier `at` reçu"),
+      beforeId: z.uuid().optional().describe("Avec before : `id` du dernier élément reçu"),
+      limit: z.number().int().min(1).max(200).optional(),
+    },
+    annotations: READ,
+    toRequest: (a) => ({ method: "GET", path: "/approvals", query: a }),
   }),
   define({
     name: "search",

@@ -40,6 +40,17 @@ Le client web ne consomme aujourd'hui que `/command-center` et `/portfolio` parm
 
 Recette : chaque écran raccordé est vérifié avec un compte admin et un compte limité à un produit (401 sans session, 403 hors rôle, périmètre respecté).
 
+## Lot du 2026-12-28 : lecture de la boîte de réception, file d'approbations, historique des automatisations
+
+| Besoin | Endpoint | À savoir |
+|---|---|---|
+| Lu / non lu (APL-STUDIO-INBOX-001) | `GET /inbox` : `read`, `readAt`, `unread` ; `POST /inbox/{id}/read` ; `POST /inbox/read-all?kind=` | Propre à chaque utilisateur, idempotent. Une approbation modifiée ou resoumise redevient non lue. 404 si l'élément n'est pas dans la boîte de l'appelant |
+| Décisions | `GET /approvals?state=pending\|decided&before=&limit=` | `pending` : ce que l'appelant peut décider ; `decided` : produits lisibles, du plus récent au plus ancien. Décider reste `POST /tasks/{id}/approvals` |
+| Historique des automatisations | `GET /automations/runs?key=&outcome=&before=&limit=` | Administrateur global. Enregistré à partir de la mise en ligne, conservé 14 jours ; une exécution désactivée par configuration n'est pas enregistrée |
+
+Migration `0021` : tables `inbox_read` et `automation_run`, additive. Elle doit être appliquée avant le code qui la lit.
+Aucun type « système » n'est ajouté à la boîte de réception : aucune source réelle n'existe.
+
 ## Toujours absents (hors périmètre ou service externe)
 - GAP-03 registre d'agents autonomes et coupe-circuit : service transverse à qualifier (AppFactory / AI Gateway).
 - GAP-04 orchestrateur multi-workflows : AppFactory WorkflowBroker.

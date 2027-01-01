@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { alert, approval, comment, contentVersion, delivery, product, socialAccount, task, taskTransition, watchAction, watchReport } from "../src/db/schema.ts";
+import { eq } from "drizzle-orm";
+import { alert, approval, comment, contentVersion, delivery, inboxRead, product, socialAccount, task, taskTransition, watchAction, watchReport } from "../src/db/schema.ts";
 import { createHarness, type Harness } from "./support/harness.ts";
 
 let h: Harness;
@@ -115,6 +116,46 @@ describe("GET /inbox", () => {
     expect(inbox.items[0]).toMatchObject({ id: `approval:${ids.waiting}`, kind: "approval", taskId: ids.waiting });
   });
 
+  it("marks one item read, for its reader only, without rewriting it", async () => {
+    const path = `/inbox/assignment:${ids.late}/read`;
+    const first = await json(await h.request(path, { method: "POST" }, editor));
+    expect(first).toMatchObject({ id: `assignment:${ids.late}`, read: true });
+    const again = await json(await h.request(path, { method: "POST" }, editor));
+    expect(again.readAt).toBe(first.readAt);
+    expect(await h.db.select().from(inboxRead)).toHaveLength(1);
+
+    const inbox = await json(await h.request("/inbox", {}, editor));
+    expect(inbox.unread).toBe(3);
+    expect(inbox.items.filter((i: { read: boolean }) => i.read).map((i: { id: string }) => i.id)).toEqual([`assignment:${ids.late}`]);
+    const others = await json(await h.request("/inbox", {}, reviewer));
+    expect(others.items.every((i: { read: boolean }) => !i.read)).toBe(true);
+  });
+
+  it("refuses items outside the caller's inbox and malformed ids", async () => {
+    const post = (id: string, token?: string) => h.request(`/inbox/${id}/read`, { method: "POST" }, token);
+    expect((await post(`assignment:${ids.late}`)).status).toBe(401);
+    expect((await post(`assignment:${ids.late}`, outsider)).status).toBe(403);
+    expect((await post(`approval:${ids.waiting}`, editor)).status).toBe(404);
+    expect((await post(`assignment:${ids.other}`, editor)).status).toBe(404);
+    expect((await post("assignment:nope", editor)).status).toBe(400);
+  });
+
+  it("shows an approval as unread again once the task changed", async () => {
+    await h.request(`/inbox/approval:${ids.waiting}/read`, { method: "POST" }, reviewer);
+    const read = async () => (await json(await h.request("/inbox?kind=approval", {}, reviewer))).items[0].read;
+    expect(await read()).toBe(true);
+    await h.db.update(task).set({ updatedAt: new Date(Date.now() + 1000) }).where(eq(task.id, ids.waiting!));
+    expect(await read()).toBe(false);
+  });
+
+  it("marks one kind, then everything, and converges to no write", async () => {
+    const all = async (query = "") => json(await h.request(`/inbox/read-all${query}`, { method: "POST" }, editor));
+    expect(await all("?kind=comment")).toEqual({ marked: 1 });
+    expect(await all()).toEqual({ marked: 2 });
+    expect(await all()).toEqual({ marked: 0 });
+    expect((await json(await h.request("/inbox", {}, editor))).unread).toBe(0);
+  });
+
   it("drops an alert once it is acknowledged", async () => {
     await h.db.update(alert).set({ state: "acknowledged" });
     const inbox = await json(await h.request("/inbox?kind=alert", {}, editor));
@@ -144,5 +185,29 @@ describe("GET /search", () => {
   it("treats LIKE wildcards literally", async () => {
     const res = await json(await h.request("/search?q=%25%25", {}, admin));
     expect(res.hits).toEqual([]);
+  });
+});
+
+describe("GET /approvals", () => {
+  const list = async (query: string, token: string) => json(await h.request(`/approvals${query}`, {}, token));
+
+  it("requires a product role", async () => {
+    expect((await h.request("/approvals")).status).toBe(401);
+    expect((await h.request("/approvals", {}, outsider)).status).toBe(403);
+  });
+
+  it("lists pending items only to those who can decide them", async () => {
+    expect(await list("", reviewer)).toMatchObject([{ id: ids.waiting, state: "pending", taskTitle: "Waiting article", decision: null, decidedBy: null }]);
+    expect(await list("", admin)).toHaveLength(1);
+    expect(await list("", editor)).toEqual([]);
+  });
+
+  it("lists decisions on readable products, newest first, and pages with before", async () => {
+    const decided = await list("?state=decided", editor);
+    expect(decided).toHaveLength(2);
+    expect(decided[0]).toMatchObject({ state: "decided", decision: "approved", productId: "alpha" });
+    expect(decided[0].at >= decided[1].at).toBe(true);
+    const older = await list(`?state=decided&before=${encodeURIComponent(decided[1].at)}`, editor);
+    expect(older).toEqual([]);
   });
 });
