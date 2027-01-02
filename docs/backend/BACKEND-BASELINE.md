@@ -39,7 +39,7 @@ Ces niveaux ne s'impliquent pas les uns les autres. Une route peut être DEPLOYE
 | Ressource protégée OAuth | `/.well-known/oauth-protected-resource*` | RFC 9728 (hors OpenAPI) | `src/auth/protected-resource.ts` |
 | MCP | `/mcp` | 48 outils, chacun relayé vers une route REST | `src/mcp/tools.ts`, `src/mcp/dispatch.ts` |
 | Web app | `/*` (assets) | SPA servie par le Worker (ADR 0016) | `src/web/spa.ts` |
-| Tâches planifiées | cron `*/5 * * * *` | Outbox publication, alertes, annuaire, métriques, roadmaps (horaire), réconciliation | `src/index.ts`, `src/publishing/scheduled.ts` |
+| Tâches planifiées | cron `*/30 * * * *` | Outbox publication, alertes, annuaire, métriques, roadmaps (horaire), réconciliation | `src/index.ts`, `src/publishing/scheduled.ts` |
 
 **Écarts par rapport à la photographie initiale du brief.** L'OpenAPI confirme 92 opérations sur 74 chemins. Le serveur MCP expose **48 outils sur `main`**, et non 32 : les outils séries éditoriales, veille, archivage et comptes sociaux ont été ajoutés depuis. Les 48 outils pointent tous vers une route REST existante (contrôle par script, voir `API-INVENTORY.md`).
 

@@ -30,4 +30,8 @@ Option 2 avec les sous-choix ci-dessus. RBAC déclaratif (`role_assignment(user,
   Neon **scellée** dans AppFactory (Trigenys/appfactory#192, modèle Editorial OS) plutôt que via
   `APPFACTORY_NEON_TARGETS` ; base `trigenys_studio` sur le projet Neon partagé, URL gardée en secret
   du Worker `appfactory-api`, migrations par bail OIDC (`.github/workflows/appfactory-infrastructure.yml`) ; U3 (variante Worker du blueprint `typescript-api`) à remonter une fois Studio stabilisé.
+- Mise à jour 2027-01-01 : la production quitte le projet Neon partagé pour un projet dédié (`plain-queen-04303514`),
+  afin que le quota mensuel de calcul, compté par projet, ne dépende plus des autres produits. Cible scellée :
+  Trigenys/appfactory#340. Même base, même rôle, même configuration Hyperdrive ; l'ancienne base est conservée pour
+  un retour arrière. Procédure : `docs/neon-managed-provisioning.md` du dépôt AppFactory.
 - Risque : compatibilité Better Auth / postgres.js / Hyperdrive sur Workers (`nodejs_compat`). Spike de connexion bout en bout prévu à l'incrément 2 ; plan B : Auth.js ou implémentation maison sur les mêmes tables.
