@@ -1187,6 +1187,166 @@ export const rndDossier = pgTable(
   (t) => [index("rnd_dossier_created_idx").on(t.createdAt)],
 );
 
+// Business registers: rows typed in by a person, never seeded. null = not stated.
+// Same life cycle for all of them (see registers/register.ts), hence the shared columns.
+const registerColumns = () => ({
+  id: uuid("id").primaryKey().defaultRandom(),
+  version: integer("version").notNull().default(1),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+const productRef = () => text("product_id").references(() => product.id, { onDelete: "restrict" });
+const personRef = (name: string) => text(name).references(() => user.id, { onDelete: "set null" });
+const xaf = (name: string) => bigint(name, { mode: "number" });
+
+export const CRM_STAGES = ["prospect", "qualification", "quote_sent", "active", "lost"] as const;
+export const QUOTE_STATUSES = ["draft", "sent", "signed"] as const;
+export type NamedRole = { name: string; role: string };
+export type CrmQuote = { label: string; amountXaf: number; status: (typeof QUOTE_STATUSES)[number] };
+
+export const crmOpportunity = pgTable(
+  "crm_opportunity",
+  {
+    ...registerColumns(),
+    account: text("account").notNull(),
+    summary: text("summary").notNull(),
+    productId: productRef(),
+    stage: text("stage", { enum: CRM_STAGES }).notNull(),
+    amountXaf: xaf("amount_xaf"),
+    probabilityPct: integer("probability_pct"),
+    ownerId: personRef("owner_id"),
+    reference: text("reference"),
+    deadline: date("deadline"),
+    contact: jsonb("contact").$type<NamedRole>(),
+    // Always read and replaced as a whole, under `version`.
+    components: jsonb("components").$type<NamedRole[]>().notNull().default([]),
+    team: jsonb("team").$type<NamedRole[]>().notNull().default([]),
+    quotes: jsonb("quotes").$type<CrmQuote[]>().notNull().default([]),
+    documents: jsonb("documents").$type<{ name: string; received: boolean }[]>().notNull().default([]),
+    risks: jsonb("risks").$type<string[]>().notNull().default([]),
+  },
+  (t) => [index("crm_opportunity_created_idx").on(t.createdAt)],
+);
+
+export const TENDER_STATUSES = ["watching", "preparing", "submitted", "won", "lost"] as const;
+export const crmTender = pgTable(
+  "crm_tender",
+  {
+    ...registerColumns(),
+    title: text("title").notNull(),
+    buyer: text("buyer").notNull(),
+    reference: text("reference"),
+    deadline: date("deadline"),
+    status: text("status", { enum: TENDER_STATUSES }).notNull(),
+    amountXaf: xaf("amount_xaf"),
+    url: text("url"),
+  },
+  (t) => [index("crm_tender_created_idx").on(t.createdAt)],
+);
+
+export const SIGNAL_STATUSES = ["to_qualify", "qualified", "watching"] as const;
+export const watchSignal = pgTable(
+  "watch_signal",
+  {
+    ...registerColumns(),
+    title: text("title").notNull(),
+    city: text("city"),
+    sector: text("sector").notNull(),
+    amountXaf: xaf("amount_xaf"),
+    source: text("source").notNull(),
+    url: text("url"),
+    status: text("status", { enum: SIGNAL_STATUSES }).notNull(),
+  },
+  (t) => [index("watch_signal_created_idx").on(t.createdAt)],
+);
+
+export const COMPETITOR_TONES = ["success", "warn", "neutral"] as const;
+export const watchCompetitor = pgTable(
+  "watch_competitor",
+  {
+    ...registerColumns(),
+    title: text("title").notNull(),
+    sector: text("sector").notNull(),
+    position: text("position").notNull(),
+    tone: text("tone", { enum: COMPETITOR_TONES }).notNull(),
+    facts: jsonb("facts").$type<{ label: string; value: string | null }[]>().notNull().default([]),
+  },
+  (t) => [index("watch_competitor_created_idx").on(t.createdAt)],
+);
+
+// One statement per product and month; `month` is "YYYY-MM".
+export const financeEntry = pgTable(
+  "finance_entry",
+  {
+    ...registerColumns(),
+    month: text("month").notNull(),
+    productId: productRef().notNull(),
+    revenueXaf: xaf("revenue_xaf"),
+    infraCostXaf: xaf("infra_cost_xaf"),
+    note: text("note"),
+  },
+  (t) => [uniqueIndex("finance_entry_month_product_idx").on(t.month, t.productId)],
+);
+
+export const financeSubscription = pgTable("finance_subscription", {
+  ...registerColumns(),
+  label: text("label").notNull(),
+  detail: text("detail"),
+  monthlyXaf: xaf("monthly_xaf"),
+});
+
+export const DEPENDENCY_STATES = ["active", "planned", "blocking"] as const;
+export const portfolioDependency = pgTable(
+  "portfolio_dependency",
+  {
+    productId: text("product_id").notNull().references(() => product.id, { onDelete: "cascade" }),
+    service: text("service").notNull(),
+    state: text("state", { enum: DEPENDENCY_STATES }).notNull(),
+    updatedBy: personRef("updated_by"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.productId, t.service] })],
+);
+
+export const AI_AGENT_STATUSES = ["active", "paused", "planned"] as const;
+export const aiAgent = pgTable("ai_agent", {
+  ...registerColumns(),
+  name: text("name").notNull(),
+  mission: text("mission").notNull(),
+  rule: text("rule").notNull(),
+  supervisorId: personRef("supervisor_id"),
+  status: text("status", { enum: AI_AGENT_STATUSES }).notNull(),
+});
+
+export const aiPlaybook = pgTable("ai_playbook", {
+  ...registerColumns(),
+  title: text("title").notNull(),
+  agentName: text("agent_name").notNull(),
+  revision: text("revision").notNull(),
+  url: text("url"),
+});
+
+// A declared rule: `enforced` is what a person states, the API does not enforce it.
+export const aiGuardrail = pgTable("ai_guardrail", {
+  ...registerColumns(),
+  label: text("label").notNull(),
+  enforced: boolean("enforced").notNull(),
+  monthlyCapXaf: xaf("monthly_cap_xaf"),
+});
+
+export const ADR_STATUSES = ["proposed", "accepted", "superseded"] as const;
+export const engineeringAdr = pgTable("engineering_adr", {
+  ...registerColumns(),
+  reference: text("reference").notNull(),
+  title: text("title").notNull(),
+  status: text("status", { enum: ADR_STATUSES }).notNull(),
+  productId: productRef(),
+  decidedAt: date("decided_at"),
+  url: text("url"),
+});
+
 // Legal identity of the organisation: a single row, created by the first
 // write. null = not stated; nothing is guessed or defaulted.
 export const organisation = pgTable(

@@ -38,6 +38,8 @@ import { workspaceRoutes } from "./routes/workspace.ts";
 import { approvalRoutes } from "./routes/approvals.ts";
 import { deliverableRoutes } from "./routes/deliverables.ts";
 import { rndRoutes } from "./routes/rnd.ts";
+import { businessRoutes } from "./routes/business.ts";
+import { infrastructureRoutes } from "./routes/infrastructure.ts";
 import { organisationRoutes } from "./routes/organisation.ts";
 import { favoriteRoutes } from "./routes/favorites.ts";
 import { MCP_PATH, mcpHandler, mcpOriginGuard, mcpRequireSession } from "./mcp/route.ts";
@@ -199,6 +201,8 @@ export function createApp(deps: AppDeps = {}) {
   app.route("/", approvalRoutes);
   app.route("/", deliverableRoutes);
   app.route("/", rndRoutes);
+  app.route("/", businessRoutes);
+  app.route("/", infrastructureRoutes);
   app.route("/", organisationRoutes);
   app.route("/", favoriteRoutes);
   app.route("/", operationsRoutes);
