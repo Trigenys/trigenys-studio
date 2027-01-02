@@ -2224,6 +2224,7 @@ export interface paths {
                     status?: "new" | "linked" | "ignored";
                     limit?: number;
                     locale?: "fr" | "en";
+                    cmsVisibility?: "public" | "private" | "unknown";
                 };
                 header?: never;
                 path?: never;

@@ -323,3 +323,50 @@ describe("product scope of CMS items", () => {
     expect((await post("/imports/sync", { origin: "radar" }, other)).status).toBe(200);
   });
 });
+
+
+describe("CMS visibility inventory filter", () => {
+  it("filters stored JSON booleans before limit, combines locale and decisions, and preserves scope", async () => {
+    const staging = await createHarness({ env: { ALLOW_DEMO_IMPORTS: "false" } });
+    try {
+      await staging.db.insert(product).values([{ id: "insight", name: "Insight" }, { id: "other", name: "Other" }]);
+      const member = await staging.signIn("visibility-reader@example.com");
+      await staging.grant(await staging.userIdOf(member), "reviewer", "insight");
+      const outsider = await staging.signIn("visibility-other@example.com");
+      await staging.grant(await staging.userIdOf(outsider), "operator", "other");
+      const row = (externalRef: string, day: number, payload: Record<string, unknown>, status: "new" | "ignored" = "new", origin: "cms" | "radar" = "cms") => ({
+        origin, externalRef, title: externalRef, payload, status, observedAt: new Date(Date.UTC(2026, 1, day)),
+      });
+      await staging.db.insert(importItem).values([
+        row("visible:fr", 1, { locale: "fr", status: "draft", isPublic: true }),
+        row("hidden:fr", 9, { locale: "fr", status: "draft", isPublic: false }),
+        row("unknown:fr", 8, { locale: "fr", status: "published" }),
+        row("legacy:fr", 7, { locale: "fr", isPublic: "true" }),
+        row("null:fr", 6, { locale: "fr", isPublic: null }),
+        row("visible:en", 5, { locale: "en", isPublic: true }),
+        row("ignored:fr", 4, { locale: "fr", isPublic: true }, "ignored"),
+        row("radar-proposal", 10, { isPublic: true }, "new", "radar"),
+      ]);
+      const refs = async (query: string, token = member): Promise<string[]> => {
+        const response = await staging.request("/imports?" + query, {}, token);
+        expect(response.status).toBe(200);
+        return (await parse(response)).map((item: { externalRef: string }) => item.externalRef);
+      };
+      expect(await refs("cmsVisibility=public&locale=fr&status=new&limit=1")).toEqual(["visible:fr"]);
+      expect(await refs("cmsVisibility=private&locale=fr")).toEqual(["hidden:fr"]);
+      expect(await refs("cmsVisibility=unknown&locale=fr")).toEqual(["unknown:fr", "legacy:fr", "null:fr"]);
+      expect(await refs("cmsVisibility=public&locale=en")).toEqual(["visible:en"]);
+      expect(await refs("cmsVisibility=public&status=ignored")).toEqual(["ignored:fr"]);
+      expect(await refs("origin=radar&cmsVisibility=public")).toEqual([]);
+      expect(await refs("cmsVisibility=public", outsider)).toEqual([]);
+      expect(await refs("origin=radar", outsider)).toEqual(["radar-proposal"]);
+      const saved = await staging.db.select().from(importItem);
+      expect(saved).toHaveLength(8);
+      expect(saved.find((item) => item.externalRef === "visible:fr")!.payload).toMatchObject({ status: "draft", isPublic: true });
+      expect(saved.find((item) => item.externalRef === "ignored:fr")!.status).toBe("ignored");
+      expect(await staging.db.select().from(task)).toHaveLength(0);
+    } finally {
+      await staging.close();
+    }
+  });
+});

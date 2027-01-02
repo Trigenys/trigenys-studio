@@ -82,6 +82,7 @@ const ListImportsQuery = z.object({
   status: z.enum(IMPORT_STATUSES).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
   locale: z.enum(["fr", "en"]).optional(),
+  cmsVisibility: z.enum(["public", "private", "unknown"]).optional(),
 });
 
 type ImportRow = typeof importItem.$inferSelect;
@@ -308,6 +309,18 @@ export const importRoutes = new OpenAPIHono<AppEnv>()
     if (!decide("content.read", c.var.principal!, { type: "import", productId: CMS_PRODUCT }).allowed) where.push(ne(importItem.origin, "cms"));
     if (q.status) where.push(eq(importItem.status, q.status));
     if (q.locale) where.push(sql`${importItem.payload}->>'locale' = ${q.locale}`);
+    // Latest revision status is independent of observed public visibility.
+    // Only explicit JSON booleans are facts; missing, null and legacy values
+    // are unknown. Filter persisted rows before applying the existing limit.
+    if (q.cmsVisibility) {
+      where.push(eq(importItem.origin, "cms"));
+      const visibility = sql`${importItem.payload}->'isPublic'`;
+      if (q.cmsVisibility === "unknown") {
+        where.push(sql`jsonb_typeof(${visibility}) IS DISTINCT FROM 'boolean'`);
+      } else {
+        where.push(sql`${visibility} = ${q.cmsVisibility === "public" ? "true" : "false"}::jsonb`);
+      }
+    }
     const rows = await c.var.db
       .select()
       .from(importItem)
