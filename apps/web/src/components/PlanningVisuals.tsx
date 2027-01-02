@@ -28,7 +28,7 @@ export function PertNetwork({rows,criticalEdges}:{rows:Timing[];criticalEdges:Ed
  </div>;
 }
 export type GanttRow={id:string;title:string;resource:string;start:number;finish:number;duration:number;predecessors:string[];critical?:boolean};
-export function CalendarGantt({rows,weeks,origin:initialOrigin,label,targetDate}:{rows:GanttRow[];weeks:number;origin:string;label:string;targetDate?:string}){
+export function CalendarGantt({rows,weeks,origin:initialOrigin,label,targetDate,lockOrigin=false}:{rows:GanttRow[];weeks:number;origin:string;label:string;targetDate?:string;lockOrigin?:boolean}){
  const [origin,setOrigin]=useState(initialOrigin),[scale,setScale]=useState<CalendarScale>("month");
  const ref=useRef<HTMLDivElement>(null),uid=useId().replace(/:/g,"");
  const start=parseOrigin(origin),target=targetDate?parseOrigin(targetDate):null;
@@ -40,11 +40,11 @@ export function CalendarGantt({rows,weeks,origin:initialOrigin,label,targetDate}
  const today=start===null?null:(Date.now()-start)/WEEK_MS;
  const valid=start!==null&&ticks.length>0&&Number.isFinite(weeks)&&rows.length>0;
  return <div className="planning-visual stack" ref={ref} aria-label={label}>
-  <div className="planning-actions"><label>Origine du calendrier (S0)<input type="date" value={origin} onChange={e=>setOrigin(e.target.value)}/></label>
+  <div className="planning-actions">{lockOrigin?<span>Origine commune S0 : {origin}</span>:<label>Origine du calendrier (S0)<input type="date" value={origin} onChange={e=>setOrigin(e.target.value)}/></label>}
    <label>Échelle temporelle <select value={scale} onChange={e=>setScale(e.target.value as CalendarScale)}><option value="day">Jours</option><option value="week">Semaines</option><option value="month">Mois</option><option value="quarter">Trimestres</option></select></label>
    <button type="button" onClick={()=>expand(ref.current)}>Plein écran Gantt</button>
   </div>
-  <p className="muted">Dates prévisionnelles à partir de S0 (hypothèse modifiable), en semaines calendaires continues. La date choisie ne modifie pas le solveur, les jours ouvrés ni les congés. Les graduations sont espacées automatiquement sur les plans très longs.</p>
+  <p className="muted">Dates prévisionnelles à partir de S0, en semaines calendaires continues. {lockOrigin?"Origine fixée par le point de situation.":"Hypothèse modifiable, sans modification du solveur."} Pas de calcul journalier des jours ouvrés. Les graduations sont espacées automatiquement sur les plans très longs.</p>
   {valid&&start!==null?<><p>Fin estimée : <strong>{dateFmt(start+weeks*WEEK_MS)}</strong>{targetDate?" · Cible indicative : "+targetDate:""}</p>
    <div className="planning-scroll calendar-scroll" tabIndex={0} role="region" aria-label="Calendrier Gantt défilant">
     <div className="calendar-grid" style={{gridTemplateColumns:"280px "+width+"px",width:280+width}}>
