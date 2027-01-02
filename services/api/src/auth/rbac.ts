@@ -91,6 +91,18 @@ export const policies = {
   // Research dossiers carry budgets and strategy: global admins only.
   "rnd.read": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
   "rnd.write": (p) => p.grants.some(g => g.role === "admin" && g.productId === null) ? allow : deny("Global administrator required"),
+  // Business registers carry amounts and strategy; no product is passed, so: global admins only.
+  "crm.read": adminOf("Reading the sales pipeline"),
+  "crm.write": adminOf("Changing the sales pipeline"),
+  "finance.read": adminOf("Reading finance figures"),
+  "finance.write": adminOf("Changing finance figures"),
+  "portfolio.dependency.read": adminOf("Reading product dependencies"),
+  "portfolio.dependency.write": adminOf("Changing product dependencies"),
+  "ai.read": adminOf("Reading the AI register"),
+  "ai.write": adminOf("Changing the AI register"),
+  "engineering.read": adminOf("Reading engineering decisions"),
+  "engineering.write": adminOf("Changing engineering decisions"),
+  "infrastructure.read": adminOf("Reading infrastructure state"),
   "watch.read": roleOf(["admin"], "Reading watch reports"),
   "watch.write": roleOf(["admin"], "Ingesting watch reports and updating their actions"),
   "content.publish": (p, r) => {

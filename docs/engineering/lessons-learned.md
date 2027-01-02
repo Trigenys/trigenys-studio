@@ -382,3 +382,31 @@ Le garde ne bloque que sur une preuve positive, pour qu'une panne de production 
 **Prévention** — Après tout changement de contrat, régénérer le client et lancer `npm run typecheck --workspace apps/web` : les tests de l'API seuls ne voient pas la rupture.
 
 **Leçon généralisée** — Ajouter un champ à une requête existante se vérifie chez le consommateur, pas seulement chez le fournisseur.
+
+### LESSON-STUDIO-2027-001 — Un contrôle de bascule se lit sur un code de retour, pas dans un texte
+
+**Contexte** — 2027-01-01 : bascule de la base de production vers un projet Neon dédié. Une étape décidait de continuer en cherchant un mot dans la sortie d'une commande.
+
+**Cause racine** — Un texte de sortie change de forme ou contient le mot attendu dans un message d'échec ; le contrôle peut alors laisser passer une copie incomplète.
+
+**Classification** — Quasi-incident d'exploitation.
+
+**Résolution** — Le script de comparaison rend un code non nul au premier écart de nombre de lignes ou d'empreinte, et la bascule est chaînée sur ce code.
+
+**Prévention** — Toute étape irréversible est précédée d'une commande dont seul le code de retour autorise la suite ; les deux bases sont comparées avant et après.
+
+**Leçon généralisée** — Une décision automatique s'appuie sur un signal fait pour elle.
+
+### LESSON-STUDIO-2027-002 — Fusionner dans `main`, c'est mettre en production
+
+**Contexte** — 2027-01-01 : une correction web fusionnée à 13:07 était en ligne à 13:09, alors que la passation affirmait que les fusions web ne déployaient rien.
+
+**Cause racine** — Workers Builds publie `trigenys-studio-api`, qui sert aussi le web, à chaque changement de `main` touchant le Worker ou le web. Les migrations partent séparément, par le workflow d'infrastructure.
+
+**Classification** — Hypothèse non vérifiée sur la chaîne de livraison.
+
+**Résolution** — Une demande de fusion indique qu'elle met en ligne. Après chaque fusion, `/health/ready` et les pages `/` et `/login` sont contrôlées.
+
+**Prévention** — `/health/ready` répond 503 tant que la base est en retard sur les migrations de la version servie : c'est le contrôle à faire après chaque fusion.
+
+**Leçon généralisée** — Le déclencheur d'un déploiement se constate sur la plateforme (date de la version servie), pas dans une note.
