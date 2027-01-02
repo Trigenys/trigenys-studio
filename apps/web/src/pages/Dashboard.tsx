@@ -8,7 +8,7 @@ import { TaskList } from "../components/TaskList";
 import { TodayBoard, canReview, isActionable } from "../components/TodayBoard";
 import { Avatar, PageHeader } from "../components/ui";
 import { ProductScope } from "../components/shell/ProductScope";
-import { STATE_LABELS, VIEWS, canWrite, isLate, isoWeek, searchTasks, sortTasks, viewById } from "../views";
+import { STATE_LABELS, VIEWS, isLate, isoWeek, searchTasks, sortTasks, viewById } from "../views";
 
 const TITLES: Record<string, string> = {
   mine: "Mes tâches",
@@ -27,6 +27,8 @@ export function DashboardPage({ me }: { me: Me }) {
   const query = params.get("q") ?? "";
   const libraryState = params.get("state");
   const libraryType = params.get("type");
+  const librarySeries = params.get("series");
+  const reviewerMe = params.get("reviewer") === "me";
   const stage = stageById(params.get("stage"));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const deferredQuery = useDeferredValue(query);
@@ -45,18 +47,20 @@ export function DashboardPage({ me }: { me: Me }) {
   // set down and, when a stage is picked, narrows it further.
   const inView = useMemo(() => {
     if (!view || !tasks.data) return [];
-    const scoped = tasks.data.filter((t) => view.matches(t, ctx) && (view.id !== "library" || ((!libraryState || t.state === libraryState) && (!libraryType || t.type === libraryType))));
+    const scoped = tasks.data.filter(
+      (t) =>
+        view.matches(t, ctx) &&
+        (view.id !== "library" || ((!libraryState || t.state === libraryState) && (!libraryType || t.type === libraryType) && (!librarySeries || t.seriesKey === librarySeries))) &&
+        (view.id !== "review" || !reviewerMe || t.reviewerId === me.userId),
+    );
     return searchTasks(scoped, deferredQuery);
-  }, [view, tasks.data, ctx, deferredQuery, libraryState, libraryType]);
+  }, [view, tasks.data, ctx, deferredQuery, libraryState, libraryType, librarySeries, reviewerMe, me.userId]);
   const visible = useMemo(() => {
     const matches = view?.id !== "today" && stage ? inView.filter((t) => inStage(t, stage)) : inView;
     return view?.id === "library" ? [...matches].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)) : sortTasks(matches, now);
   }, [view, inView, stage, now]);
-  const writableProducts = useMemo(
-    () => [...new Set((tasks.data ?? []).map((t) => t.productId))].filter((id) => canWrite(me, id)).sort(),
-    [tasks.data, me],
-  );
-  const assigneeNames = useAssigneeNames(writableProducts);
+  const listedProducts = useMemo(() => [...new Set((tasks.data ?? []).map((t) => t.productId))].sort(), [tasks.data]);
+  const assigneeNames = useAssigneeNames(listedProducts);
 
   if (!view) return <Navigate to="/today" replace />;
 
@@ -173,9 +177,12 @@ export function DashboardPage({ me }: { me: Me }) {
           <p className="muted" style={{ margin: 0 }}>
             Chaque version de contenu exige une approbation explicite par une personne distincte de son auteur avant toute planification sociale.
           </p>
+          <label className="check">
+            <input type="checkbox" checked={reviewerMe} onChange={(e) => setParam("reviewer", e.target.checked ? "me" : null)} /> Seulement celles qui me sont désignées
+          </label>
         </section>
       ) : null}
-      {view.id === "library" ? <section className="card stack" aria-label="Ressources du produit"><p>Retrouvez les contenus préparés dans Studio, y compris ceux déjà publiés. Les articles du CMS restent dans les entrées.</p><div className="actions"><Link className="btn" to={"/brand-kits" + (productId ? "?product=" + encodeURIComponent(productId) : "")}>Kits de marque</Link><Link className="btn" to="/imports">Inventaire du CMS</Link></div><div className="form-row"><label>État du contenu<select value={libraryState ?? ""} onChange={(e) => setParam("state", e.target.value || null)}><option value="">Tous les états</option>{Object.entries(STATE_LABELS).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</select></label><label>Type de contenu<select value={libraryType ?? ""} onChange={(e) => setParam("type", e.target.value || null)}><option value="">Tous les types</option>{[...new Set((tasks.data ?? []).map(t => t.type))].sort().map(type => <option key={type} value={type}>{type}</option>)}</select></label></div></section> : null}
+      {view.id === "library" ? <section className="card stack" aria-label="Ressources du produit"><p>Retrouvez les contenus préparés dans Studio, y compris ceux déjà publiés. Les articles du CMS restent dans les entrées.</p><div className="actions"><Link className="btn" to={"/brand-kits" + (productId ? "?product=" + encodeURIComponent(productId) : "")}>Kits de marque</Link><Link className="btn" to="/imports">Inventaire du CMS</Link></div><div className="form-row"><label>État du contenu<select value={libraryState ?? ""} onChange={(e) => setParam("state", e.target.value || null)}><option value="">Tous les états</option>{Object.entries(STATE_LABELS).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</select></label><label>Type de contenu<select value={libraryType ?? ""} onChange={(e) => setParam("type", e.target.value || null)}><option value="">Tous les types</option>{[...new Set((tasks.data ?? []).map(t => t.type))].sort().map(type => <option key={type} value={type}>{type}</option>)}</select></label><label>Série<select value={librarySeries ?? ""} onChange={(e) => setParam("series", e.target.value || null)}><option value="">Toutes les séries</option>{[...new Set([...(tasks.data ?? []).flatMap(t => t.seriesKey ? [t.seriesKey] : []), ...(librarySeries ? [librarySeries] : [])])].sort().map(key => <option key={key} value={key}>{key}</option>)}</select></label></div></section> : null}
       {!isToday && tasks.data ? <StageStrip tasks={inView} stage={(stage?.id as StageId | undefined) ?? null} onStage={(id) => setParam("stage", id)} /> : null}
 
       <div className={isToday ? undefined : "pq-layout"}>

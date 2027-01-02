@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { mockAiOps, mockAutomations } from "./ai-ops-fixtures";
+import { automationRuns, mockAiOps, mockAutomationRuns, mockAutomations } from "./ai-ops-fixtures";
 import { mockApi } from "./api-mock";
 
 async function seriousViolations(page: Page) {
@@ -156,7 +156,7 @@ test.describe("Automatisations (écran 11)", () => {
     const card = (name: string) => page.getByRole("listitem").filter({ has: page.getByRole("heading", { name }) });
     await expect(card("Mesures d'audience vérifiées")).toContainText("Toutes les 5 minutes, par lots");
     await expect(card("Annuaire Trigenys Auth")).toContainText("Non traçable");
-    // Read-only: no switch that would do nothing.
+    // The commands live in the drawer: no switch on the cards.
     await expect(page.getByRole("switch")).toHaveCount(0);
   });
 
@@ -180,6 +180,132 @@ test.describe("Automatisations (écran 11)", () => {
 
     await page.goto("/automations?job=workflows.probe");
     await expect(page.getByRole("dialog", { name: "Pré-vol des workflows" })).toContainText("aucune écriture");
+  });
+
+  test("a job is paused with a reason, then resumed", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    const calls = await mockAutomations(page);
+    await page.goto("/automations?job=publishing.dispatch");
+    const drawer = page.getByRole("dialog", { name: "File de publication" });
+
+    await drawer.getByRole("button", { name: "Mettre en pause" }).click();
+    const confirm = page.getByRole("dialog", { name: "Mettre la tâche en pause" });
+    await confirm.getByLabel("Motif (facultatif)").fill("  Compte LinkedIn à vérifier  ");
+    expect(await seriousViolations(page)).toEqual([]);
+    await confirm.getByRole("button", { name: "Mettre en pause" }).click();
+
+    await expect(drawer.getByText("Tâche mise en pause.")).toBeVisible();
+    await expect(drawer).toContainText("Mise en pause par Awa Ndiaye");
+    await expect(drawer).toContainText("Motif : Compte LinkedIn à vérifier");
+    await expect(drawer.getByRole("button", { name: "Lancer maintenant" })).toHaveCount(0);
+    expect(calls).toEqual([{ key: "publishing.dispatch", action: "pause", body: { reason: "Compte LinkedIn à vérifier" }, idempotencyKey: undefined }]);
+    await drawer.getByRole("button", { name: "Fermer l'inspecteur" }).click();
+    const summary = page.getByRole("status").filter({ hasText: "tâches planifiées" });
+    await expect(summary).toHaveText("7 tâches planifiées · 1 en pause · 4 actives · 1 en sonde · 1 désactivée · 1 sur connecteur simulé");
+    const first = page.getByRole("list", { name: "Tâches planifiées" }).getByRole("listitem").first();
+    await expect(first).toContainText("File de publication");
+    await expect(first).toContainText("En pause");
+
+    await page.getByRole("button", { name: "File de publication" }).click();
+    await drawer.getByRole("button", { name: "Reprendre" }).click();
+    await expect(drawer.getByText("Tâche reprise : elle s'exécutera à sa prochaine échéance.")).toBeVisible();
+    await expect(drawer.getByRole("button", { name: "Lancer maintenant" })).toBeVisible();
+    expect(calls.at(-1)).toMatchObject({ action: "resume", body: null });
+  });
+
+  test("the reason for a pause is optional", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    const calls = await mockAutomations(page);
+    await page.goto("/automations?job=alerts.reconcile");
+    await page.getByRole("button", { name: "Mettre en pause" }).click();
+    await page.getByRole("dialog", { name: "Mettre la tâche en pause" }).getByRole("button", { name: "Mettre en pause" }).click();
+    await expect(page.getByText("Aucun motif indiqué.")).toBeVisible();
+    expect(calls.map((c) => c.body)).toEqual([{}]);
+  });
+
+  test("a run is confirmed, sent once with a key, and leads to the history", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    const calls = await mockAutomations(page);
+    await page.goto("/automations?job=publishing.dispatch");
+    const drawer = page.getByRole("dialog", { name: "File de publication" });
+    await drawer.getByRole("button", { name: "Lancer maintenant" }).click();
+    expect(calls).toEqual([]);
+    await page.getByRole("dialog", { name: "Lancer la tâche maintenant" }).getByRole("button", { name: "Lancer", exact: true }).click();
+    await expect(drawer.getByText("Exécution terminée.")).toBeVisible();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ key: "publishing.dispatch", action: "run" });
+    expect(calls[0]!.idempotencyKey).toBeTruthy();
+    await expect(drawer.getByRole("link", { name: "Voir l'historique" })).toHaveAttribute("href", "/automations?tab=runs&runKey=publishing.dispatch");
+  });
+
+  test("a job that calls an outside service cannot be run by hand", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockAutomations(page);
+    await page.goto("/automations?job=metrics.refresh");
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toContainText("Cette tâche ne se lance pas à la demande");
+    await expect(drawer.getByRole("button", { name: "Mettre en pause" })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: "Lancer maintenant" })).toHaveCount(0);
+  });
+
+  test("a run refused because someone paused the job says so and stays open", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockAutomations(page);
+    await page.route(/\/automations\/[^/]+\/run$/, (route) =>
+      route.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Automation paused", status: 409 }) }),
+    );
+    await page.goto("/automations?job=publishing.dispatch");
+    await page.getByRole("button", { name: "Lancer maintenant" }).click();
+    const confirm = page.getByRole("dialog", { name: "Lancer la tâche maintenant" });
+    await confirm.getByRole("button", { name: "Lancer", exact: true }).click();
+    await expect(confirm.getByRole("alert")).toHaveText("La tâche est en pause : reprenez-la avant de la lancer.");
+  });
+
+  test("the run history lists finished runs and filters them in the URL", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockAutomations(page);
+    const requests = await mockAutomationRuns(page);
+    await page.goto("/automations?tab=runs");
+    const rows = page.getByRole("table", { name: "Exécutions terminées" }).getByRole("row");
+    await expect(rows).toHaveCount(5);
+    await expect(rows.nth(1)).toContainText("Rapprochement des alertes");
+    await expect(rows.nth(1)).toContainText("340 ms");
+    await expect(rows.nth(2)).toContainText("1,8 s");
+    expect(await seriousViolations(page)).toEqual([]);
+
+    const history = page.getByRole("region", { name: "Historique des exécutions" });
+    await history.getByLabel("Résultat").selectOption("failure");
+    await expect(page).toHaveURL(/outcome=failure/);
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1)).toContainText("Provider timed out after 60 s");
+    expect(requests.at(-1)!.searchParams.get("outcome")).toBe("failure");
+
+    await history.getByLabel("Tâche").selectOption("alerts.reconcile");
+    await expect(page).toHaveURL(/runKey=alerts\.reconcile/);
+    await expect(page.getByText("Aucune exécution ne correspond à ces filtres.")).toBeVisible();
+    await history.getByLabel("Résultat").selectOption("");
+    await expect(rows).toHaveCount(3);
+  });
+
+  test("older runs load page by page, from the oldest one shown", async ({ page }) => {
+    await mockApi(page, { admin: true });
+    await mockAutomations(page);
+    const template = automationRuns()[0]!;
+    const now = Date.now();
+    const all = Array.from({ length: 52 }, (_, i) => ({
+      ...template,
+      id: `a0000002-0000-4000-8000-${String(999 - i).padStart(12, "0")}`,
+      // The last row of page one and the first of page two share a timestamp.
+      startedAt: new Date(now - (i === 50 ? i : i + 1) * 300_000).toISOString(),
+    }));
+    const requests = await mockAutomationRuns(page, all);
+    await page.goto("/automations?tab=runs");
+    const rows = page.getByRole("table", { name: "Exécutions terminées" }).getByRole("row");
+    await expect(rows).toHaveCount(51);
+    await page.getByRole("button", { name: "Afficher les exécutions plus anciennes" }).click();
+    await expect(rows).toHaveCount(53);
+    expect(requests.at(-1)!.searchParams.get("before")).toBe(all[49]!.startedAt);
+    expect(requests.at(-1)!.searchParams.get("beforeId")).toBe(all[49]!.id);
   });
 
   test("has no serious accessibility violation, in light and dark", async ({ page }) => {

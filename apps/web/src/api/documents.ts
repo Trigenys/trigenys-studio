@@ -8,6 +8,8 @@ export type LibraryDocument = components["schemas"]["Document"];
 export type DocumentDetail = components["schemas"]["DocumentDetail"];
 export type DocumentVersion = components["schemas"]["DocumentVersion"];
 export type DocumentCategory = LibraryDocument["category"];
+export type DocumentStatus = NonNullable<LibraryDocument["status"]>;
+export type DocumentUpdate = components["schemas"]["UpdateDocument"];
 export type DirectoryMember = components["schemas"]["DirectoryMember"];
 
 export const DOCUMENT_CATEGORIES: Record<DocumentCategory, string> = {
@@ -18,6 +20,15 @@ export const DOCUMENT_CATEGORIES: Record<DocumentCategory, string> = {
   other: "Autres",
 };
 
+export const DOCUMENT_STATUSES: Record<DocumentStatus, string> = {
+  draft: "Brouillon",
+  in_review: "En revue",
+  approved: "Approuvé",
+  obsolete: "Obsolète",
+};
+
+/** Longest reference the API accepts. */
+export const MAX_REFERENCE = 60;
 /** Largest file the API accepts, decoded. */
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 /** The server returns at most this many documents per query. */
@@ -64,11 +75,11 @@ export async function toUploadFile(file: File): Promise<UploadFile> {
   return { filename: file.name, mime, base64: dataUrl.slice(dataUrl.indexOf(",") + 1) };
 }
 
-export type DocumentFilters = { scope: "all" | "organisation" | { productId: string }; q: string };
+export type DocumentFilters = { scope: "all" | "organisation" | { productId: string }; q: string; status: DocumentStatus | null };
 
 export const documentKeys = {
   all: ["documents"] as const,
-  list: (f: DocumentFilters) => ["documents", "list", typeof f.scope === "string" ? f.scope : f.scope.productId, f.q] as const,
+  list: (f: DocumentFilters) => ["documents", "list", typeof f.scope === "string" ? f.scope : f.scope.productId, f.q, f.status] as const,
   detail: (id: string) => ["documents", "detail", id] as const,
 };
 
@@ -76,7 +87,8 @@ export function useDocuments(filters: DocumentFilters) {
   return useQuery<LibraryDocument[], ApiError>({
     queryKey: documentKeys.list(filters),
     queryFn: async () => {
-      const query: { limit: number; q?: string; organisation?: "true"; productId?: string } = { limit: DOCUMENT_PAGE };
+      const query: { limit: number; q?: string; organisation?: "true"; productId?: string; status?: DocumentStatus } = { limit: DOCUMENT_PAGE };
+      if (filters.status) query.status = filters.status;
       if (filters.q.length >= 2) query.q = filters.q;
       if (filters.scope === "organisation") query.organisation = "true";
       else if (typeof filters.scope === "object") query.productId = filters.scope.productId;
@@ -94,13 +106,32 @@ export function useDocument(id: string | null) {
   });
 }
 
-export type CreateDocument = { productId: string | null; title: string; category: DocumentCategory; file: UploadFile };
+export type CreateDocument = {
+  productId: string | null;
+  title: string;
+  category: DocumentCategory;
+  status?: DocumentStatus;
+  reference?: string;
+  file: UploadFile;
+};
 
 /** `key` is kept by the form for one attempt, so a retried submit replays rather than duplicates. */
 export function useCreateDocument() {
   const qc = useQueryClient();
   return useMutation<DocumentDetail, ApiError, { body: CreateDocument; key: string }>({
     mutationFn: async ({ body, key }) => unwrap(await api.POST("/documents", { body, headers: { "idempotency-key": key } })),
+    onSuccess: (doc) => {
+      qc.setQueryData(documentKeys.detail(doc.id), doc);
+      void qc.invalidateQueries({ queryKey: [...documentKeys.all, "list"] });
+    },
+  });
+}
+
+/** Only the fields that changed are sent; `null` clears the status or the reference. */
+export function useUpdateDocument(id: string) {
+  const qc = useQueryClient();
+  return useMutation<DocumentDetail, ApiError, DocumentUpdate>({
+    mutationFn: async (body) => unwrap(await api.PATCH("/documents/{id}", { params: { path: { id } }, body })),
     onSuccess: (doc) => {
       qc.setQueryData(documentKeys.detail(doc.id), doc);
       void qc.invalidateQueries({ queryKey: [...documentKeys.all, "list"] });

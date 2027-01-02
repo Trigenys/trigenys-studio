@@ -1,5 +1,7 @@
 import { Link, useParams } from "react-router";
-import { CRM_STAGES, FINANCE, OPPORTUNITIES, TENDERS, formatXaf, type Opportunity, type ProductMargin, type Tender } from "../api/demo";
+import { CRM_STAGES, FINANCE, OPPORTUNITIES, TENDERS, formatXaf, type Opportunity, type ProductMargin } from "../api/demo";
+import { StageSteps } from "../components/StageSteps";
+import { TenderTable } from "../components/TenderTable";
 import { DemoBadge, KpiGrid, UrlTabs, formatDay, orMissing } from "../components/DemoKit";
 import { DataTable, EmptyState, KeyValueList, PageHeader, Panel, StatusBadge, type BadgeTone, type DataColumn } from "../components/ui";
 
@@ -11,13 +13,10 @@ const QUOTE_STATUS: Record<Opportunity["quotes"][number]["status"], { label: str
   sent: { label: "Envoyé", tone: "accent" },
   signed: { label: "Signé", tone: "success" },
 };
-const TENDER_STATUS: Record<Tender["status"], { label: string; tone: BadgeTone }> = {
-  watching: { label: "En veille", tone: "neutral" },
-  preparing: { label: "Réponse en préparation", tone: "warn" },
-  submitted: { label: "Offre déposée", tone: "success" },
-};
 
 const sum = (amounts: readonly (number | null)[]) => amounts.reduce<number>((total, a) => total + (a ?? 0), 0);
+/** Amount × probability, or null while one of them is unknown. */
+const weighted = (o: Opportunity) => (o.amountXaf != null && o.probabilityPct != null ? Math.round((o.amountXaf * o.probabilityPct) / 100) : null);
 
 function Pipeline() {
   return (
@@ -32,6 +31,9 @@ function Pipeline() {
               <span className="crm-col-count">{cards.length}</span>
             </header>
             <p className="crm-col-total">{known.length ? formatXaf(sum(known.map((o) => o.amountXaf))) : "Montant non renseigné"}</p>
+            <p className="crm-col-weighted">
+              Pondéré : {cards.some((o) => weighted(o) != null) ? formatXaf(sum(cards.map(weighted))) : "non renseigné"}
+            </p>
             <ul className="crm-cards">
               {cards.map((o) => (
                 <li key={o.id}>
@@ -56,15 +58,6 @@ function Pipeline() {
   );
 }
 
-const TENDER_COLUMNS: readonly DataColumn<Tender>[] = [
-  { id: "id", header: "Référence", sortValue: (t) => t.id, render: (t) => <span className="demo-mono">{t.id}</span> },
-  { id: "title", header: "Objet", sortValue: (t) => t.title, render: (t) => t.title },
-  { id: "buyer", header: "Acheteur", sortValue: (t) => t.buyer, render: (t) => t.buyer },
-  { id: "deadline", header: "Date limite", sortValue: (t) => t.deadline, render: (t) => formatDay(t.deadline) },
-  { id: "amount", header: "Montant estimé", numeric: true, sortValue: (t) => t.amountXaf ?? -1, render: (t) => orMissing(formatXaf(t.amountXaf)) },
-  { id: "status", header: "Statut", render: (t) => <StatusBadge tone={TENDER_STATUS[t.status].tone}>{TENDER_STATUS[t.status].label}</StatusBadge> },
-];
-
 type QuoteRow = Opportunity["quotes"][number] & { account: string; opportunityId: string };
 const QUOTE_COLUMNS: readonly DataColumn<QuoteRow>[] = [
   { id: "id", header: "Référence", sortValue: (q) => q.id, render: (q) => <span className="demo-mono">{q.id}</span> },
@@ -87,7 +80,7 @@ export function CrmPage() {
             id: "tenders",
             label: "Appels d'offres",
             badge: TENDERS.length,
-            content: <DataTable ariaLabel="Appels d'offres" columns={TENDER_COLUMNS} rows={TENDERS} rowKey={(t) => t.id} stackable />,
+            content: <TenderTable />,
           },
           {
             id: "quotes",
@@ -124,10 +117,12 @@ export function OpportunityPage() {
         items={[
           { label: "Montant", value: formatXaf(o.amountXaf) },
           { label: "Probabilité", value: o.probabilityPct == null ? null : `${o.probabilityPct} %` },
+          { label: "Échéance", value: formatDay(o.deadline) },
           { label: "Phase", value: STAGE_LABEL[o.stage] },
           { label: "Sync portail marchés", value: null },
         ]}
       />
+      <StageSteps label="Phase de l'opportunité" stages={CRM_STAGES} current={o.stage} />
       <UrlTabs
         ariaLabel="Détail de l'opportunité"
         tabs={[
@@ -135,20 +130,47 @@ export function OpportunityPage() {
             id: "summary",
             label: "Synthèse",
             content: (
-              <Panel title="Fiche">
-                <KeyValueList
-                  items={[
-                    { label: "Compte", value: o.account },
-                    { label: "Produit", value: o.product },
-                    { label: "Responsable", value: o.owner.name },
-                    { label: "Référence", value: o.reference },
-                    {
-                      label: "Montant pondéré",
-                      value: o.amountXaf != null && o.probabilityPct != null ? formatXaf(Math.round((o.amountXaf * o.probabilityPct) / 100)) : null,
-                    },
-                  ]}
-                />
-              </Panel>
+              <div className="demo-two">
+                <Panel title="Fiche">
+                  <KeyValueList
+                    items={[
+                      { label: "Compte", value: o.account },
+                      { label: "Produit", value: o.product },
+                      { label: "Responsable", value: o.owner.name },
+                      { label: "Référence", value: o.reference },
+                      {
+                        label: "Montant pondéré",
+                        value: formatXaf(weighted(o)),
+                      },
+                    ]}
+                  />
+                </Panel>
+                <div className="demo-stack">
+                  <Panel title="Acheteur & contact">
+                    <KeyValueList
+                      items={[
+                        { label: "Organisation", value: o.account },
+                        { label: "Contact", value: o.contact?.name ?? null },
+                        { label: "Fonction", value: o.contact?.role ?? null },
+                      ]}
+                    />
+                  </Panel>
+                  <Panel title="Composants" meta={o.components.length}>
+                    {o.components.length ? (
+                      <KeyValueList items={o.components.map((c) => ({ label: c.name, value: c.role }))} />
+                    ) : (
+                      <p className="muted">Périmètre à cadrer.</p>
+                    )}
+                  </Panel>
+                  <Panel title="Équipe" meta={o.team.length}>
+                    {o.team.length ? (
+                      <KeyValueList items={o.team.map((p) => ({ label: p.name, value: p.role }))} />
+                    ) : (
+                      <p className="muted">Aucun rôle attribué.</p>
+                    )}
+                  </Panel>
+                </div>
+              </div>
             ),
           },
           {
@@ -156,13 +178,18 @@ export function OpportunityPage() {
             label: "Devis & Flux",
             badge: o.quotes.length,
             content: o.quotes.length ? (
-              <DataTable
-                ariaLabel="Devis de l'opportunité"
-                columns={QUOTE_COLUMNS.filter((c) => c.id !== "account")}
-                rows={o.quotes.map((q) => ({ ...q, account: o.account, opportunityId: o.id }))}
-                rowKey={(q) => q.id}
-                stackable
-              />
+              <>
+                <DataTable
+                  ariaLabel="Devis de l'opportunité"
+                  columns={QUOTE_COLUMNS.filter((c) => c.id !== "account")}
+                  rows={o.quotes.map((q) => ({ ...q, account: o.account, opportunityId: o.id }))}
+                  rowKey={(q) => q.id}
+                  stackable
+                />
+                <p className="demo-foot">
+                  <strong>Total des devis : {formatXaf(sum(o.quotes.map((q) => q.amountXaf)))}</strong>
+                </p>
+              </>
             ) : (
               <EmptyState title="Aucun devis" description="Les devis émis pour ce compte apparaîtront ici." />
             ),

@@ -225,6 +225,6 @@ export function resolveRouteContext(pathname: string): {
   return {
     domainId: domain.id,
     domainLabel: domain.label,
-    pageLabel: VIEW_TITLES[pathname] ?? (pathname.startsWith("/crm/") ? "Opportunité" : undefined) ?? item?.label ?? (domain === editorial ? "Ma journée" : domain.label),
+    pageLabel: VIEW_TITLES[pathname] ?? (pathname.startsWith("/crm/") ? "Opportunité" : pathname.startsWith("/rnd/") ? "Dossier R&D" : undefined) ?? item?.label ?? (domain === editorial ? "Ma journée" : domain.label),
   };
 }

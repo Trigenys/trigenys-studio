@@ -86,10 +86,11 @@ export const ACTION_FAMILIES: readonly { prefix: string; label: string }[] = [
 ];
 
 // What each connector does for Studio. An unknown kind still shows, by its id.
-export const CONNECTORS: Record<string, { label: string; role: string }> = {
+export const CONNECTORS: Record<string, { label: string; role: string; brand?: string }> = {
   publisher: {
     label: "Publication sociale",
     role: "Planifie et publie les posts approuvés (Buffer).",
+    brand: "buffer",
   },
   cms: {
     label: "CMS Insight",
@@ -114,6 +115,7 @@ export const CONNECTORS: Record<string, { label: string; role: string }> = {
   whatsapp: {
     label: "WhatsApp (Notify)",
     role: "Diffuse les annonces aux groupes de l'équipe.",
+    brand: "whatsapp",
   },
   media: {
     label: "Stockage des médias",
@@ -149,4 +151,12 @@ export function auditCsv(events: readonly AuditEvent[]): string {
     e.details ? JSON.stringify(e.details) : "",
   ]);
   return [header, ...rows].map((r) => r.map(csvCell).join(";")).join("\r\n");
+}
+
+/** Readable by any signed-in role. */
+export function useAccessPolicies() {
+  return useQuery<components["schemas"]["AccessPolicy"][], ApiError>({
+    queryKey: ["access", "policies"],
+    queryFn: async () => unwrap(await api.GET("/access/policies")),
+  });
 }

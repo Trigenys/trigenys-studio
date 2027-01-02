@@ -5,7 +5,8 @@ import { usePreferences } from "../../theme/preferences";
 import { Drawer } from "../ui/Drawer";
 import { StatusBadge } from "../ui/StatusBadge";
 import { Kbd } from "../ui/Typography";
-import { resolveRouteContext } from "./nav-config";
+import { getAuthorizedDomains, resolveRouteContext } from "./nav-config";
+import { allowedShortcuts } from "./recent-pages";
 
 function useIsCompactInspector() {
   const [compact, setCompact] = useState(() =>
@@ -43,6 +44,9 @@ export function InspectorPanel({
   const ctx = resolveRouteContext(pathname);
   const activeProduct = new URLSearchParams(search).get("product");
 
+  const [, section, recordId] = pathname.split("/");
+  const openRecord = section && recordId && pathname !== "/tasks/new" ? decodeURIComponent(recordId) : null;
+  const shortcuts = allowedShortcuts(getAuthorizedDomains(me));
   const roles = Array.from(new Set(me.grants.map((g) => g.role)));
 
   return (
@@ -61,6 +65,12 @@ export function InspectorPanel({
           <span>Périmètre</span>
           <strong className="ds-mono">{activeProduct ?? "Tous les produits"}</strong>
         </div>
+        {openRecord ? (
+          <div className="inspector-kv">
+            <span>Élément ouvert</span>
+            <strong className="ds-mono inspector-record">{openRecord}</strong>
+          </div>
+        ) : null}
       </div>
 
       <div className="inspector-section">
@@ -163,6 +173,14 @@ export function InspectorPanel({
           <span>Inspecteur</span>
           <Kbd>]</Kbd>
         </div>
+        {shortcuts.map((s) => (
+          <div key={s.key} className="inspector-kv">
+            <span>{s.label}</span>
+            <span>
+              <Kbd>G</Kbd> <Kbd>{s.key.toUpperCase()}</Kbd>
+            </span>
+          </div>
+        ))}
       </div>
     </Drawer>
   );

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useCreateTask, useProducts } from "../api/queries";
 import { ErrorState, Loading } from "../components/States";
+import { TaskClassificationFields, readClassification, taskError } from "../components/TaskClassificationFields";
 import { fromLocalInput } from "../components/dates";
 import { TASK_TYPES, canWrite } from "../views";
 
@@ -25,6 +26,7 @@ export function NewTaskPage({ me }: { me: Me }) {
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const extra = readClassification(f);
     create.mutate(
       {
         productId: String(f.get("productId")),
@@ -34,6 +36,9 @@ export function NewTaskPage({ me }: { me: Me }) {
         priority: Number(f.get("priority") ?? 0),
         dueAt: fromLocalInput(String(f.get("dueAt") ?? "")),
         assigneeId: assignMe ? me.userId : null,
+        ...(extra.seriesKey ? { seriesKey: extra.seriesKey } : {}),
+        ...(extra.language ? { language: extra.language } : {}),
+        ...(extra.reviewerId ? { reviewerId: extra.reviewerId } : {}),
       },
       { onSuccess: (t) => navigate(`/tasks/${t.id}`) },
     );
@@ -55,7 +60,7 @@ export function NewTaskPage({ me }: { me: Me }) {
         </p>
       ) : (
         <form className="card stack" onSubmit={submit} aria-busy={create.isPending}>
-          {create.isError ? <ErrorState error={create.error} /> : null}
+          {create.isError ? <ErrorState error={taskError(create.error)} /> : null}
           <div className="form-row">
             <div className="stack">
               <label htmlFor="productId">Produit</label>
@@ -91,6 +96,8 @@ export function NewTaskPage({ me }: { me: Me }) {
               <input id="priority" name="priority" type="number" min={0} max={3} defaultValue={0} />
             </div>
           </div>
+          {/* Series and reviewers belong to a product: start over when it changes. */}
+          <TaskClassificationFields key={selected} idPrefix="new" productId={selected} />
           <label className="check">
             <input type="checkbox" checked={assignMe} onChange={(e) => setAssignMe(e.target.checked)} /> Me l'assigner
           </label>

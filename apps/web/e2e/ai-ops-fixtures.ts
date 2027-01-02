@@ -186,11 +186,74 @@ export async function mockAiOps(page: Page, { status = 200, empty = false }: { s
   };
 }
 
-/** Admin only: registered after mockApi({ admin: true }) so it wins over the empty default. */
+/**
+ * Admin only: registered after mockApi({ admin: true }) so it wins over the empty default.
+ * Pause, resume and run behave like the Worker's; returns the commands received.
+ */
 export async function mockAutomations(page: Page, jobs: Automation[] = automations) {
-  await page.route(/\/automations$/, (route) =>
-    route.request().resourceType() === "document"
-      ? route.continue()
-      : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(jobs) }),
-  );
+  const state = jobs.map((job) => ({ ...job }));
+  const calls: { key: string; action: string; body: unknown; idempotencyKey: string | undefined }[] = [];
+  const json = (route: Route, status: number, body: unknown) =>
+    route.fulfill({ status, contentType: status >= 400 ? "application/problem+json" : "application/json", body: JSON.stringify(body) });
+  const problem = (route: Route, status: number, title: string) => json(route, status, { type: "about:blank", title, status });
+  await page.route(/\/automations$/, (route) => (route.request().resourceType() === "document" ? route.continue() : json(route, 200, state)));
+  await page.route(/\/automations\/[^/]+\/(pause|resume|run)$/, (route) => {
+    const request = route.request();
+    const [, key, action] = /\/automations\/([^/]+)\/(pause|resume|run)$/.exec(new URL(request.url()).pathname)!;
+    const body = request.postDataJSON() as { reason?: string } | null;
+    calls.push({ key: key!, action: action!, body, idempotencyKey: request.headers()["idempotency-key"] });
+    const job = state.find((j) => j.key === key);
+    if (!job) return problem(route, 404, "Unknown automation");
+    const runsLocally = jobs.find((j) => j.key === key)!.runnable;
+    if (action === "run") {
+      if (!runsLocally) return problem(route, 422, "Not runnable on demand");
+      if (job.paused) return problem(route, 409, "Automation paused");
+      return json(route, 200, { key, report: {} });
+    }
+    if (action === "pause") job.paused ??= { at: ago(0), by: { id: "user-1", name: "Awa Ndiaye" }, reason: body?.reason ?? null };
+    else job.paused = null;
+    job.runnable = !job.paused && runsLocally;
+    return json(route, 200, job);
+  });
+  return calls;
+}
+
+type AutomationRun = components["schemas"]["AutomationRun"];
+
+function run(index: number, key: string, label: string, startedMinAgo: number, durationMs: number, error: string | null = null): AutomationRun {
+  const startedAt = ago(startedMinAgo * MIN);
+  return {
+    id: `a0000001-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    key,
+    label,
+    startedAt,
+    finishedAt: new Date(Date.parse(startedAt) + durationMs).toISOString(),
+    durationMs,
+    outcome: error === null ? "success" : "failure",
+    error,
+  };
+}
+
+/** Newest first, like the Worker returns them: three jobs, one failure. */
+export const automationRuns = (): AutomationRun[] => [
+  run(1, "alerts.reconcile", "Alerts reconcile", 2, 340),
+  run(2, "publishing.dispatch", "Publishing queue", 6, 1_820),
+  run(3, "alerts.reconcile", "Alerts reconcile", 7, 290),
+  run(4, "metrics.refresh", "Verified metrics", 40, 61_000, "Provider timed out after 60 s"),
+];
+
+/** Applies the key, outcome, (before, beforeId) and limit filters; returns the requested URLs. */
+export async function mockAutomationRuns(page: Page, runs: AutomationRun[] = automationRuns()) {
+  const requests: URL[] = [];
+  await page.route(/\/automations\/runs(\?.*)?$/, (route) => {
+    if (route.request().resourceType() === "document") return route.continue();
+    const url = new URL(route.request().url());
+    requests.push(url);
+    const { key, outcome, before, beforeId, limit } = Object.fromEntries(url.searchParams);
+    const rows = runs
+      .filter((r) => (!key || r.key === key) && (!outcome || r.outcome === outcome) && (!before || r.startedAt < before || (!!beforeId && r.startedAt === before && r.id < beforeId)))
+      .slice(0, Number(limit ?? 50));
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) });
+  });
+  return requests;
 }

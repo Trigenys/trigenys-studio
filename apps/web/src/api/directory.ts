@@ -10,6 +10,14 @@ export type DirectoryMember = components["schemas"]["DirectoryMember"];
 export type DirectoryGrant = DirectoryMember["grants"][number];
 export type DirectoryReport = components["schemas"]["DirectoryReport"];
 export type Role = RoleAssignment["role"];
+export type MemberProfile = components["schemas"]["UpdateDirectoryMember"];
+export type Presence = NonNullable<DirectoryMember["presence"]>;
+
+export const PRESENCES: readonly { id: Presence; label: string; tone: "success" | "warn" | "neutral" }[] = [
+  { id: "available", label: "Disponible", tone: "success" },
+  { id: "busy", label: "Occupé", tone: "warn" },
+  { id: "away", label: "Absent", tone: "neutral" },
+];
 
 export const ROLES: readonly { id: Role; label: string; plural: string; scope: string }[] = [
   { id: "admin", label: "Administrateur", plural: "Administrateurs", scope: "Gère les produits, les rôles et l'annuaire." },
@@ -18,6 +26,17 @@ export const ROLES: readonly { id: Role; label: string; plural: string; scope: s
 ];
 
 export const roleLabel = (role: Role) => ROLES.find((r) => r.id === role)?.label ?? role;
+
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("") || "?";
+
+export const scopeName = (productId: string | null, products: readonly { id: string; name: string }[]) =>
+  productId === null ? "Tous les produits" : (products.find((p) => p.id === productId)?.name ?? productId);
 
 const directoryKey = ["directory", "members"] as const;
 
@@ -49,6 +68,18 @@ export function useRevokeRole() {
     },
     // A 404 means someone else already withdrew it: the list is stale either way.
     onSettled: () => void qc.invalidateQueries({ queryKey: directoryKey }),
+  });
+}
+
+/** PATCH returns the whole member: it replaces its row without a refetch. */
+export function useUpdateMember() {
+  const qc = useQueryClient();
+  return useMutation<DirectoryMember, ApiError, { userId: string; body: MemberProfile }>({
+    mutationFn: async ({ userId, body }) => unwrap(await api.PATCH("/directory/members/{userId}", { params: { path: { userId } }, body })),
+    onSuccess: (member) => qc.setQueryData<DirectoryMember[]>(directoryKey, (list) => list?.map((m) => (m.userId === member.userId ? member : m))),
+    onError: (e) => {
+      if (e.status === 404) void qc.invalidateQueries({ queryKey: directoryKey });
+    },
   });
 }
 

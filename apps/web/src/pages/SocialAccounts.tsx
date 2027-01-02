@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/BrandLogo";
 import type { CreateSocialAccount, Me, SocialAccount } from "@trigenys/studio-contracts";
 import { useState } from "react";
 import { Link, Navigate } from "react-router";
@@ -70,9 +71,9 @@ function ProductAccounts({ productId }: { productId: string }) {
                     {a.handle} <span className="muted">· {a.displayName}</span>
                   </p>
                   <p className="task-meta">
-                    <span className="chip">{a.channel}</span>
+                    <span className="chip"><BrandLogo brand={a.channel} size={14} />{a.channel}</span>
                     <span>
-                      {a.provider} · {a.externalRef}
+                      <BrandLogo brand={a.provider} size={14} />{a.provider} · {a.externalRef}
                     </span>
                     <span className={`chip ${a.active ? "kit-status-approved" : ""}`}>{a.active ? "actif" : "inactif"}</span>
                   </p>
@@ -136,7 +137,7 @@ function AccountForm({ productId }: { productId: string }) {
       {create.isError ? <ErrorState error={create.error} /> : null}
       <div className="form-row">
         <div className="stack">
-          <label htmlFor="account-channel">Réseau</label>
+          <label htmlFor="account-channel"><BrandLogo brand={form.channel} size={16} />Réseau</label>
           <select id="account-channel" value={form.channel} onChange={(e) => set("channel", e.target.value as SocialAccount["channel"])}>
             {CHANNELS.map((c) => (
               <option key={c} value={c}>
@@ -146,7 +147,7 @@ function AccountForm({ productId }: { productId: string }) {
           </select>
         </div>
         <div className="stack">
-          <label htmlFor="account-provider">Fournisseur</label>
+          <label htmlFor="account-provider"><BrandLogo brand={form.provider} size={16} />Fournisseur</label>
           <select id="account-provider" value={form.provider} onChange={(e) => set("provider", e.target.value as SocialAccount["provider"])}>
             {PROVIDERS.map((p) => (
               <option key={p} value={p}>

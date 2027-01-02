@@ -171,3 +171,74 @@ test("member without grants receives guidance without links to restricted action
   await expect(section.getByText(/Aucun rôle attribué/)).toBeVisible();
   await expect(section.getByRole("link")).toHaveCount(0);
 });
+
+const favoritesCard = (page: Page) => page.getByRole("region", { name: "Produits favoris" });
+
+function favoriteWrites(page: Page) {
+  const sent: unknown[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PUT" && r.url().endsWith("/me/favorites")) sent.push(r.postDataJSON());
+  });
+  return sent;
+}
+
+test("favourite products are saved in order and lead the scope selector", async ({ page }) => {
+  await mockApi(page);
+  const sent = favoriteWrites(page);
+  await page.goto("/settings");
+  const card = favoritesCard(page);
+  const saved = card.getByRole("status");
+
+  // The box follows the saved list, a moment after the click: check() would read it too early.
+  await card.getByRole("checkbox", { name: "Précis Translator" }).click();
+  await expect(card.getByRole("checkbox", { name: "Précis Translator" })).toBeChecked();
+  await expect(saved).toHaveText("Favoris enregistrés.");
+  await card.getByRole("checkbox", { name: "Atelier Maître" }).click();
+  await expect(card.getByRole("checkbox", { name: "Atelier Maître" })).toBeChecked();
+  await expect(card.getByRole("button", { name: "Monter Atelier Maître" })).toBeEnabled();
+  await card.getByRole("button", { name: "Monter Atelier Maître" }).click();
+  await expect(card.getByRole("listitem").first()).toContainText("Atelier Maître");
+  await expect.poll(() => sent).toEqual([
+    { productIds: ["precis"] },
+    { productIds: ["precis", "atelier"] },
+    { productIds: ["atelier", "precis"] },
+  ]);
+  expect(await seriousViolations(page)).toEqual([]);
+
+  // The selector is in the page on narrow screens and in the top bar otherwise.
+  await page.goto("/today");
+  const scope = page.getByRole("combobox", { name: "Périmètre actif" });
+  await expect(scope.locator('optgroup[label="Favoris"] option')).toHaveText(["Atelier Maître", "Précis Translator"]);
+  await expect(scope.locator('optgroup[label="Autres produits"] option')).toHaveText(["Trigenys Insight"]);
+  expect(await seriousViolations(page)).toEqual([]);
+
+  await page.goto("/settings");
+  await expect(card.getByRole("checkbox", { name: "Atelier Maître" })).toBeChecked();
+  await card.getByRole("checkbox", { name: "Atelier Maître" }).click();
+  await expect(card.getByRole("checkbox", { name: "Atelier Maître" })).not.toBeChecked();
+  await expect(saved).toHaveText("Favoris enregistrés.");
+  expect(sent.at(-1)).toEqual({ productIds: ["precis"] });
+  await expect(card.getByRole("listitem").first()).toContainText("Précis Translator");
+});
+
+test("a refused favourite is explained and the server list comes back", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/me/favorites", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({ status: 422, contentType: "application/problem+json", json: { type: "about:blank", title: "Unknown product", status: 422 } })
+      : route.fallback(),
+  );
+  await page.goto("/settings");
+  const card = favoritesCard(page);
+  await card.getByRole("checkbox", { name: "Trigenys Insight" }).click();
+  await expect(card.getByRole("alert")).toContainText("vos accès ont peut-être changé");
+  await expect(card.getByRole("checkbox", { name: "Trigenys Insight" })).not.toBeChecked();
+});
+
+test("only products covered by a grant can be favourites", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/me", (route) => route.fulfill({ json: { ...me, grants: [{ role: "operator", productId: "insight" }] } }));
+  await page.goto("/settings");
+  await expect(favoritesCard(page).getByRole("checkbox")).toHaveCount(1);
+  await expect(favoritesCard(page).getByRole("checkbox", { name: "Trigenys Insight" })).toBeVisible();
+});

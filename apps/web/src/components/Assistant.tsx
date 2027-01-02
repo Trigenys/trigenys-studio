@@ -1,3 +1,4 @@
+import { BrandLogo } from "./BrandLogo";
 import type { AiInteraction, AssistRequest, ContentVersion } from "@trigenys/studio-contracts";
 import { useState } from "react";
 import { useAcceptInteraction, useAssist, useDismissInteraction, useInteractions } from "../api/queries";
@@ -71,7 +72,7 @@ export function Assistant({ taskId, latestVersion, writer, frozen }: { taskId: s
               </select>
             </div>
             <div className="stack">
-              <label htmlFor="assist-channel">Destination</label>
+              <label htmlFor="assist-channel"><BrandLogo brand={channel} size={16} />Destination</label>
               <select id="assist-channel" value={channel} onChange={(e) => setChannel(e.target.value)}>
                 {CHANNELS.map((c) => (
                   <option key={c} value={c}>
@@ -104,7 +105,7 @@ export function Assistant({ taskId, latestVersion, writer, frozen }: { taskId: s
             return (
               <li key={i.id} data-status={i.status}>
                 <p>
-                  <strong>{ACTION_LABELS[i.action]}</strong> · {i.channel}
+                  <strong>{ACTION_LABELS[i.action]}</strong> · <BrandLogo brand={i.channel} size={14} />{i.channel}
                   <span className="muted">
                     {" "}
                     · {STATUS_LABELS[i.status]} · {i.model} · {dateFmt.format(new Date(i.createdAt))}

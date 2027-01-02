@@ -1,3 +1,4 @@
+import { BrandLogo } from "./BrandLogo";
 import { useState } from "react";
 import type { RoadmapSnapshot } from "@trigenys/studio-contracts";
 import "./project-planning.css";
@@ -38,7 +39,7 @@ export function EmpiricalPlanning({roadmap}:{roadmap:RoadmapSnapshot}){
   <h3 id="empirical-heading">Pilotage empirique — {roadmap.title}</h3>
   <p><strong>Référence de prévision · Calibration en cours</strong>{roadmap.syncStatus==="stale"?" · Dernier état connu, non actualisé":""}</p>
   <p className="muted">Observations arrêtées au {utc(p.asOf)} · base {p.sourceCommit.slice(0,8)} · synchronisation {roadmap.sourceCommit.slice(0,8)}.</p>
-  <p><a href={"https://github.com/"+roadmap.repository+"/blob/"+roadmap.sourceCommit+"/.appfactory/project-planning-empirical.json"} target="_blank" rel="noreferrer">Manifeste empirique GitHub</a></p>
+  <p><a href={"https://github.com/"+roadmap.repository+"/blob/"+roadmap.sourceCommit+"/.appfactory/project-planning-empirical.json"} target="_blank" rel="noreferrer"><BrandLogo brand="github" size={16} />Manifeste empirique GitHub</a></p>
   <div className="planning-kpis">
    <div><span>Lots de travail</span><strong>{p.packages.length}</strong></div>
    <div><span>Lots bloqués (déclarés)</span><strong>{blocked}</strong></div>

@@ -25,6 +25,10 @@
       "gates": ["web", "visual-qa"],
       "dependsOn": ["contracts"]
     },
+    "web-policy-copy": {
+      "paths": ["services/api/src/auth/rbac.ts"],
+      "gates": ["web"]
+    },
     "mobile": {
       "paths": ["apps/mobile/**"],
       "gates": ["mobile-android", "mobile-ios"],

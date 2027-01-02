@@ -1,3 +1,4 @@
+import { accessPolicies } from "./access-fixtures";
 import { createHash } from "node:crypto";
 import type { Page, Route } from "@playwright/test";
 import type {
@@ -7,6 +8,7 @@ import type {
   ContractObjective,
   EditorialReport,
   BrandKit,
+  components,
   CalendarEntry,
   Comment,
   ContentVersion,
@@ -331,10 +333,25 @@ export async function mockApi(
     sources: new Map<string, TaskSource[]>(),
     interactions: new Map<string, AiInteraction[]>(),
     products: products.map((p) => ({ ...p })),
+    favorites: [] as string[],
     objectives: [] as ContractObjective[],
     alerts: seedAlerts(),
     preferences: [] as NotificationPreference[],
     display: { timeZone: displayZone ?? null, currency: null } as { timeZone: string | null; currency: string | null },
+    organisation: {
+      legalName: null,
+      tradeName: null,
+      legalForm: null,
+      registrationNumber: null,
+      taxId: null,
+      address: null,
+      city: null,
+      country: null,
+      contactEmail: null,
+      contactPhone: null,
+      version: 0,
+      updatedAt: null,
+    } as components["schemas"]["Organisation"],
   };
   const find = (id: string | undefined) => store.tasks.find((x) => x.id === id);
   const detail = (t: Task) => detailOf(t, store.versions.get(t.id));
@@ -377,9 +394,15 @@ export async function mockApi(
   await page.route(/\/inbox(\?.*)?$/, (route) => {
     const items = store.alerts
       .filter((a) => a.state === "open")
-      .map((a) => ({ id: `alert:${a.id}`, kind: "alert" as const, priority: a.priority, title: a.title, detail: a.detail, productId: a.productId, taskId: a.taskId, at: a.firstSeenAt }));
-    return json(route, 200, { items, counts: items.length ? { alert: items.length } : {} });
+      .map((a) => ({ id: `alert:${a.id}`, kind: "alert" as const, priority: a.priority, title: a.title, detail: a.detail, productId: a.productId, taskId: a.taskId, at: a.firstSeenAt, read: false, readAt: null }));
+    return json(route, 200, { items, counts: items.length ? { alert: items.length } : {}, unread: items.length });
   });
+  await page.route(/\/inbox\/read-all(\?.*)?$/, (route) => json(route, 200, { marked: 0 }));
+  await page.route(/\/inbox\/[^/]+\/read$/, (route) => json(route, 200, {}));
+  // Screen 21: no approval waits and none was decided by default; e2e/inbox-fixtures.ts
+  // mockApprovals layers a queue on top.
+  await page.route(/\/approvals(\?.*)?$/, (route) => json(route, 200, []));
+  await page.route(/\/deliverables(\?.*)?$/, (route) => json(route, 200, []));
   // GET /search like the Worker: case-insensitive substring over the store,
   // grouped product, task, comment; specs needing more use e2e/search-fixtures.ts.
   await page.route(/\/search\?/, (route) => {
@@ -416,9 +439,39 @@ export async function mockApi(
       recent: [],
     });
   });
+  // Legal identity: a global admin writes it, one version at a time.
+  await page.route(/\/organisation$/, (route) => {
+    if (route.request().resourceType() === "document") return route.continue();
+    if (!signedIn) return json(route, 401, problem(401, "No valid session"));
+    if (route.request().method() === "PATCH") {
+      if (!admin) return json(route, 403, problem(403, "Not a global administrator"));
+      const { version, ...changes } = route.request().postDataJSON() as components["schemas"]["UpdateOrganisation"];
+      if (!Object.keys(changes).length) return json(route, 400, problem(400, "Nothing to change"));
+      if (version !== store.organisation.version) return json(route, 409, problem(409, "Version conflict"));
+      store.organisation = { ...store.organisation, ...changes, version: version + 1, updatedAt: stamp() };
+    }
+    return json(route, 200, store.organisation);
+  });
+  await page.route("**/access/policies", (route) => (signedIn ? json(route, 200, accessPolicies) : json(route, 401, problem(401, "No valid session"))));
   await page.route(/\/automations$/, (route) => (admin ? json(route, 200, []) : json(route, 403, problem(403, "Not a global administrator"))));
+  await page.route(/\/automations\/runs(\?.*)?$/, (route) => (admin ? json(route, 200, []) : json(route, 403, problem(403, "Not a global administrator"))));
   // /me/preferences mirrors the server: defaults applied, null restores them,
   // unknown zones or currencies are refused with 400.
+  // /me/favorites mirrors the server: the list is replaced whole, and unknown
+  // or unreadable products and duplicates are refused.
+  await page.route("**/me/favorites", (route) => {
+    if (route.request().resourceType() === "document") return route.continue();
+    if (!signedIn) return json(route, 401, problem(401, "No valid session"));
+    const global = whoami.grants.some((g) => g.productId === null);
+    const canRead = (id: string) => store.products.some((p) => p.id === id) && (global || whoami.grants.some((g) => g.productId === id));
+    if (route.request().method() === "PUT") {
+      const { productIds } = route.request().postDataJSON() as { productIds: string[] };
+      if (productIds.length > 100 || new Set(productIds).size !== productIds.length) return json(route, 400, problem(400, "Invalid list"));
+      if (productIds.some((id) => !canRead(id))) return json(route, 422, problem(422, "Unknown product"));
+      store.favorites = productIds;
+    }
+    return json(route, 200, { productIds: store.favorites.filter(canRead) });
+  });
   await page.route("**/me/preferences", (route) => {
     if (!signedIn) return json(route, 401, problem(401, "No valid session"));
     const defaults = { timeZone: "Africa/Douala", currency: "XAF" };
@@ -517,13 +570,18 @@ export async function mockApi(
     store.products.push(created);
     return json(route, 201, created);
   });
-  await page.route(/\/products\/[a-z0-9-]+\/assignees$/, (route) =>
+  await page.route(/\/products\/[a-z0-9-]+\/people$/, (route) =>
     json(route, 200, [
-      { id: "u-admin", name: "Admin", email: "admin@example.com", roles: ["admin"] },
-      { id: "u-operator", name: "Opératrice", email: "operatrice@example.com", roles: ["operator", "reviewer"] },
+      { id: "u-admin", name: "Admin", roles: ["admin"] },
+      { id: "u-operator", name: "Opératrice", roles: ["operator", "reviewer"] },
     ]),
   );
-
+  // Seasons of a product: the pickers only need one series with two seasons.
+  await page.route(/\/editorial-series\/[a-z0-9-]+(\?.*)?$/, (route) => {
+    const productId = new URL(route.request().url()).pathname.split("/").pop()!;
+    const head = { productId, seriesKey: "industry", seriesTitle: "Stratégies industrielles", timeZone: "Africa/Douala", version: 1, updatedAt: "2026-12-06T10:00:00Z" };
+    return json(route, 200, productId === "insight" ? [{ ...head, season: 2 }, { ...head, season: 1 }] : []);
+  });
 
   await page.route("**/tasks?**", (route) => {
     if (tasksStatus !== 200) return json(route, tasksStatus, problem(tasksStatus, "Service indisponible"));
@@ -543,6 +601,9 @@ export async function mockApi(
         priority: body.priority ?? 0,
         dueAt: body.dueAt ?? null,
         assigneeId: body.assigneeId ?? null,
+        seriesKey: body.seriesKey ?? null,
+        language: body.language ?? null,
+        reviewerId: body.reviewerId ?? null,
         state: "qualifying",
         createdBy: me.userId,
         createdAt: stamp(),
@@ -915,6 +976,7 @@ export async function mockApi(
     Object.assign(d, { version: d.version + 1, updatedAt: stamp() });
     return json(route, 200, d);
   });
+  const assigneeName = (id: string | null) => (!id ? null : id === me.userId ? me.name : ({ "u-admin": "Admin", "u-operator": "Opératrice" }[id] ?? null));
   await page.route(/\/calendar\?.*$/, (route) => {
     const q = new URL(route.request().url()).searchParams;
     const from = new Date(q.get("from")!);
@@ -937,12 +999,12 @@ export async function mockApi(
           lastError: d.lastError,
           permalink: d.permalink,
           assigneeId: t.assigneeId,
-          assigneeName: t.assigneeId === me.userId ? me.name : null,
+          assigneeName: assigneeName(t.assigneeId),
         };
       });
     const dueTasks = store.tasks
       .filter((t) => t.dueAt && inWindow(t.dueAt) && (!productId || t.productId === productId))
-      .map((t) => ({ id: t.id, title: t.title, productId: t.productId, state: t.state, dueAt: t.dueAt!, assigneeId: t.assigneeId, assigneeName: t.assigneeId === me.userId ? me.name : null }));
+      .map((t) => ({ id: t.id, title: t.title, productId: t.productId, state: t.state, dueAt: t.dueAt!, assigneeId: t.assigneeId, assigneeName: assigneeName(t.assigneeId) }));
     return json(route, 200, { from: from.toISOString(), to: to.toISOString(), deliveries: entries, dueTasks });
   });
 
@@ -1054,6 +1116,36 @@ export async function mockApi(
     return json(route, 200, body);
   });
 
+  // Rolling periods: registered after the monthly route so it takes this path.
+  await page.route("**/reports/editorial/rolling**", (route) => {
+    const url = new URL(route.request().url());
+    const days = Number(url.searchParams.get("days") ?? "30");
+    const productId = url.searchParams.get("productId");
+    if (![7, 30, 90].includes(days)) return json(route, 400, problem(400, "Unsupported period"));
+    if (productId && !store.products.some((p) => p.id === productId)) return json(route, 404, problem(404, "Unknown product"));
+    const scoped = store.products.filter((p) => !productId || p.id === productId);
+    const to = new Date();
+    const from = new Date(to.getTime() - days * 86_400_000);
+    const inWindow = (iso: string | null) => iso !== null && new Date(iso) >= from && new Date(iso) <= to;
+    const counts = new Map<string, EditorialReport["operational"]["tasks"][number]>();
+    for (const t of store.tasks.filter((t) => scoped.some((p) => p.id === t.productId) && inWindow(t.dueAt))) {
+      const key = `${t.productId}/${t.type}`;
+      const row = counts.get(key) ?? { productId: t.productId, type: t.type, due: 0, done: 0, late: 0 };
+      row.due += 1;
+      if (DONE.includes(t.state)) row.done += 1;
+      else if (t.state !== "rejected") row.late += 1;
+      counts.set(key, row);
+    }
+    const tasks = [...counts.values()];
+    const sum = (k: "due" | "done" | "late") => tasks.reduce((n, r) => n + r[k], 0);
+    return json(route, 200, {
+      window: { from: from.toISOString(), to: to.toISOString(), days },
+      totals: { due: sum("due"), done: sum("done"), late: sum("late"), articlesPublished: 0, sent: 0, failed: 0 },
+      operational: { tasks, publishedArticles: [], campaigns: [] },
+      products: scoped.map((p) => ({ id: p.id, name: p.name, seoMonitorUrl: p.seoMonitorUrl })),
+    });
+  });
+
   await page.route("**/reports/metrics/refresh", (route) => {
     if (!isAdmin()) return json(route, 403, problem(403, "Admins only"));
     if (!metricsConnected) {
@@ -1129,11 +1221,11 @@ export async function mockApi(
   };
   const library: StoredDoc[] = documents
     ? [
-        { id: "d0c00000-0000-4000-8000-000000000001", productId: null, title: "Charte de gouvernance des données", category: "legal", status: null, reference: null, createdAt: "2026-10-02T08:00:00.000Z", updatedAt: "2026-11-20T09:30:00.000Z",
+        { id: "d0c00000-0000-4000-8000-000000000001", productId: null, title: "Charte de gouvernance des données", category: "legal", status: "approved", reference: "TRG-JUR-001", createdAt: "2026-10-02T08:00:00.000Z", updatedAt: "2026-11-20T09:30:00.000Z",
           versions: [version(1, "charte-donnees-v1.pdf", "application/pdf", "%PDF-1.4 charte v1", "u-admin", "2026-10-02T08:00:00.000Z"), version(2, "charte-donnees-v2.pdf", "application/pdf", "%PDF-1.4 charte v2", "u-admin", "2026-11-20T09:30:00.000Z")] },
         { id: "d0c00000-0000-4000-8000-000000000002", productId: "insight", title: "Fiche produit Trigenys Insight", category: "product_sheet", status: null, reference: null, createdAt: "2026-11-02T10:00:00.000Z", updatedAt: "2026-12-01T15:00:00.000Z",
           versions: [version(1, "fiche-insight.md", "text/markdown", "# Insight\nv1", "u-operator", "2026-11-02T10:00:00.000Z"), version(2, "fiche-insight.md", "text/markdown", "# Insight\nv2", "u-editor", "2026-11-18T10:00:00.000Z"), version(3, "fiche-insight.md", "text/markdown", "# Insight\nv3", "u-operator", "2026-12-01T15:00:00.000Z")] },
-        { id: "d0c00000-0000-4000-8000-000000000003", productId: "insight", title: "Spécification connecteur SEO Monitor", category: "specification", status: null, reference: null, createdAt: "2026-11-10T09:00:00.000Z", updatedAt: "2026-11-10T09:00:00.000Z",
+        { id: "d0c00000-0000-4000-8000-000000000003", productId: "insight", title: "Spécification connecteur SEO Monitor", category: "specification", status: "draft", reference: null, createdAt: "2026-11-10T09:00:00.000Z", updatedAt: "2026-11-10T09:00:00.000Z",
           versions: [version(1, "spec-seo-monitor.txt", "text/plain", "Contrat SEO Monitor", "u-editor", "2026-11-10T09:00:00.000Z")] },
         { id: "d0c00000-0000-4000-8000-000000000004", productId: "precis", title: "Grille tarifaire Précis 2027", category: "financial", status: null, reference: null, createdAt: "2026-11-25T11:00:00.000Z", updatedAt: "2026-11-25T11:00:00.000Z",
           versions: [version(1, "tarifs-precis-2027.csv", "text/csv", "offre;prix\nPro;25000", "u-admin", "2026-11-25T11:00:00.000Z")] },
@@ -1163,19 +1255,21 @@ export async function mockApi(
         .filter((d) => readable(d.productId))
         .filter((d) => (q.get("organisation") ? d.productId === null : q.get("productId") ? d.productId === q.get("productId") : true))
         .filter((d) => !q.get("category") || d.category === q.get("category"))
-        .filter((d) => !term || d.title.toLowerCase().includes(term) || d.versions.some((v) => v.filename.toLowerCase().includes(term)))
+        .filter((d) => !q.get("status") || d.status === q.get("status"))
+        .filter((d) => !term || d.title.toLowerCase().includes(term) || (d.reference ?? "").toLowerCase().includes(term) || d.versions.some((v) => v.filename.toLowerCase().includes(term)))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         .slice(0, Number(q.get("limit") ?? 50));
       return json(route, 200, rows.map(docSummary));
     }
     const key = req.headers()["idempotency-key"];
     if (key && docReplays.has(key)) return json(route, docReplays.get(key)!.status, docReplays.get(key)!.body);
-    const body = req.postDataJSON() as { productId: string | null; title: string; category?: StoredDoc["category"]; file: { filename: string; mime: string; base64: string } };
+    const body = req.postDataJSON() as { productId: string | null; title: string; category?: StoredDoc["category"]; status?: StoredDoc["status"]; reference?: string; file: { filename: string; mime: string; base64: string } };
     if (!writable(body.productId)) return json(route, 403, problem(403, "Forbidden"));
     if (body.productId && !store.products.some((p) => p.id === body.productId)) return json(route, 404, problem(404, "Unknown product"));
     if (tooBig(body.file.base64)) return json(route, 413, problem(413, "File too large"));
+    if (body.reference && library.some((d) => d.reference === body.reference)) return json(route, 409, problem(409, "Reference already used"));
     const now = stamp();
-    const doc: StoredDoc = { id: uuid(), productId: body.productId, title: body.title, category: body.category ?? "other", status: null, reference: null, createdAt: now, updatedAt: now,
+    const doc: StoredDoc = { id: uuid(), productId: body.productId, title: body.title, category: body.category ?? "other", status: body.status ?? null, reference: body.reference ?? null, createdAt: now, updatedAt: now,
       versions: [{ n: 1, filename: body.file.filename, mime: body.file.mime, bytes: fromB64(body.file.base64).length, sha256: sha(body.file.base64), uploadedBy: whoami.userId, createdAt: now, base64: body.file.base64 }] };
     library.push(doc);
     const result = { status: 201, body: docDetail(doc) };
@@ -1186,6 +1280,12 @@ export async function mockApi(
     const id = docRoute(route.request().url()).at(-1);
     const d = library.find((x) => x.id === id);
     if (!d || !readable(d.productId)) return json(route, 404, problem(404, "Unknown document"));
+    if (route.request().method() === "PATCH") {
+      if (!writable(d.productId)) return json(route, 403, problem(403, "Forbidden"));
+      const body = route.request().postDataJSON() as Partial<Pick<StoredDoc, "title" | "category" | "status" | "reference">>;
+      if (body.reference && library.some((x) => x.id !== d.id && x.reference === body.reference)) return json(route, 409, problem(409, "Reference already used"));
+      Object.assign(d, body, { updatedAt: stamp() });
+    }
     return json(route, 200, docDetail(d));
   });
   await page.route(/\/documents\/[0-9a-f-]{36}\/versions$/, (route) => {
@@ -1218,7 +1318,7 @@ export async function mockApi(
   });
   await page.route("**/directory/members", (route) => {
     if (!whoami.grants.some((g) => g.role === "admin" && g.productId === null)) return json(route, 403, problem(403, "Forbidden"));
-    const member = (userId: string, name: string) => ({ userId, name, email: `${userId}@example.com`, image: null, createdAt: "2026-01-01T00:00:00.000Z", grants: [] });
+    const member = (userId: string, name: string) => ({ userId, name, email: `${userId}@example.com`, image: null, createdAt: "2026-01-01T00:00:00.000Z", title: null, city: null, presence: null, grants: [] });
     return json(route, 200, [member("u-admin", "Admin"), member("u-editor", "Rédactrice Insight"), member("u-operator", "Opératrice")]);
   });
 

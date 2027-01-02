@@ -162,4 +162,39 @@ test.describe("Administration · Équipe & rôles (screen 12)", () => {
     await expect(page.getByRole("dialog", { name: "Attribuer un rôle" })).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
   });
+
+  test("a member's post, city and presence are shown, searchable and editable field by field", async ({ page }) => {
+    await page.goto("/team");
+    await expect(card(page, "Tiffany Ngo")).toContainText("Responsable éditoriale · Douala");
+    await expect(card(page, "Tiffany Ngo")).toContainText("Disponible");
+    await page.getByLabel("Rechercher un membre").fill("douala");
+    await expect(grid(page).getByRole("heading")).toHaveText(["Tiffany Ngo"]);
+    await page.getByLabel("Rechercher un membre").fill("");
+
+    await card(page, "Tiffany Ngo").getByRole("button", { name: "Modifier le profil de Tiffany Ngo" }).click();
+    const dialog = page.getByRole("dialog", { name: "Profil de Tiffany Ngo" });
+    const save = dialog.getByRole("button", { name: "Enregistrer" });
+    await expect(save).toBeDisabled();
+    await dialog.getByLabel("Ville").fill("");
+    await dialog.getByLabel("Présence").selectOption("busy");
+    const sent = page.waitForRequest((r) => r.method() === "PATCH" && r.url().endsWith("/directory/members/u-tiffany"));
+    await save.click();
+    expect((await sent).postDataJSON()).toEqual({ city: null, presence: "busy" });
+    await expect(page.getByRole("status")).toHaveText("Profil de Tiffany Ngo enregistré.");
+    await expect(card(page, "Tiffany Ngo")).toContainText("Occupé");
+    await expect(card(page, "Tiffany Ngo")).not.toContainText("Douala");
+  });
+
+  test("a refused profile change keeps what was typed and says why", async ({ page }) => {
+    await page.route("**/directory/members/u-nadia", (route) =>
+      route.fulfill({ status: 403, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Forbidden", status: 403 }) }),
+    );
+    await page.goto("/team");
+    await card(page, "Nadia Eto").getByRole("button", { name: "Modifier le profil de Nadia Eto" }).click();
+    const dialog = page.getByRole("dialog", { name: "Profil de Nadia Eto" });
+    await dialog.getByLabel("Poste").fill("Stagiaire");
+    await dialog.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("Seule l'administration globale peut modifier ce profil.");
+    await expect(dialog.getByLabel("Poste")).toHaveValue("Stagiaire");
+  });
 });

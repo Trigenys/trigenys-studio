@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 // Adapt: lets e2e/api-mock.ts (written against Playwright's page.route) run inside the
 // browser by intercepting window.fetch. Same handlers, same fixtures as the e2e suite.
 type Outcome = { type: "fulfill"; init: FulfillInit } | { type: "continue" } | { type: "fallback" } | { type: "abort" };
-type FulfillInit = { status?: number; contentType?: string; headers?: Record<string, string>; body?: string | Uint8Array };
+type FulfillInit = { status?: number; contentType?: string; headers?: Record<string, string>; body?: string | Uint8Array; json?: unknown };
 type Handler = (route: FakeRoute) => unknown;
 type Matcher = string | RegExp;
 
@@ -85,7 +85,10 @@ export function createBrowserPage() {
       if (outcome.type === "continue") return realFetch(input, init);
       if (outcome.type === "abort") throw new TypeError("Failed to fetch");
       if (outcome.type === "fallback") return realFetch(input, init);
-      const { status = 200, contentType, headers = {}, body = "" } = outcome.init;
+      const { status = 200, headers = {}, json } = outcome.init;
+      // Playwright's `json` shorthand: the body and its content type in one field.
+      const body = json === undefined ? (outcome.init.body ?? "") : JSON.stringify(json);
+      const contentType = outcome.init.contentType ?? (json === undefined ? undefined : "application/json");
       const h = new Headers(headers);
       if (contentType) h.set("content-type", contentType);
       return new Response(NULL_BODY.has(status) ? null : (body as BodyInit), { status, headers: h });

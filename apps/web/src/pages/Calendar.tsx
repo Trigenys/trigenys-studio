@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/BrandLogo";
 import type { CalendarDueTask, CalendarEntry, Me } from "@trigenys/studio-contracts";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -96,10 +97,12 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
 /** ISO-8601 week number (weeks start on Monday, week 1 holds the first Thursday). */
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function CalendarPage({ me: _me }: { me: Me }) {
+export function CalendarPage({ me }: { me: Me }) {
   const products = useProducts();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const productId = params.get("product");
+  // "me", "none", or a user id. The calendar route has no such filter: it applies here.
+  const assignee = params.get("assignee") ?? "";
   const [mode, setMode] = useState<Mode>("week");
   const [cursor, setCursor] = useState(() => new Date());
 
@@ -112,10 +115,29 @@ export function CalendarPage({ me: _me }: { me: Me }) {
     setCursor(mode === "week" ? addDays(cursor, 7 * n) : new Date(cursor.getFullYear(), cursor.getMonth() + n, 1));
   const productNames = useMemo(() => new Map((products.data ?? []).map((p) => [p.id, p.name])), [products.data]);
 
-  const grouped = useMemo(
-    () => (calendar.data ? groupByDay(calendar.data.deliveries, calendar.data.dueTasks) : []),
-    [calendar.data],
+  const shown = useMemo(() => {
+    if (!calendar.data) return null;
+    const keep = (e: { assigneeId: string | null }) =>
+      !assignee || (assignee === "none" ? !e.assigneeId : e.assigneeId === (assignee === "me" ? me.userId : assignee));
+    return { deliveries: calendar.data.deliveries.filter(keep), dueTasks: calendar.data.dueTasks.filter(keep) };
+  }, [calendar.data, assignee, me.userId]);
+  const grouped = useMemo(() => (shown ? groupByDay(shown.deliveries, shown.dueTasks) : []), [shown]);
+  // People who hold something in the period shown, me excepted: "Moi" covers it.
+  const people = new Map(
+    [...(calendar.data?.deliveries ?? []), ...(calendar.data?.dueTasks ?? [])]
+      .filter((e) => e.assigneeId && e.assigneeId !== me.userId)
+      .map((e) => [e.assigneeId!, e.assigneeName ?? "Personne hors équipe"]),
   );
+  const pickAssignee = (value: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set("assignee", value);
+        else next.delete("assignee");
+        return next;
+      },
+      { replace: true },
+    );
   const period =
     mode === "week" ? `Semaine ${isoWeek(week)}` : capitalize(monthFmt.format(month));
   const range =
@@ -128,9 +150,9 @@ export function CalendarPage({ me: _me }: { me: Me }) {
         meta={
           <>
             <span className="ds-mono">{range}</span>
-            {calendar.data ? (
+            {shown ? (
               <span className="v3-chip">
-                {plural(calendar.data.deliveries.length, "publication", "publications")} · {plural(calendar.data.dueTasks.length, "échéance", "échéances")}
+                {plural(shown.deliveries.length, "publication", "publications")} · {plural(shown.dueTasks.length, "échéance", "échéances")}
               </span>
             ) : null}
           </>
@@ -143,6 +165,22 @@ export function CalendarPage({ me: _me }: { me: Me }) {
         actions={
           <>
             <ProductScope className="product-scope-inline" />
+            <span className="cal-assignee">
+              <label className="visually-hidden" htmlFor="cal-assignee">
+                Responsable
+              </label>
+              <select id="cal-assignee" className="product-scope-select" value={assignee} onChange={(e) => pickAssignee(e.target.value)}>
+                <option value="">Tous les responsables</option>
+                <option value="me">Moi</option>
+                <option value="none">Non assignée</option>
+                {[...people].map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+                {assignee && assignee !== "me" && assignee !== "none" && !people.has(assignee) ? <option value={assignee}>Responsable choisi (rien sur la période)</option> : null}
+              </select>
+            </span>
             <Link className="btn" to="/series">
               Séries éditoriales
             </Link>
@@ -184,6 +222,8 @@ export function CalendarPage({ me: _me }: { me: Me }) {
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+const whoLabel = (e: { assigneeId: string | null; assigneeName: string | null }) =>
+  e.assigneeId ? (e.assigneeName ?? "Personne hors équipe") : "Non assignée";
 
 type WeekItem = {
   key: string;
@@ -191,8 +231,10 @@ type WeekItem = {
   taskId: string;
   title: string;
   head: string;
+  channel?: string;
   status: string;
   productId: string;
+  who: string;
   tone?: "success" | "warn" | "danger" | "accent";
 };
 
@@ -228,8 +270,10 @@ function WeekBoard({ days, week, productNames }: { days: Day[]; week: Date; prod
             taskId: e.taskId,
             title: e.taskTitle,
             head: `${timeFmt.format(new Date(e.scheduledAt))} · ${CHANNEL_LABELS[e.channel] ?? e.channel}`,
+            channel: e.channel,
             status: `${capitalize(DELIVERY_LABELS[e.status] ?? e.status)} · ${e.accountHandle}`,
             productId: e.productId,
+            who: whoLabel(e),
             tone: DELIVERY_TONE[e.status],
           })),
           ...(day?.dueTasks ?? []).map((t) => ({
@@ -240,6 +284,7 @@ function WeekBoard({ days, week, productNames }: { days: Day[]; week: Date; prod
             head: `${timeFmt.format(new Date(t.dueAt))} · Échéance`,
             status: isLate(t, now) ? `En retard · ${STATE_LABELS[t.state]}` : STATE_LABELS[t.state],
             productId: t.productId,
+            who: whoLabel(t),
             tone: isLate(t, now) ? "danger" : STATE_TONE[t.state],
           })),
         ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -263,7 +308,7 @@ function WeekBoard({ days, week, productNames }: { days: Day[]; week: Date; prod
                   const product = productNames.get(i.productId) ?? i.productId;
                   return (
                     <li key={i.key} className="cal-card" data-tone={i.tone}>
-                      <span className="cal-card-head ds-mono">{i.head}</span>
+                      <span className="cal-card-head ds-mono">{i.channel ? <BrandLogo brand={i.channel} size={14} /> : null}{i.head}</span>
                       <Link to={`/tasks/${i.taskId}`} className="cal-card-title">
                         {i.title}
                       </Link>
@@ -271,6 +316,7 @@ function WeekBoard({ days, week, productNames }: { days: Day[]; week: Date; prod
                         <Avatar name={product} size="sm" />
                         <span className="ds-mono">{i.status}</span>
                       </span>
+                      <span className="cal-card-who muted">{i.who}</span>
                     </li>
                   );
                 })}
@@ -307,9 +353,9 @@ function MonthGrid({ month, days }: { month: Date; days: Day[] }) {
                 to={`/tasks/${e.taskId}`}
                 className="v3-cal-pill"
                 data-status={e.status}
-                title={`${timeFmt.format(new Date(e.scheduledAt))} · ${e.taskTitle} (${e.channel})`}
+                title={`${timeFmt.format(new Date(e.scheduledAt))} · ${e.taskTitle} (${e.channel}) · ${whoLabel(e)}`}
               >
-                {timeFmt.format(new Date(e.scheduledAt))} {e.taskTitle}
+                <BrandLogo brand={e.channel} size={14} />{timeFmt.format(new Date(e.scheduledAt))} {e.taskTitle}
               </Link>
             ))}
             {cell.dueTasks.map((t) => (
@@ -318,7 +364,7 @@ function MonthGrid({ month, days }: { month: Date; days: Day[] }) {
                 to={`/tasks/${t.id}`}
                 className="v3-cal-pill"
                 data-kind="due"
-                title={`Échéance · ${t.title} (${STATE_LABELS[t.state]})`}
+                title={`Échéance · ${t.title} (${STATE_LABELS[t.state]}) · ${whoLabel(t)}`}
               >
                 Éch. {t.title}
               </Link>
@@ -351,7 +397,7 @@ function Month({ days }: { days: Day[] }) {
                   <Link to={`/tasks/${e.taskId}`}>{e.taskTitle}</Link>
                   <span className="muted">
                     {" "}
-                    · {e.productId} · {e.accountHandle} ({e.channel})
+                    · {e.productId} · <BrandLogo brand={e.channel} size={14} />{e.accountHandle} ({e.channel}) · {whoLabel(e)}
                   </span>{" "}
                   <span className={`chip delivery-${e.status}`}>{DELIVERY_LABELS[e.status]}</span>
                   {e.lastError ? <span className="state-error-text"> : {e.lastError}</span> : null}
@@ -372,7 +418,10 @@ function Month({ days }: { days: Day[] }) {
               {day.dueTasks.map((t) => (
                 <li key={t.id} className="calendar-entry calendar-due">
                   <span className="muted">Échéance</span> <Link to={`/tasks/${t.id}`}>{t.title}</Link>
-                  <span className="muted"> · {t.productId}</span>{" "}
+                  <span className="muted">
+                    {" "}
+                    · {t.productId} · {whoLabel(t)}
+                  </span>{" "}
                   <span className={`chip chip-state state-${t.state}`}>{STATE_LABELS[t.state]}</span>
                 </li>
               ))}

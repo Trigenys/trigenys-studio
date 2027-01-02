@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mockApi, tasks } from "./api-mock";
+import { LOCKED, mockDeliverables } from "./deliverables-fixtures";
 
 async function seriousViolations(page: Page) {
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
@@ -63,15 +64,20 @@ test.describe("FE-04 — Executive Command Center", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
-  test("administrators also see deliverables and commerce, marked as demonstration data", async ({ page }) => {
+  test("administrators also see the deliverables to review, and commerce marked as demonstration data", async ({ page }) => {
     await mockApi(page, { admin: true });
     await mockOverview(page);
+    await mockDeliverables(page);
     await page.goto("/briefing");
     const commerce = page.getByRole("region", { name: "Commerce & trésorerie" });
     await expect(commerce.getByText("Données de démonstration")).toBeVisible();
     await expect(commerce.getByText("Non renseigné")).toHaveCount(2);
-    await page.getByRole("region", { name: "Livrables à valider" }).getByRole("link", { name: /LIV-031/ }).click();
-    await expect(page).toHaveURL(/\/deliverables\/LIV-031$/);
+    const toReview = page.getByRole("region", { name: "Livrables à valider" });
+    // Only those still in review, straight from the API: nothing marked as demonstration.
+    await expect(toReview.locator("dt").getByRole("link")).toHaveCount(2);
+    await expect(toReview.getByText("Données de démonstration")).toHaveCount(0);
+    await toReview.getByRole("link", { name: /Export chiffré des dossiers/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/deliverables/${LOCKED}$`));
   });
 
   test("a quiet day says nothing is blocking instead of showing empty alarms", async ({ page }) => {

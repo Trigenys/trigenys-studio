@@ -2,9 +2,10 @@ import type { Me } from "@trigenys/studio-contracts";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useProducts } from "../api/queries";
-import { useCreateEditorialSeason, useEditorialSeason, useEditorialSeasons, useMaterializeEditorialSeason, usePrepareEditorialReview, type EpisodeInput, type SeasonDetail, type SeasonScope } from "../api/editorial-series";
-import { EditorialDateInput } from "../components/EditorialDateInput";
+import { useCreateEditorialSeason, useEditorialSeason, useEditorialSeasons, useMaterializeEditorialSeason, usePrepareEditorialReview, type SeasonDetail, type SeasonScope } from "../api/editorial-series";
+import { AddEditorialEpisode } from "../components/AddEditorialEpisode";
 import { EditorialEpisodeActions } from "../components/EditorialEpisodeActions";
+import { emptyEpisode, EpisodeFields, episodeDatesSet } from "../components/EpisodeFields";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { PageHeader } from "../components/ui";
 import { ProductBadge } from "../components/ReportVisuals";
@@ -13,7 +14,6 @@ import { useMyPreferences } from "../api/me-preferences";
 
 const identity = (e: SeasonScope) => e.seriesKey + ":" + e.season;
 const same = (a: SeasonScope | null, b: SeasonScope) => a?.productId === b.productId && identity(a) === identity(b);
-const emptyEpisode = (): EpisodeInput => ({ key: "", title: "", brief: "", prepareAt: "", reviewBy: "", publishAt: "" });
 
 export function EditorialSeriesPage({ me }: { me: Me }) {
   const products = useProducts();
@@ -101,6 +101,11 @@ function SeasonView({ scope, season, writable }: { scope: SeasonScope; season: S
         <span className="v3-kpi-label">Annulés</span>
         <strong className="v3-kpi-value">{season.episodes.length - active.length}</strong>
       </div>
+      <div className="v3-kpi-card">
+        <span className="v3-kpi-label">Portée mesurée</span>
+        <strong className="v3-kpi-value" data-missing="true">Non renseigné</strong>
+        <span className="v3-kpi-sub">Aucune mesure reliée aux séries</span>
+      </div>
     </div>
     <p>{linked} / {active.length} épisodes actifs avec tâche de production · {season.episodes.length - active.length} annulés</p>
     {active.length ? <progress aria-label="Épisodes actifs avec tâche de production" max={active.length} value={linked} /> : null}
@@ -129,6 +134,7 @@ function SeasonView({ scope, season, writable }: { scope: SeasonScope; season: S
         </li>;
       })}
     </ol>
+    {writable ? <AddEditorialEpisode scope={scope} season={season} busy={materialize.isPending} format={format} /> : null}
   </section>;
 }
 
@@ -143,12 +149,7 @@ function CreateSeason({ productId, onCreated }: { productId: string; onCreated: 
   const preferred = useMyPreferences();
   const [typedZone, setTimeZone] = useState<string | null>(null);
   const timeZone = typedZone ?? preferred.data?.timeZone ?? "";
-  const fields: { key: keyof EpisodeInput; label: string; max: number }[] = [
-    { key: "key", label: "Clé stable", max: 40 }, { key: "title", label: "Titre", max: 200 },
-    { key: "brief", label: "Brief", max: 19000 },
-  ];
-  const dateFields = [{ key: "prepareAt", label: "Début de préparation" }, { key: "reviewBy", label: "Relecture avant" }, { key: "publishAt", label: "Publication cible" }] as const;
-  const datesValid = episodes.every(x => dateFields.every(f => Boolean(x.data[f.key])));
+  const datesValid = episodes.every(x => episodeDatesSet(x.data));
   // Date offsets are prefilled once from the zone: wait for it rather than
   // prefilling UTC. If the preference cannot be read, the field stays empty
   // and required, so the author types the zone.
@@ -168,19 +169,8 @@ function CreateSeason({ productId, onCreated }: { productId: string; onCreated: 
     <p className="muted" id="series-date-help">Choisissez les dates et vérifiez le décalage UTC pour chaque échéance (+01:00 à Douala). Le fuseau de saison sert à l’affichage. Saisissez les épisodes dans l’ordre de publication.</p>
     {episodes.map((item, index) => <fieldset key={item.id} className="stack series-episode-form" disabled={create.isPending}>
       <legend>Épisode {index + 1}</legend>
-      {fields.map(f => {
-        const id = "episode-" + item.id + "-" + f.key;
-        const change = (value: string) => setEpisodes(old => old.map(x => x.id === item.id ? { ...x, data: { ...x.data, [f.key]: value } } : x));
-        return <div key={f.key} className="stack">
-          <label htmlFor={id}>{f.label}</label>
-          {f.key === "brief" ? <textarea id={id} rows={3} value={item.data[f.key]} onChange={e => change(e.target.value)} required maxLength={f.max} /> :
-            <input id={id} value={item.data[f.key]} onChange={e => change(e.target.value)} required maxLength={f.max}
-              pattern={f.key === "key" ? "[a-z0-9][a-z0-9-]*" : undefined}
-              aria-describedby={f.key.endsWith("At") || f.key === "reviewBy" ? "series-date-help" : undefined} />}
-        </div>;
-      })}
-      {dateFields.map(f => <EditorialDateInput key={f.key} id={"episode-" + item.id + "-" + f.key} label={f.label} zone={timeZone}
-        onChange={value => setEpisodes(old => old.map(x => x.id === item.id ? { ...x, data: { ...x.data, [f.key]: value } } : x))} />)}
+      <EpisodeFields idPrefix={"episode-" + item.id} value={item.data} zone={timeZone}
+        onChange={(key, value) => setEpisodes(old => old.map(x => x.id === item.id ? { ...x, data: { ...x.data, [key]: value } } : x))} />
       <div className="actions"><button type="button" className="btn" disabled={episodes.length === 1} onClick={() => setEpisodes(old => old.filter(x => x.id !== item.id))}>Retirer l’épisode {index + 1}</button></div>
     </fieldset>)}
     {create.isError ? <ErrorState error={create.error} /> : null}

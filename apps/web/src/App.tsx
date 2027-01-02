@@ -31,9 +31,10 @@ const TaskPage = lazy(() => import("./pages/TaskPage").then((m) => ({ default: m
 const SettingsPage = lazy(() => import("./pages/Settings").then((m) => ({ default: m.SettingsPage })));
 const WatchPage = lazy(() => import("./pages/Watch").then((m) => ({ default: m.WatchPage })));
 const EngineeringConsolePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.EngineeringConsolePage })));
-const DeliverablePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.DeliverablePage })));
+const DeliverablePage = lazy(() => import("./pages/Deliverables").then((m) => ({ default: m.DeliverablePage })));
 const EvidencePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.EvidencePage })));
-const RndPage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.RndPage })));
+const RndPage = lazy(() => import("./pages/Rnd").then((m) => ({ default: m.RndPage })));
+const RndDossierPage = lazy(() => import("./pages/Rnd").then((m) => ({ default: m.RndDossierPage })));
 const InfrastructurePage = lazy(() => import("./pages/EngineeringConsole").then((m) => ({ default: m.InfrastructurePage })));
 const CrmPage = lazy(() => import("./pages/Commerce").then((m) => ({ default: m.CrmPage })));
 const OpportunityPage = lazy(() => import("./pages/Commerce").then((m) => ({ default: m.OpportunityPage })));
@@ -67,7 +68,7 @@ function Authenticated() {
         <Route path="social-accounts" element={<SocialAccountsPage me={me.data} />} />
         <Route path="organisation" element={<OrganisationPage me={me.data} />} />
           <Route path="team" element={<TeamPage me={me.data} />} />
-        <Route path="decisions" element={<DecisionsPage me={me.data} />} />
+        <Route path="decisions" element={<DecisionsPage />} />
         <Route path="governance" element={<GovernancePage me={me.data} />} />
         <Route path="tasks/new" element={<NewTaskPage me={me.data} />} />
         <Route path="tasks/:id" element={<TaskPage me={me.data} />} />
@@ -77,10 +78,11 @@ function Authenticated() {
         <Route path="ai-ops" element={<AiOperationsPage me={me.data} />} />
         <Route path="automations" element={<AutomationsPage me={me.data} />} />
         <Route path="watch" element={<WatchPage me={me.data} />} />
-        <Route path="engineering" element={<EngineeringConsolePage />} />
-        <Route path="deliverables/:id" element={<DeliverablePage />} />
+        <Route path="engineering" element={<EngineeringConsolePage me={me.data} />} />
+        <Route path="deliverables/:id" element={<DeliverablePage me={me.data} />} />
         <Route path="evidence" element={<EvidencePage />} />
-        <Route path="rnd" element={<RndPage />} />
+        <Route path="rnd" element={<RndPage me={me.data} />} />
+        <Route path="rnd/:id" element={<RndDossierPage me={me.data} />} />
         <Route path="infrastructure" element={<InfrastructurePage />} />
         <Route path="crm" element={<CrmPage />} />
         <Route path="crm/:id" element={<OpportunityPage />} />

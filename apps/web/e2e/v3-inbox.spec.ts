@@ -134,6 +134,71 @@ test.describe("Réception · Boîte de réception & cloche (screen 18)", () => {
     await expect(page.getByRole("article").getByRole("link", { name: "Voir toutes les alertes" })).toHaveAttribute("href", "/alerts");
   });
 
+  test("opening an item marks it read, and the marker survives a reload", async ({ page }) => {
+    await mockApi(page);
+    const requests = await mockInbox(page);
+    await page.goto("/inbox");
+    const markAll = page.getByRole("button", { name: /^Tout marquer comme lu/ });
+    await expect(markAll).toHaveText("Tout marquer comme lu (5)");
+    await expect(items(page).nth(1)).toHaveAccessibleName(/, non lu$/);
+
+    await items(page).nth(1).click();
+    await expect(items(page).nth(1)).not.toHaveAccessibleName(/non lu/);
+    await expect(markAll).toHaveText("Tout marquer comme lu (4)");
+    // Read is a personal marker: the item still waits.
+    await expect(items(page)).toHaveCount(5);
+    await expect.poll(() => requests.some((r) => /\/inbox\/approval(:|%3A)2222.*\/read$/.test(r.pathname))).toBe(true);
+
+    await page.reload();
+    await expect(markAll).toHaveText("Tout marquer comme lu (4)");
+  });
+
+  test("an item opened from a link is marked read too", async ({ page }) => {
+    await mockApi(page);
+    await mockInbox(page);
+    await page.goto("/inbox?item=approval%3A22222222-2222-4222-8222-222222222222");
+    await expect(page.getByRole("button", { name: /^Tout marquer comme lu/ })).toHaveText("Tout marquer comme lu (4)");
+  });
+
+  test("mark all as read follows the active filter", async ({ page }) => {
+    await mockApi(page);
+    const requests = await mockInbox(page);
+    await page.goto("/inbox?kind=assignment");
+    const markAll = page.getByRole("button", { name: /^Tout marquer comme lu/ });
+    await expect(markAll).toHaveText("Tout marquer comme lu (2)");
+    await markAll.click();
+    await expect(markAll).toBeDisabled();
+    await expect.poll(() => requests.find((r) => r.pathname.endsWith("/read-all"))?.searchParams.get("kind")).toBe("assignment");
+
+    await page.getByRole("group", { name: "Filtrer par type" }).getByRole("button", { name: /^Tout/ }).click();
+    await expect(markAll).toHaveText("Tout marquer comme lu (3)");
+    await markAll.click();
+    await expect(markAll).toBeDisabled();
+    await expect(items(page)).toHaveCount(5);
+  });
+
+  test("a failed read is rolled back, reported, and not retried in a loop", async ({ page }) => {
+    await mockApi(page);
+    await mockInbox(page);
+    let attempts = 0;
+    await page.route(/\/inbox\/[^/]+\/read$/, (route) => {
+      attempts++;
+      return route.fulfill({
+        status: 503,
+        contentType: "application/problem+json",
+        body: JSON.stringify({ type: "about:blank", title: "Read marker unavailable", status: 503 }),
+      });
+    });
+    await page.goto("/inbox");
+    await items(page).first().click();
+    await expect(page.getByRole("alert").filter({ hasText: "Read marker unavailable" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Tout marquer comme lu/ })).toHaveText("Tout marquer comme lu (5)");
+    const settled = attempts;
+    await page.getByRole("button", { name: "Actualiser" }).click();
+    await expect(page.getByRole("button", { name: "Actualiser" })).toBeEnabled();
+    expect(attempts).toBe(settled);
+  });
+
   test("a calm inbox has no urgent badge colour, an empty one says so", async ({ page }) => {
     await mockApi(page);
     await mockInbox(page, { items: inboxItems().filter((i) => i.priority === "p3") });

@@ -1,3 +1,4 @@
+import { BrandLogo } from "./BrandLogo";
 import { useMemo, useState } from "react";
 import type { RoadmapSnapshot } from "@trigenys/studio-contracts";
 import { calculatePlan } from "../planning/engine";
@@ -34,7 +35,7 @@ export function ProjectPlanning({ roadmap }: { roadmap:RoadmapSnapshot }) {
     {canonical&&planning?<div className="stack">
       <p><strong>{planning.status==="proposed"?"Proposition non ratifiée":"Approuvé selon le manifeste"}</strong> · {planning.scope} · estimations du {planning.asOf}{syncStatus==="stale"?" · Dernier état connu, non actualisé":""}</p>
       {!isCanonical&&<p role="status">Simulation modifiée : les valeurs ne correspondent plus au plan source.</p>}
-      <p><a href={"https://github.com/"+repository+"/blob/"+sourceCommit+"/.appfactory/project-planning.json"} target="_blank" rel="noreferrer">Plan de référence GitHub</a>{planning.targetDate?" · Cible indicative : "+planning.targetDate:""}</p>
+      <p><a href={"https://github.com/"+repository+"/blob/"+sourceCommit+"/.appfactory/project-planning.json"} target="_blank" rel="noreferrer"><BrandLogo brand="github" size={16} />Plan de référence GitHub</a>{planning.targetDate?" · Cible indicative : "+planning.targetDate:""}</p>
       <details><summary>Hypothèses du plan</summary><ul>{planning.assumptions.map((a,i)=><li key={i}>{a}</li>)}</ul><p>Roadmap de cadrage : {planning.sourceRoadmapCommit.slice(0,8)}. Les rattachements ne prouvent pas la validation des tâches.</p></details>
       <button type="button" onClick={()=>setDraft(canonical)} disabled={isCanonical}>Revenir au plan GitHub</button>
     </div>:<p role="status">{planningState==="invalid"?"Plan GitHub invalide : aucune estimation synchronisée.":planningState==="missing"?"Aucun plan versionné dans ce dépôt.":"Synchronisation du plan indisponible ou ancienne version du broker."}</p>}

@@ -16,9 +16,13 @@ import {
   type DirectoryMember,
   type DirectoryReport,
   type Role,
+  initials,
+  scopeName,
+  PRESENCES,
 } from "../api/directory";
 import { useProducts } from "../api/queries";
 import { dayFmt } from "../components/dates";
+import { MemberProfileDialog } from "../components/MemberProfileDialog";
 import { getPermissions } from "../components/shell/nav-config";
 import { Dialog, EmptyState, ErrorState, PageHeader, SkeletonStack, StatusBadge, type BadgeTone } from "../components/ui";
 
@@ -30,16 +34,6 @@ type Filter = Role | "none" | "all";
 
 const ROLE_TONE: Record<Role, BadgeTone> = { admin: "accent", operator: "success", reviewer: "neutral" };
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("") || "?";
-
-const scopeName = (productId: string | null, products: Product[]) =>
-  productId === null ? "Tous les produits" : (products.find((p) => p.id === productId)?.name ?? productId);
 
 const grantLabel = (g: Pick<DirectoryGrant, "role" | "productId">, products: Product[]) => `${roleLabel(g.role)} · ${scopeName(g.productId, products)}`;
 
@@ -276,13 +270,17 @@ function MemberCard({
   products,
   onGrant,
   onRevoke,
+  onProfile,
 }: {
   member: DirectoryMember;
   products: Product[];
+  onProfile: () => void;
   onGrant: () => void;
   onRevoke: (g: DirectoryGrant) => void;
 }) {
   const grants = [...member.grants].sort((a, b) => ROLES.findIndex((r) => r.id === a.role) - ROLES.findIndex((r) => r.id === b.role));
+  const role = [member.title, member.city].filter(Boolean).join(" · ");
+  const presence = PRESENCES.find((p) => p.id === member.presence);
   return (
     <li className="team-card" data-noaccess={grants.length === 0 || undefined}>
       <div className="team-card-head">
@@ -298,6 +296,12 @@ function MemberCard({
           <span className="ds-mono team-email">{member.email}</span>
         </div>
       </div>
+      {role || presence ? (
+        <p className="team-profile">
+          {role ? <span>{role}</span> : null}
+          {presence ? <StatusBadge tone={presence.tone}>{presence.label}</StatusBadge> : null}
+        </p>
+      ) : null}
       {grants.length ? (
         <ul className="team-grants" aria-label={`Rôles de ${member.name}`}>
           {grants.map((g) => (
@@ -326,9 +330,14 @@ function MemberCard({
       )}
       <div className="team-card-foot">
         <span className="muted">Arrivé le {dayFmt.format(new Date(member.createdAt))}</span>
-        <button type="button" className="btn btn-sm" aria-label={`Attribuer un rôle à ${member.name}`} onClick={onGrant}>
-          Attribuer
-        </button>
+        <div className="actions">
+          <button type="button" className="btn btn-ghost btn-sm" aria-label={`Modifier le profil de ${member.name}`} onClick={onProfile}>
+            Profil
+          </button>
+          <button type="button" className="btn btn-sm" aria-label={`Attribuer un rôle à ${member.name}`} onClick={onGrant}>
+            Attribuer
+          </button>
+        </div>
       </div>
     </li>
   );
@@ -344,6 +353,7 @@ export function TeamPage({ me }: { me: Me }) {
   const [granting, setGranting] = useState<{ userId: string | null } | null>(null);
   const [revoking, setRevoking] = useState<{ member: DirectoryMember; grant: DirectoryGrant } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [profiling, setProfiling] = useState<DirectoryMember | null>(null);
   const [report, setReport] = useState<DirectoryReport | null>(null);
   const searchId = useId();
 
@@ -355,7 +365,7 @@ export function TeamPage({ me }: { me: Me }) {
   }, [list]);
   const visible = list.filter((m) => {
     const q = query.trim().toLowerCase();
-    if (q && !m.name.toLowerCase().includes(q) && !m.email.toLowerCase().includes(q)) return false;
+    if (q && ![m.name, m.email, m.title, m.city].some((v) => v?.toLowerCase().includes(q))) return false;
     if (filter === "all") return true;
     if (filter === "none") return m.grants.length === 0;
     return m.grants.some((g) => g.role === filter);
@@ -443,7 +453,7 @@ export function TeamPage({ me }: { me: Me }) {
                       id={searchId}
                       type="search"
                       className="team-search"
-                      placeholder="Nom ou e-mail"
+                      placeholder="Nom, e-mail, poste ou ville"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                     />
@@ -456,6 +466,7 @@ export function TeamPage({ me }: { me: Me }) {
                           member={m}
                           products={productList}
                           onGrant={() => setGranting({ userId: m.userId })}
+                          onProfile={() => setProfiling(m)}
                           onRevoke={(g) => setRevoking({ member: m, grant: g })}
                         />
                       ))}
@@ -472,6 +483,16 @@ export function TeamPage({ me }: { me: Me }) {
           { id: "agents", label: "Agents IA", badge: AI_AGENTS.length, content: <AgentsTab /> },
         ]}
       />
+      {profiling ? (
+        <MemberProfileDialog
+          member={profiling}
+          onClose={() => setProfiling(null)}
+          onDone={(message) => {
+            setProfiling(null);
+            setNotice(message);
+          }}
+        />
+      ) : null}
       {granting ? (
         <GrantDialog
           members={list}
