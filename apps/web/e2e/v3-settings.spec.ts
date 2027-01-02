@@ -189,9 +189,12 @@ test("favourite products are saved in order and lead the scope selector", async 
   const card = favoritesCard(page);
   const saved = card.getByRole("status");
 
-  await card.getByRole("checkbox", { name: "Précis Translator" }).check();
+  // The box follows the saved list, a moment after the click: check() would read it too early.
+  await card.getByRole("checkbox", { name: "Précis Translator" }).click();
+  await expect(card.getByRole("checkbox", { name: "Précis Translator" })).toBeChecked();
   await expect(saved).toHaveText("Favoris enregistrés.");
-  await card.getByRole("checkbox", { name: "Atelier Maître" }).check();
+  await card.getByRole("checkbox", { name: "Atelier Maître" }).click();
+  await expect(card.getByRole("checkbox", { name: "Atelier Maître" })).toBeChecked();
   await expect(card.getByRole("button", { name: "Monter Atelier Maître" })).toBeEnabled();
   await card.getByRole("button", { name: "Monter Atelier Maître" }).click();
   await expect(card.getByRole("listitem").first()).toContainText("Atelier Maître");
@@ -211,7 +214,8 @@ test("favourite products are saved in order and lead the scope selector", async 
 
   await page.goto("/settings");
   await expect(card.getByRole("checkbox", { name: "Atelier Maître" })).toBeChecked();
-  await card.getByRole("checkbox", { name: "Atelier Maître" }).uncheck();
+  await card.getByRole("checkbox", { name: "Atelier Maître" }).click();
+  await expect(card.getByRole("checkbox", { name: "Atelier Maître" })).not.toBeChecked();
   await expect(saved).toHaveText("Favoris enregistrés.");
   expect(sent.at(-1)).toEqual({ productIds: ["precis"] });
   await expect(card.getByRole("listitem").first()).toContainText("Précis Translator");

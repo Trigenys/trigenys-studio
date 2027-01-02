@@ -138,7 +138,7 @@ img { max-width: 100%; }
 .boot-ghost span:nth-child(3) { animation-delay: 0.4s; }
 .boot-center { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 36px 44px 30px; border-radius: 20px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(37, 28, 42, 0.1); text-align: center; max-width: calc(100vw - 48px); }
 .boot-label { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
-.boot-code { margin: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; color: var(--muted); opacity: 0.7; }
+.boot-code { margin: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; color: var(--muted); }
 .boot-slow { margin: 0; font-size: 13px; color: var(--muted); }
 .boot-slow[hidden] { display: none; }
 @keyframes boot-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
