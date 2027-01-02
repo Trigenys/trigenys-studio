@@ -1,5 +1,5 @@
 import type { ChannelCampaign, ContractObjective, EditorialReport, Me, MetricSnapshot, ObjectiveProgress, VerifiedMetrics } from "@trigenys/studio-contracts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { usePreferredTimeZone } from "../api/me-preferences";
 import { useCreateObjective, useEditorialReport, useProducts, useRefreshMetrics, useSocialAccounts, useUpdateObjective, useUpdateProduct } from "../api/queries";
@@ -550,12 +550,15 @@ function NewObjective({ productId }: { productId: string }) {
   const [target, setTarget] = useState("4");
   const [taskType, setTaskType] = useState("");
   const [channel, setChannel] = useState("");
+  const [status, setStatus] = useState("");
+  const id = useId();
   return (
     <form
-      className="form-row"
+      className="set-form obj-form"
       aria-label="Nouvel objectif"
       onSubmit={(e) => {
         e.preventDefault();
+        setStatus("");
         create.mutate(
           {
             metric,
@@ -563,24 +566,29 @@ function NewObjective({ productId }: { productId: string }) {
             ...(metric === "tasks_completed" && taskType ? { taskType } : {}),
             ...(metric === "deliveries_sent" && channel ? { channel: channel as "linkedin" | "facebook" | "threads" | "instagram" | "x" } : {}),
           },
-          { onSuccess: () => setTarget("4") },
+          {
+            onSuccess: () => {
+              setTarget("4");
+              setStatus("Objectif ajouté.");
+            },
+          },
         );
       }}
     >
-      <label>
-        Mesure
-        <select value={metric} onChange={(e) => setMetric(e.target.value as ContractObjective["metric"])}>
+      <div className="set-field">
+        <label htmlFor={`${id}-metric`}>Mesure</label>
+        <select id={`${id}-metric`} value={metric} onChange={(e) => setMetric(e.target.value as ContractObjective["metric"])}>
           {Object.entries(METRIC_LABELS).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
             </option>
           ))}
         </select>
-      </label>
+      </div>
       {metric === "tasks_completed" ? (
-        <label>
-          Type (optionnel)
-          <select value={taskType} onChange={(e) => setTaskType(e.target.value)}>
+        <div className="set-field">
+          <label htmlFor={`${id}-type`}>Type (optionnel)</label>
+          <select id={`${id}-type`} value={taskType} onChange={(e) => setTaskType(e.target.value)}>
             <option value="">Tous</option>
             {Object.entries(TYPE_LABELS).map(([k, v]) => (
               <option key={k} value={k}>
@@ -588,12 +596,12 @@ function NewObjective({ productId }: { productId: string }) {
               </option>
             ))}
           </select>
-        </label>
+        </div>
       ) : null}
       {metric === "deliveries_sent" ? (
-        <label>
-          Réseau (optionnel)
-          <select value={channel} onChange={(e) => setChannel(e.target.value)}>
+        <div className="set-field">
+          <label htmlFor={`${id}-channel`}>Réseau (optionnel)</label>
+          <select id={`${id}-channel`} value={channel} onChange={(e) => setChannel(e.target.value)}>
             <option value="">Tous</option>
             <option value="linkedin">LinkedIn</option>
             <option value="facebook">Facebook</option>
@@ -601,15 +609,33 @@ function NewObjective({ productId }: { productId: string }) {
             <option value="instagram">Instagram</option>
             <option value="x">X</option>
           </select>
-        </label>
+        </div>
       ) : null}
-      <label>
-        Cible mensuelle
-        <input type="number" min={1} max={100000} required value={target} onChange={(e) => setTarget(e.target.value)} />
-      </label>
-      <button type="submit" className="btn btn-primary" disabled={create.isPending}>
-        Ajouter l'objectif
-      </button>
+      <div className="set-field">
+        <label htmlFor={`${id}-target`}>Cible mensuelle</label>
+        <input
+          id={`${id}-target`}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={100000}
+          required
+          value={target}
+          aria-describedby={`${id}-target-hint`}
+          onChange={(e) => setTarget(e.target.value)}
+        />
+        <p className="set-hint" id={`${id}-target-hint`}>
+          Nombre à atteindre chaque mois, entre 1 et 100 000.
+        </p>
+      </div>
+      <div className="set-actions">
+        <button type="submit" className="btn btn-primary" disabled={create.isPending}>
+          Ajouter l'objectif
+        </button>
+        <p className="set-status" role="status">
+          {status}
+        </p>
+      </div>
       {create.isError ? <ErrorState error={create.error} /> : null}
     </form>
   );
